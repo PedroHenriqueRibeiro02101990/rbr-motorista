@@ -13,12 +13,14 @@ import { admin } from "../_shared/repomEdge.ts";
 
 servir("vpo", async (corpo, ctx) => {
   const s = ctx.segredo;
+  // qa lê SOMENTE REPOM_QA_VPR_*; prd lê SOMENTE REPOM_VPR_* (nunca o login de produção em QA)
+  const pre = ctx.ambiente === "prd" ? "REPOM_VPR" : "REPOM_QA_VPR";
   const vpr = criarRepomVprClient({
     ambiente: ctx.ambiente,
-    roteirizacaoLogin: (await s("REPOM_VPR_ROTEIRIZACAO_LOGIN")) ?? "",
-    roteirizacaoSenha: (await s("REPOM_VPR_ROTEIRIZACAO_SENHA")) ?? "",
-    valePedagioLogin: (await s("REPOM_VPR_VALEPEDAGIO_LOGIN")) ?? "",
-    valePedagioSenha: (await s("REPOM_VPR_VALEPEDAGIO_SENHA")) ?? "",
+    roteirizacaoLogin: (await s(`${pre}_ROTEIRIZACAO_LOGIN`)) ?? "",
+    roteirizacaoSenha: (await s(`${pre}_ROTEIRIZACAO_SENHA`)) ?? "",
+    valePedagioLogin: (await s(`${pre}_VALEPEDAGIO_LOGIN`)) ?? "",
+    valePedagioSenha: (await s(`${pre}_VALEPEDAGIO_SENHA`)) ?? "",
     verboConsultaVale: String((await s("REPOM_VPR_VERBO_CONSULTA")) ?? "").toUpperCase() === "POST" ? "POST" : "GET",
   });
   const entrada = corpo as unknown as EntradaVpo;

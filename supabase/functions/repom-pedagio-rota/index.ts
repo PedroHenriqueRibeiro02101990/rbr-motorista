@@ -115,8 +115,8 @@ Deno.serve(async (req) => {
     const repom = criarRepomClient({
       ambiente,
       codigoCliente: (await segredo("REPOM_VPR_CODIGO_CLIENTE")) ?? "",
-      roteirizacaoLogin: (await segredo("REPOM_VPR_ROTEIRIZACAO_LOGIN")) ?? "",
-      roteirizacaoSenha: (await segredo("REPOM_VPR_ROTEIRIZACAO_SENHA")) ?? "",
+      roteirizacaoLogin: (await segredo(ambiente === "prd" ? "REPOM_VPR_ROTEIRIZACAO_LOGIN" : "REPOM_QA_VPR_ROTEIRIZACAO_LOGIN")) ?? "",
+      roteirizacaoSenha: (await segredo(ambiente === "prd" ? "REPOM_VPR_ROTEIRIZACAO_SENHA" : "REPOM_QA_VPR_ROTEIRIZACAO_SENHA")) ?? "",
       valePedagioLogin: "", valePedagioSenha: "",
     });
     // Limite diário: roda só quando o cache não resolve, antes da primeira chamada à Repom. Conta apenas consultas que foram (ou vão) à Repom.
