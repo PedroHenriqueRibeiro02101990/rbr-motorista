@@ -13,6 +13,7 @@ const Conciliacao = lazy(() => import('../components/financeiro/Conciliacao'))
 const Resultado = lazy(() => import('../components/financeiro/Resultado'))
 const Configuracoes = lazy(() => import('../components/financeiro/Configuracoes'))
 const InssRetido = lazy(() => import('../components/financeiro/InssRetido'))
+const SaldoRepom = lazy(() => import('../components/financeiro/SaldoRepom'))
 
 const ABAS = [
   { id: 'geral', label: 'Visão geral' },
@@ -23,6 +24,7 @@ const ABAS = [
   { id: 'conciliacao', label: 'Conciliação' },
   { id: 'resultado', label: 'Resultado' },
   { id: 'inss', label: 'INSS retido' },
+  { id: 'saldorepom', label: 'Saldo Repom' },
   { id: 'config', label: 'Configurações' },
 ] as const
 type Aba = (typeof ABAS)[number]['id']
@@ -115,6 +117,7 @@ export default function Financeiro() {
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'resultado' && <Resultado versao={versao} />}
           {aba === 'inss' && <InssRetido />}
+          {aba === 'saldorepom' && <SaldoRepom />}
           {aba === 'config' && <Configuracoes versao={versao} apoio={apoio} onMudou={mudou} />}
         </Suspense>
       )}
