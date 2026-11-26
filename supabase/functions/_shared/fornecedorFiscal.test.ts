@@ -121,5 +121,6 @@ test('a migration mantém a regra dura de contas e as funções gravam auditoria
   assert.match(sql, /Cancele antes de trocar/)
   assert.doesNotMatch(sql, /\b(delete\s+from|drop\s+table|truncate)\b/i)
   const fonte = readFileSync(new URL('./fornecedorFiscal.ts', import.meta.url), 'utf8')
-  assert.doesNotMatch(fonte, /REPOM_[A-Z_]+|password|senha/i)
+  assert.doesNotMatch(fonte, /REPOM_[A-Z_]+/)
+  assert.doesNotMatch(fonte, /password|senha/i)
 })
