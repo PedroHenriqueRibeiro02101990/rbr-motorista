@@ -9163,6 +9163,210 @@ export type Database = {
           },
         ]
       }
+      fornecedores_fiscais: {
+        Row: {
+          id: string
+          nome: string
+          atende: string[]
+          ativo: boolean
+          ambiente: string
+          adaptador: string
+          conta: string | null
+          created_at: string
+        }
+        Insert: {
+          id: string
+          nome: string
+          atende: string[]
+          ativo?: boolean
+          ambiente?: string
+          adaptador: string
+          conta?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          nome?: string
+          atende?: string[]
+          ativo?: boolean
+          ambiente?: string
+          adaptador?: string
+          conta?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      operacao_fornecedores: {
+        Row: {
+          id: string
+          operacao_id: string
+          tipo: string
+          fornecedor_id: string
+          escolhido_por: string | null
+          escolhido_em: string
+        }
+        Insert: {
+          id?: string
+          operacao_id: string
+          tipo: string
+          fornecedor_id: string
+          escolhido_por?: string | null
+          escolhido_em?: string
+        }
+        Update: {
+          id?: string
+          operacao_id?: string
+          tipo?: string
+          fornecedor_id?: string
+          escolhido_por?: string | null
+          escolhido_em?: string
+        }
+        Relationships: []
+      }
+      repom_operacoes: {
+        Row: {
+          id: string
+          operacao_id: string
+          tipo: string
+          ambiente: string
+          estado: string
+          tentativa: number
+          chave_externa: string
+          codigo_viagem: string | null
+          codigo_viagem_repom: string | null
+          idvpo: string | null
+          codigo_contrato: string | null
+          ciot: string | null
+          operation_key: string | null
+          valor: number | null
+          payload_sanitizado: Json | null
+          resposta_sanitizada: Json | null
+          erro: string | null
+          confirmado_por: string | null
+          confirmado_em: string | null
+          criado_em: string
+          atualizado_em: string
+        }
+        Insert: {
+          id?: string
+          operacao_id: string
+          tipo: string
+          ambiente: string
+          estado: string
+          tentativa?: number
+          chave_externa: string
+          codigo_viagem?: string | null
+          codigo_viagem_repom?: string | null
+          idvpo?: string | null
+          codigo_contrato?: string | null
+          ciot?: string | null
+          operation_key?: string | null
+          valor?: number | null
+          payload_sanitizado?: Json | null
+          resposta_sanitizada?: Json | null
+          erro?: string | null
+          confirmado_por?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Update: {
+          id?: string
+          operacao_id?: string
+          tipo?: string
+          ambiente?: string
+          estado?: string
+          tentativa?: number
+          chave_externa?: string
+          codigo_viagem?: string | null
+          codigo_viagem_repom?: string | null
+          idvpo?: string | null
+          codigo_contrato?: string | null
+          ciot?: string | null
+          operation_key?: string | null
+          valor?: number | null
+          payload_sanitizado?: Json | null
+          resposta_sanitizada?: Json | null
+          erro?: string | null
+          confirmado_por?: string | null
+          confirmado_em?: string | null
+          criado_em?: string
+          atualizado_em?: string
+        }
+        Relationships: []
+      }
+      repom_registros_manuais: {
+        Row: {
+          id: string
+          operacao_id: string
+          tipo: string
+          idvpo: string | null
+          codigo_viagem: string | null
+          valor: number | null
+          ciot: string | null
+          data_pagamento: string | null
+          comprovante_path: string | null
+          registrado_por: string | null
+          registrado_em: string
+        }
+        Insert: {
+          id?: string
+          operacao_id: string
+          tipo: string
+          idvpo?: string | null
+          codigo_viagem?: string | null
+          valor?: number | null
+          ciot?: string | null
+          data_pagamento?: string | null
+          comprovante_path?: string | null
+          registrado_por?: string | null
+          registrado_em?: string
+        }
+        Update: {
+          id?: string
+          operacao_id?: string
+          tipo?: string
+          idvpo?: string | null
+          codigo_viagem?: string | null
+          valor?: number | null
+          ciot?: string | null
+          data_pagamento?: string | null
+          comprovante_path?: string | null
+          registrado_por?: string | null
+          registrado_em?: string
+        }
+        Relationships: []
+      }
+      repom_saldo_manual: {
+        Row: {
+          id: string
+          conta: string
+          ambiente: string
+          valor: number
+          informado_por: string
+          informado_por_pessoa: string | null
+          informado_em: string
+        }
+        Insert: {
+          id?: string
+          conta: string
+          ambiente?: string
+          valor: number
+          informado_por: string
+          informado_por_pessoa?: string | null
+          informado_em?: string
+        }
+        Update: {
+          id?: string
+          conta?: string
+          ambiente?: string
+          valor?: number
+          informado_por?: string
+          informado_por_pessoa?: string | null
+          informado_em?: string
+        }
+        Relationships: []
+      }
       vpo_requisicoes: {
         Row: {
           acao: string
@@ -10158,6 +10362,31 @@ export type Database = {
       }
     }
     Functions: {
+      definir_fornecedor_padrao: {
+        Args: { p_fornecedor: string; p_tipo: string }
+        Returns: string
+      }
+      escolher_fornecedor_fiscal: {
+        Args: { p_fornecedor: string; p_operacao: string; p_tipo: string }
+        Returns: string
+      }
+      fornecedor_efetivo: {
+        Args: { p_operacao: string; p_tipo: string }
+        Returns: string
+      }
+      registrar_emissao_manual_repom: {
+        Args: {
+          p_ciot?: string | null
+          p_codigo_viagem?: string | null
+          p_comprovante_path?: string | null
+          p_data_pagamento?: string | null
+          p_idvpo?: string | null
+          p_operacao: string
+          p_tipo: string
+          p_valor?: number | null
+        }
+        Returns: string
+      }
       abrir_operacoes_cotacao: {
         Args: {
           p_cotacao: string

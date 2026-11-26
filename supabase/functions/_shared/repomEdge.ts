@@ -39,6 +39,8 @@ const repo: RepositorioOperacaoRepom = {
   },
 };
 
+const ACOES_COM_TRILHA = new Set(["emitir", "cancelar", "emitir_contrato", "cancelar_contrato", "interromper_contrato", "autorizar_pagamento", "quitar", "cancelar_autorizacao", "cancelar_quitacao", "ciot_cancelar", "ciot_encerrar"]);
+
 export interface ContextoEdge {
   deps: DepsFluxo;
   ambiente: "qa" | "prd";
@@ -104,6 +106,21 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
       if (linhaId) {
         const status = bloqueadoPorLimite ? "bloqueado_limite" : saida.status < 300 ? "ok" : [400, 422, 503].includes(saida.status) ? "bloqueado" : "erro";
         await admin.from("repom_requisicoes").update({ response_json: higienizar(saida.corpo), status, erro: saida.corpo.ok ? null : String(saida.corpo.erro ?? "").slice(0, 300), http_status: saida.status }).eq("id", linhaId);
+      }
+      // trilha fiscal: toda emissão, cancelamento e pagamento pela Repom fica em eventos_fiscais_operacao e auditoria_log (sem payload pessoal)
+      const operacaoId = String(corpo.operacao_id ?? "");
+      if (operacaoId && ACOES_COM_TRILHA.has(acao)) {
+        try {
+          const { data: pessoa } = await admin.from("pessoas").select("id").eq("auth_user_id", data.user.id).maybeSingle();
+          const sucesso = saida.status < 300 && saida.corpo.ok === true;
+          const reg = (saida.corpo.registro ?? {}) as Record<string, unknown>;
+          await admin.from("eventos_fiscais_operacao").insert({
+            operacao_id: operacaoId, tipo_documento: prefixoAcao === "vpo" ? "vpo" : acao.includes("pagamento") || acao === "quitar" ? "pagamento" : "ciot", evento: `repom_${acao}`, origem: "automatico", sucesso,
+            mensagem: sucesso ? null : String(saida.corpo.erro ?? "").slice(0, 300), ator_id: pessoa?.id ?? null,
+            requisicao: { acao, ambiente, valor: corpo.valor ?? null }, resposta: sucesso ? { estado: reg.estado ?? null, codigo_viagem: reg.codigo_viagem ?? null, codigo_contrato: reg.codigo_contrato ?? null } : null,
+          });
+          await admin.from("auditoria_log").insert({ pessoa_id_ator: pessoa?.id ?? null, papel: "gestor_rbr", acao: `repom_${acao}`, entidade: "operacoes", entidade_id: operacaoId, dado_depois: { ambiente, sucesso, valor: corpo.valor ?? null, estado: reg.estado ?? null } });
+        } catch { /* a trilha nunca derruba a resposta da emissão */ }
       }
       return json(saida.corpo, saida.status);
     } catch {

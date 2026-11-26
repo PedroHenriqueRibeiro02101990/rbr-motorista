@@ -18,6 +18,7 @@ import ConferenciaEmissaoModal, { type TipoConferencia } from '../components/ope
 import NfesCliente from '../components/operacao/NfesCliente'
 import CiotEfrete from '../components/operacao/CiotEfrete'
 import CartaoVpo from '../components/operacao/CartaoVpo'
+import FornecedoresFiscais from '../components/operacao/FornecedoresFiscais'
 import FiscalV3Painel from '../components/operacao/FiscalV3Painel'
 import CartaoFiscalManual from '../components/operacao/CartaoFiscalManual'
 import { FISCAL_V3_HABILITADO } from '../lib/fiscalV3'
@@ -1341,8 +1342,16 @@ export default function Fiscal() {
 
           {ofereceCteMdfe && <NfesCliente operacaoId={op.id} />}
           {ofereceCteMdfe && fiscalManualV3 && <CartaoFiscalManual operacaoId={op.id} onMudou={() => void carregarDocumentos([op.id])} />}
-          {ofereceCteMdfe && !fiscalManualV3 && <CiotEfrete operacaoId={op.id} ehTeste={op.eh_teste === true} docs={docs.map((d) => ({ tipo: d.tipo, status: d.status }))} />}
-          {ofereceCteMdfe && !fiscalManualV3 && <CartaoVpo operacaoId={op.id} ehTeste={op.eh_teste === true} />}
+          {ofereceCteMdfe && (
+            <FornecedoresFiscais
+              operacaoId={op.id}
+              onMudou={() => void carregarDocumentos([op.id])}
+              legado={{
+                ciot: !fiscalManualV3 ? <CiotEfrete operacaoId={op.id} ehTeste={op.eh_teste === true} docs={docs.map((d) => ({ tipo: d.tipo, status: d.status }))} /> : undefined,
+                vpo: !fiscalManualV3 ? <CartaoVpo operacaoId={op.id} ehTeste={op.eh_teste === true} /> : undefined,
+              }}
+            />
+          )}
 
           {fiscalManualV3 && <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>ACOES FISCAIS</div>}
           <div className="flex gap-2 flex-wrap">

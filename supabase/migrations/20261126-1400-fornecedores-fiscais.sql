@@ -160,7 +160,7 @@ begin
   values (p_operacao, p_tipo, nullif(v_idvpo, ''), nullif(trim(coalesce(p_codigo_viagem, '')), ''), p_valor, nullif(v_ciot, ''), p_data_pagamento, p_comprovante_path, v_pessoa)
   returning id into v_id;
   insert into public.eventos_fiscais_operacao (operacao_id, tipo_documento, evento, origem, sucesso, mensagem, ator_id, requisicao)
-  values (p_operacao, case p_tipo when 'ciot' then 'ciot' when 'vpo' then 'vpo' else 'pagamento' end, 'registro_manual_portal_repom', 'manual_repom', true,
+  values (p_operacao, case p_tipo when 'ciot' then 'ciot' when 'vpo' then 'vpo' else 'pagamento' end, 'registro_manual_portal_repom', 'manual', true,
           'Registrado a partir do portal da Repom (' || p_tipo || ')', v_pessoa, jsonb_build_object('registro_id', v_id, 'tipo', p_tipo, 'valor', p_valor));
   insert into public.auditoria_log (pessoa_id_ator, papel, acao, entidade, entidade_id, dado_depois)
   values (v_pessoa, public.current_papel()::text, 'repom_registro_manual_' || p_tipo, 'operacoes', p_operacao, jsonb_build_object('registro_id', v_id, 'tipo', p_tipo, 'valor', p_valor));
