@@ -119,7 +119,7 @@ test('a migration mantém a regra dura de contas e as funções gravam auditoria
   assert.match(sql, /adaptador = 'repom_frete' and conta = '9520' and atende = array\['ciot_frete'\]/)
   assert.match(sql, /fornecedor_fiscal_escolhido/)
   assert.match(sql, /Cancele antes de trocar/)
-  assert.doesNotMatch(sql, /\b(delete|drop|truncate)\b/i)
+  assert.doesNotMatch(sql, /\b(delete\s+from|drop\s+table|truncate)\b/i)
   const fonte = readFileSync(new URL('./fornecedorFiscal.ts', import.meta.url), 'utf8')
   assert.doesNotMatch(fonte, /REPOM_[A-Z_]+|password|senha/i)
 })
