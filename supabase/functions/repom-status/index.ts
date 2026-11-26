@@ -32,12 +32,16 @@ Deno.serve(async (req) => {
   if (!gestor && p?.papel !== "agenciador") return json({ ok: false, erro: "Sem permissão." }, 403);
   try {
     const corpo = (await req.json().catch(() => ({}))) as { verificar_token?: unknown };
-    const [lib, amb, lim, login, senha, apiLib, valMax, valeLogin, valeSenha] = await Promise.all([
-      segredo("REPOM_ROTEIRIZACAO_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_LIMITE_DIARIO"),
-      segredo("REPOM_VPR_ROTEIRIZACAO_LOGIN"), segredo("REPOM_VPR_ROTEIRIZACAO_SENHA"),
-      segredo("REPOM_API_LIBERADA"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_VPR_VALEPEDAGIO_LOGIN"), segredo("REPOM_VPR_VALEPEDAGIO_SENHA"),
-    ]);
+    const amb = await segredo("REPOM_AMBIENTE");
     const ambiente = ambienteRepom(amb);
+    // qa lê SOMENTE REPOM_QA_VPR_*; prd lê SOMENTE REPOM_VPR_* (nunca o login de produção em QA)
+    const pre = ambiente === "prd" ? "REPOM_VPR" : "REPOM_QA_VPR";
+    const [lib, lim, login, senha, apiLib, valMax, valeLogin, valeSenha, prodLib] = await Promise.all([
+      segredo("REPOM_ROTEIRIZACAO_LIBERADA"), segredo("REPOM_LIMITE_DIARIO"),
+      segredo(`${pre}_ROTEIRIZACAO_LOGIN`), segredo(`${pre}_ROTEIRIZACAO_SENHA`),
+      segredo("REPOM_API_LIBERADA"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo(`${pre}_VALEPEDAGIO_LOGIN`), segredo(`${pre}_VALEPEDAGIO_SENHA`),
+      segredo("REPOM_PRODUCAO_LIBERADA"),
+    ]);
     // uso do dia: TODAS as ações que foram (ou vão) à Repom; cache e bloqueios não entram
     const { count } = await admin.from("repom_requisicoes").select("id", { count: "exact", head: true }).in("status", ["pendente", "ok", "erro"]).gte("criado_em", inicioDoDia());
     const saida: Record<string, unknown> = {
@@ -51,6 +55,7 @@ Deno.serve(async (req) => {
     };
     if (gestor) {
       saida.apiLiberada = travaLiberada(apiLib);
+      saida.producaoLiberada = travaLiberada(prodLib); // interruptor REPOM_PRODUCAO_LIBERADA (só sim/não)
       saida.valorMaximoOperacao = valorMaximoOperacao(valMax);
       saida.valePedagioCredenciaisCadastradas = Boolean(valeLogin && valeSenha);
       // Frete: QA lê só REPOM_QA_FRETE_*, PRD só REPOM_FRETE_* (configFreteDoAmbiente); aqui só sim/não
