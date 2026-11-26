@@ -22,6 +22,9 @@ export interface ConfigRepomFrete {
   /** URL base da API Frete. QA tem padrão (a do guia); PRD NÃO consta no guia e precisa ser informada (REPOM_FRETE_URL_BASE). */
   urlBase?: string
   urlRelatorio?: string
+  /** Login financeiro SEPARADO, só para o Relatório (saldo e extrato). Opcional: o Relatório deu 401 com o token do Frete (RODADA-QA-2026-11-24).
+   *  Se vier `token`, é usado direto como Bearer; senão faz login com usuario/senha (+ partner do Frete) na mesma URL de token. */
+  financeiro?: { user: string; password: string; token?: string }
   limiteMs?: number
   /** Formato do corpo do login (REPOM_FRETE_TOKEN_FORMATO). Padrão "form" (OAuth: grant_type=password). */
   tokenFormato?: FormatoToken
@@ -471,6 +474,21 @@ export function criarRepomFreteClient(config: ConfigRepomFrete, fetchFn: Fetch =
     return token.valor
   }
 
+  let tokenFin: { valor: string; expira: number } | null = null
+  /** Token do login financeiro (Relatório). Nunca é logado nem devolvido. */
+  async function obterTokenFin(forcar: boolean): Promise<string> {
+    const f = config.financeiro as NonNullable<ConfigRepomFrete['financeiro']>
+    if (f.token) return f.token
+    if (!forcar && tokenFin && tokenFin.expira > Date.now() + 60_000) return tokenFin.valor
+    const { contentType, corpo } = montarCorpoToken(config.tokenFormato ?? 'form', { user: f.user, password: f.password, partner: c.partner, version: c.version })
+    const r = await http(config.urlToken as string, { method: 'POST', headers: { 'content-type': contentType, accept: 'application/json' }, body: corpo })
+    const lido = r.ok ? lerTokenResposta(await r.json().catch(() => null)) : null
+    if (!lido) throw new Error('TOKEN:' + r.status)
+    tokenFin = { valor: lido.valor, expira: Date.now() + (lido.expiraEmSeg ?? 3600) * 1000 }
+    return lido.valor
+  }
+  const usaFin = (o: Req) => Boolean(o.relatorio && config.financeiro && (config.financeiro.token || (config.financeiro.user && config.financeiro.password)))
+
   type Resp = { status: number; bruto: unknown }
   async function chamar(metodo: string, caminho: string, o: Req): Promise<Resp> {
     const qs = new URLSearchParams()
@@ -478,7 +496,7 @@ export function criarRepomFreteClient(config: ConfigRepomFrete, fetchFn: Fetch =
     if (o.versao) qs.set('x-api-version', o.versao)
     const url = `${o.relatorio ? baseRel : base}${caminho}${qs.size ? `?${qs}` : ''}`
     for (let tentativa = 0; tentativa < 2; tentativa++) {
-      const tk = await obterToken(tentativa > 0)
+      const tk = usaFin(o) ? await obterTokenFin(tentativa > 0) : await obterToken(tentativa > 0)
       const headers: Record<string, string> = { authorization: `Bearer ${tk}`, accept: 'application/json' }
       if (o.corpo !== undefined) headers['content-type'] = 'application/json'
       const r = await http(url, { method: metodo, headers, body: o.corpo === undefined ? undefined : JSON.stringify(o.corpo) })
@@ -502,7 +520,7 @@ export function criarRepomFreteClient(config: ConfigRepomFrete, fetchFn: Fetch =
       const e = lerErroFrete(r.bruto)
       if (r.status >= 200 && r.status < 300 && !e) return { ok: true, http: r.status, dados: ler ? ler(r.bruto) : ((r.bruto as { Result?: unknown } | null)?.Result ?? r.bruto) as T, bruto: r.bruto }
       const incerto = emissao && r.status >= 500 ? true : undefined
-      const corpoErro = e ? undefined : (corpoErroSeguro(r.bruto, [c.user, c.password, c.partner, c.version]) ?? undefined)
+      const corpoErro = e ? undefined : (corpoErroSeguro(r.bruto, [c.user, c.password, c.partner, c.version, config.financeiro?.user, config.financeiro?.password, config.financeiro?.token]) ?? undefined)
       return { ok: false, http: r.status, erro: e?.mensagem ?? mensagemHttpFrete(r.status), codigoErro: e?.codigo ?? null, incerto, ...(corpoErro ? { corpoErro } : {}), bruto: r.bruto }
     } catch (e) {
       const m = (e as Error)?.message ?? ''
