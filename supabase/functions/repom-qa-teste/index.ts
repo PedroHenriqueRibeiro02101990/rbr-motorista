@@ -30,11 +30,11 @@ Deno.serve(async (req) => {
     const frete = criarRepomFreteClient({ ...cfg, ambiente: "qa", urlBase: BASE_QA_FIXA, urlToken: TOKEN_QA_FIXO, limiteMs: 100_000 });
     // Ações do VALE-PEDÁGIO (conta 9501): segredos PRÓPRIOS (nunca os do Frete). Os dados de teste do 9520 só são LIDOS.
     if ((ACOES_VPR as readonly string[]).includes(String(corpo.acao ?? ""))) {
-      const login = (await segredo("REPOM_QA_VPR_VALEPEDAGIO_LOGIN")) ?? (await segredo("REPOM_VPR_VALEPEDAGIO_LOGIN")) ?? "";
-      const senha = (await segredo("REPOM_QA_VPR_VALEPEDAGIO_SENHA")) ?? (await segredo("REPOM_VPR_VALEPEDAGIO_SENHA")) ?? "";
+      const login = (await segredo("REPOM_QA_VPR_VALEPEDAGIO_LOGIN")) ?? "";
+      const senha = (await segredo("REPOM_QA_VPR_VALEPEDAGIO_SENHA")) ?? "";
       // roteirização da 9501 (client_credentials), credencial DIFERENTE da do vale
-      const rotLogin = (await segredo("REPOM_QA_VPR_ROTEIRIZACAO_LOGIN")) ?? (await segredo("REPOM_VPR_ROTEIRIZACAO_LOGIN")) ?? "";
-      const rotSenha = (await segredo("REPOM_QA_VPR_ROTEIRIZACAO_SENHA")) ?? (await segredo("REPOM_VPR_ROTEIRIZACAO_SENHA")) ?? "";
+      const rotLogin = (await segredo("REPOM_QA_VPR_ROTEIRIZACAO_LOGIN")) ?? "";
+      const rotSenha = (await segredo("REPOM_QA_VPR_ROTEIRIZACAO_SENHA")) ?? "";
       const cfgVpr = { ambiente: "qa" as const, roteirizacaoLogin: rotLogin, roteirizacaoSenha: rotSenha, valePedagioLogin: login, valePedagioSenha: senha, limiteMs: 60_000 };
       const ultima = async (processo?: string) => {
         let q = admin.from("repom_requisicoes").select("response_json").eq("acao", "qa-teste-vpr-emitir").eq("status", "ok").order("criado_em", { ascending: false }).limit(1);
