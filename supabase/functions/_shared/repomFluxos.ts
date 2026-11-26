@@ -6,6 +6,9 @@ import { decidirApi, type ConfirmacaoHumana } from './repomTrava.ts'
 import { lerErroRepom } from './repomClient.ts'
 import { normalizarPlaca, validarPedidoVale, type ClienteRepomVpr, type PedidoVale } from './repomVprClient.ts'
 import { situacaoProcessamento, validarContratoFrete, type ClienteRepomFrete, type PedidoContratoFrete } from './repomFreteClient.ts'
+import { decidirSaldoParaEmitir, type ContaRepom, type SaldoConhecido } from './repomSaldo.ts'
+import { decidirProducao, type TipoEmissao } from './repomProducao.ts'
+import { placaApta } from './repomVprClient.ts'
 
 export interface DepsFluxo {
   repo: RepositorioOperacaoRepom
@@ -15,6 +18,34 @@ export interface DepsFluxo {
   /** limite diário global de chamadas reais: mensagem de recusa (429) ou null */
   antesDeChamar(): Promise<string | null>
   agora?: number
+  /** Saldo conhecido da conta (API recente ou valor manual recente) SEM chamar a Repom. Ausente = não checa saldo (testes antigos). */
+  saldoParaEmitir?(conta: ContaRepom): Promise<SaldoConhecido>
+  /** Registro em auditoria_log (ex.: emissão feita com saldo desconhecido). */
+  auditar?(evento: string, dados: Record<string, unknown>): Promise<void>
+  /** Proteções da primeira emissão real (só pesam em prd). Ausente = sem proteção extra (testes antigos). */
+  producao?: { liberada: boolean; limite: number; emitidasHoje(tipo: TipoEmissao): Promise<number>; emAndamento(): Promise<boolean> }
+}
+
+/** Guardas antes de qualquer emissão ou pagamento: (1) proteções de produção, (2) saldo da conta. Devolve a recusa ou null. */
+export async function guardasDeEmissao(deps: DepsFluxo, p: { tipo: TipoEmissao; conta: ContaRepom; valor: number; operacaoId: string; confirmouSemSaldo?: boolean; tagApta?: boolean; pagamento?: boolean }): Promise<SaidaFluxo | null> {
+  if (deps.producao && !p.pagamento) {
+    const v = decidirProducao({ ambiente: deps.ambiente, liberada: deps.producao.liberada, tipo: p.tipo, emitidasHoje: deps.ambiente === 'prd' ? await deps.producao.emitidasHoje(p.tipo) : 0, limite: deps.producao.limite, emAndamento: deps.ambiente === 'prd' ? await deps.producao.emAndamento() : false, tagApta: p.tagApta })
+    if (!v.permitido) return recusa(v.status, v.erro)
+  } else if (deps.producao && deps.ambiente === 'prd' && !deps.producao.liberada) {
+    return recusa(503, 'Produção da Repom ainda não liberada para emitir.')
+  }
+  if (deps.saldoParaEmitir && p.valor > 0) {
+    const d = decidirSaldoParaEmitir(p.conta, p.valor, await deps.saldoParaEmitir(p.conta))
+    if (d.acao === 'bloquear') {
+      await deps.auditar?.('repom_emissao_bloqueada_saldo', { conta: p.conta, operacao_id: p.operacaoId, valor: p.valor, faltam: d.faltam })
+      return recusa(422, d.mensagem, { saldoInsuficiente: true, faltam: d.faltam })
+    }
+    if (d.acao === 'confirmar') {
+      if (!p.confirmouSemSaldo) return recusa(409, d.mensagem, { precisaConfirmarSaldo: true })
+      await deps.auditar?.('repom_emissao_saldo_desconhecido_confirmada', { conta: p.conta, operacao_id: p.operacaoId, valor: p.valor })
+    }
+  }
+  return null
 }
 
 export type SaidaFluxo = { status: number; corpo: Record<string, unknown> }
@@ -59,7 +90,7 @@ export interface EntradaVpo {
   pedido?: Omit<PedidoVale, 'processoCodigoCliente'>
   valor?: number
   rota_descricao?: string
-  confirmacao?: Partial<ConfirmacaoHumana> & { previa_hash?: string }
+  confirmacao?: Partial<ConfirmacaoHumana> & { previa_hash?: string; saldo_desconhecido_ok?: boolean }
   usuario?: string
 }
 
@@ -119,6 +150,17 @@ export async function fluxoVpo(e: EntradaVpo, vpr: ClienteRepomVpr, deps: DepsFl
 
   if (e.confirmacao?.previa_hash !== (await hashPrevia(previa))) return recusa(400, 'Os dados mudaram depois da prévia. Confira a prévia de novo e confirme.')
 
+  // produção: confirma a TAG (lê a Repom, sem custo); se não confirmar, não emite
+  let tagApta: boolean | undefined
+  if (deps.ambiente === 'prd' && deps.producao) {
+    const lim = await deps.antesDeChamar()
+    if (lim) return recusa(429, lim, { limite: true })
+    const t = await vpr.consultarTag(pedidoSem.placa)
+    tagApta = t.ok ? placaApta(t.dados) : false
+  }
+  const barrado = await guardasDeEmissao(deps, { tipo: 'vpo', conta: '9501', valor: Number.isFinite(valor) ? valor : 0, operacaoId: e.operacao_id, confirmouSemSaldo: e.confirmacao?.saldo_desconhecido_ok === true, tagApta })
+  if (barrado) return barrado
+
   const saidaOp = await executarComEstado({
     repo: deps.repo, operacaoId: e.operacao_id, tipo: 'vpo', acao: 'emitir_vale', ambiente: deps.ambiente, apiLiberada: deps.apiLiberada, valorMaximo: deps.valorMaximo,
     valor: Number.isFinite(valor) ? valor : null, confirmacao: e.confirmacao, chaveExterna: (t) => processoCodigoDe(e.operacao_id!, t),
@@ -154,7 +196,7 @@ export interface EntradaFrete {
   operacao_id?: string
   contrato?: Omit<PedidoContratoFrete, 'identifier'>
   valor?: number
-  confirmacao?: Partial<ConfirmacaoHumana> & { previa_hash?: string }
+  confirmacao?: Partial<ConfirmacaoHumana> & { previa_hash?: string; saldo_desconhecido_ok?: boolean }
   /** cadastro e validar: {recurso:'contratado'|'motorista'|'veiculo', metodo:'criar'|'consultar'|'alterar'|'bloquear', ...} */
   recurso?: 'contratado' | 'motorista' | 'veiculo' | 'documento' | 'cartao' | 'tipos_carga'
   metodo?: 'criar' | 'consultar' | 'alterar' | 'bloquear' | 'validar'
@@ -249,6 +291,8 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
     const hash = await hashPrevia(previa)
     if (e.acao === 'previa_contrato') return { status: 200, corpo: { ok: true, previa, previa_hash: hash, ambiente: deps.ambiente, emTeste: deps.ambiente !== 'prd', maximo: deps.valorMaximo } }
     if (e.confirmacao?.previa_hash !== hash) return recusa(400, 'Os dados mudaram depois da prévia. Confira a prévia de novo e confirme.')
+    const barrado = await guardasDeEmissao(deps, { tipo: 'frete', conta: '9520', valor: Number(e.contrato.advanceMoneyValue) || 0, operacaoId, confirmouSemSaldo: e.confirmacao?.saldo_desconhecido_ok === true })
+    if (barrado) return barrado
 
     return saida(await executarComEstado({
       repo: deps.repo, operacaoId, tipo: 'ciot', acao: 'emitir_contrato', ambiente: deps.ambiente, apiLiberada: deps.apiLiberada, valorMaximo: deps.valorMaximo,
@@ -307,6 +351,8 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
     const d = e.dados ?? {}
     const valor = Number(e.valor)
     const chave = await sha256Hex(JSON.stringify([e.acao, operacaoId, contrato.codigo_contrato, valor]))
+    const barrado = await guardasDeEmissao(deps, { tipo: 'frete', conta: '9520', valor: Number.isFinite(valor) ? valor : 0, operacaoId, confirmouSemSaldo: e.confirmacao?.saldo_desconhecido_ok === true, pagamento: true })
+    if (barrado) return barrado
     return saida(await executarComEstado({
       repo: deps.repo, operacaoId, tipo: 'pagamento', acao: e.acao === 'quitar' ? 'quitacao' : 'pagamento', ambiente: deps.ambiente, apiLiberada: deps.apiLiberada, valorMaximo: deps.valorMaximo,
       valor: Number.isFinite(valor) ? valor : null, confirmacao: e.confirmacao, chaveExterna: async () => chave.slice(0, 20).toUpperCase(),

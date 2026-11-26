@@ -9,6 +9,9 @@ import { corsPara } from "./repomHttp.ts";
 import { sanitizarPayload, type RegistroOperacaoRepom, type RepositorioOperacaoRepom } from "./repomOperacao.ts";
 import { decidirLimite, inicioDoDia, limiteDiario, travaLiberada, valorMaximoOperacao } from "./repomTrava.ts";
 import type { DepsFluxo, SaidaFluxo } from "./repomFluxos.ts";
+import { saldoConhecido, type ContaRepom } from "./repomSaldo.ts";
+import { auditar, dbProducao, dbSaldo } from "./repomSaldoDb.ts";
+import { limiteEmissaoDia, produtoLiberada } from "./repomProducao.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
 export const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -59,7 +62,7 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
 
       const corpo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const acao = String(corpo.acao ?? "");
-      const [lib, amb, valMax, limite] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO")]);
+      const [lib, amb, valMax, limite, prodLib, limEmi] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO"), segredo("REPOM_PRODUCAO_LIBERADA"), segredo("REPOM_LIMITE_EMISSAO_DIA")]);
       const ambiente = ambienteRepom(amb);
 
       // linha de registro desta chamada (a prévia não vai à Repom e não é registrada)
@@ -84,7 +87,16 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
       };
 
       const saida = await executar(corpo, {
-        deps: { repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar },
+        deps: {
+          repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar,
+          // saldo conhecido (última consulta da API ou valor digitado), sem chamar a Repom de novo
+          saldoParaEmitir: async (conta: ContaRepom) => {
+            const d = dbSaldo(admin, ambiente);
+            return saldoConhecido({ api: await d.ultimaApi(conta), manual: await d.lerManual(conta), agora: Date.now() });
+          },
+          auditar: (evento, dados) => auditar(admin, data.user.id, evento, dados),
+          producao: { liberada: produtoLiberada(prodLib), limite: limiteEmissaoDia(limEmi), ...dbProducao(admin) },
+        },
         ambiente,
         segredo,
         userId: data.user.id,
