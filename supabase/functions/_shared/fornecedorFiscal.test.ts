@@ -124,3 +124,13 @@ test('a migration mantém a regra dura de contas e as funções gravam auditoria
   assert.doesNotMatch(fonte, /REPOM_[A-Z_]+/)
   assert.doesNotMatch(fonte, /password|senha/i)
 })
+
+test('CIOT da Repom só vai para a operação quando confirmado (16 dígitos, estado emitido); "enviado" não grava; cancelar limpa', async () => {
+  const { efeitoCiotRepom } = await import('./repomFluxos.ts')
+  const ok = (estado: string, ciot: string | null) => ({ status: 200, corpo: { ok: true, registro: { estado, ciot } } })
+  assert.deepEqual(efeitoCiotRepom('consultar_contrato', ok('emitido', '0180003614179105')), { gravar: { ciot: '018000361417', ciot_verificador: '9105' } })
+  assert.equal(efeitoCiotRepom('emitir_contrato', ok('enviado', null)), null)
+  assert.equal(efeitoCiotRepom('consultar_contrato', ok('emitido', '123')), null)
+  assert.deepEqual(efeitoCiotRepom('cancelar_contrato', ok('cancelado', '0180003614179105')), { cancelar: true })
+  assert.equal(efeitoCiotRepom('consultar_contrato', { status: 502, corpo: { ok: false } }), null)
+})

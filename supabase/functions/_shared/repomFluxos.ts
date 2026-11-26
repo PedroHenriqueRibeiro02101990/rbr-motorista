@@ -183,6 +183,17 @@ export function efeitoEmOperacaoCiotVpo(acao: string, s: SaidaFluxo): { gravar: 
   return null
 }
 
+/** O que a emissão/cancelamento do CIOT pela Repom (conta 9520) faz em operacao_ciot_vpo, de onde o MDF-e lê o CIOT. 12 dígitos + 4 do verificador (convenção do sistema).
+ *  Só confirmado (estado "emitido" com CIOT de 16 dígitos) grava; contrato "enviado" ainda não é CIOT. Cancelar limpa o status. */
+export function efeitoCiotRepom(acao: string, s: SaidaFluxo): { gravar: { ciot: string; ciot_verificador: string } } | { cancelar: true } | null {
+  if (s.status !== 200 || s.corpo.ok !== true) return null
+  const reg = s.corpo.registro as { ciot?: string | null; estado?: string } | undefined
+  const d = String(reg?.ciot ?? '').replace(/\D/g, '')
+  if ((acao === 'emitir_contrato' || acao === 'consultar_contrato') && reg?.estado === 'emitido' && d.length === 16) return { gravar: { ciot: d.slice(0, 12), ciot_verificador: d.slice(12) } }
+  if (acao === 'cancelar_contrato' && reg?.estado === 'cancelado') return { cancelar: true }
+  return null
+}
+
 // ---------- repom-frete ----------
 
 export type AcaoFrete =
