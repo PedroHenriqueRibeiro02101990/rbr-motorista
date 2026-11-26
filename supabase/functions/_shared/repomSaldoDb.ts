@@ -26,9 +26,11 @@ export function dbSaldo(admin: Admin, ambiente: "qa" | "prd") {
     async gravarManual(conta: ContaRepom, valor: number, userId: string): Promise<SaldoManual> {
       const { data: p } = await admin.from("pessoas").select("id, nome").eq("auth_user_id", userId).maybeSingle();
       const nome = String(p?.nome ?? "gestor").slice(0, 80);
+      // auditoria primeiro: se não der para registrar quem digitou, o saldo não é gravado (auditoria_log.entidade_id é uuid: a conta vai no dado_depois)
+      const aud = await admin.from("auditoria_log").insert({ pessoa_id_ator: p?.id ?? null, papel: "gestor_rbr", acao: "repom_saldo_manual", entidade: "repom_conta", dado_depois: { conta, ambiente, valor, informado_por: nome } });
+      if (aud.error) throw new Error("Não consegui registrar a auditoria do saldo informado.");
       const { data, error } = await admin.from("repom_saldo_manual").insert({ conta, ambiente, valor, informado_por: nome, informado_por_pessoa: p?.id ?? null }).select("valor, informado_por, informado_em").single();
       if (error) throw new Error("Não consegui gravar o saldo informado.");
-      await admin.from("auditoria_log").insert({ pessoa_id_ator: p?.id ?? null, papel: "gestor_rbr", acao: "repom_saldo_manual", entidade: "repom_conta", entidade_id: conta, dado_depois: { conta, ambiente, valor, informado_por: nome } });
       return { valor: Number(data.valor), informado_por: String(data.informado_por), informado_em: String(data.informado_em) };
     },
   };
@@ -49,5 +51,8 @@ export function dbProducao(admin: Admin) {
 
 export async function auditar(admin: Admin, userId: string, evento: string, dados: Record<string, unknown>) {
   const { data: p } = await admin.from("pessoas").select("id").eq("auth_user_id", userId).maybeSingle();
-  await admin.from("auditoria_log").insert({ pessoa_id_ator: p?.id ?? null, papel: "gestor_rbr", acao: evento, entidade: "repom", entidade_id: String(dados.operacao_id ?? dados.conta ?? ""), dado_depois: dados });
+  const op = String(dados.operacao_id ?? "");
+  const ehUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(op);
+  const r = await admin.from("auditoria_log").insert({ pessoa_id_ator: p?.id ?? null, papel: "gestor_rbr", acao: evento, entidade: "repom", ...(ehUuid ? { entidade_id: op } : {}), dado_depois: dados });
+  if (r.error) throw new Error("Não consegui registrar a auditoria da emissão.");
 }
