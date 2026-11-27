@@ -11,6 +11,7 @@ import { BiometriaToggle } from '@rbr/shared/biometria'
 import { podeVerNoMenu } from '../lib/menuPorPapel'
 import { useRadarAcesso } from '../radar/useRadarAcesso'
 import { useCentralAcesso } from '../central/useCentralAcesso'
+import { minhaPessoaId, useAvisosNaoLidos } from '../lib/avisosNaoLidos'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
 
@@ -60,43 +61,23 @@ const NAV_MAIS = [
   { to: '/conformidade', label: 'Conformidade', end: false },
 ]
 
-// F01: sino do menu. Conta os avisos não lidos desta pessoa; atualiza a cada minuto e quando a central marca algo como lido.
-function useAvisosNaoLidos() {
-  const [n, setN] = useState(0)
-  useEffect(() => {
-    let vivo = true
-    const ler = () =>
-      supabase
-        .from('notificacoes')
-        .select('id', { count: 'exact', head: true })
-        .neq('status_entrega', 'confirmado_lido')
-        .then(({ count }) => {
-          if (vivo) setN(count ?? 0)
-        })
-    void ler()
-    const t = window.setInterval(() => void ler(), 60000)
-    window.addEventListener('avisos-atualizados', ler)
-    return () => {
-      vivo = false
-      window.clearInterval(t)
-      window.removeEventListener('avisos-atualizados', ler)
-    }
-  }, [])
-  return n
-}
-
 type AvisoMini = { id: string; tipo: string; referencia_id: string | null; conteudo: string | null; criado_em: string }
 function PainelSino({ onFechar }: { onFechar: () => void }) {
   const [itens, setItens] = useState<AvisoMini[] | null>(null)
   const nav = useNavigate()
   useEffect(() => {
-    void supabase
-      .from('notificacoes')
-      .select('id, tipo, referencia_id, conteudo, criado_em')
-      .neq('status_entrega', 'confirmado_lido')
-      .order('criado_em', { ascending: false })
-      .limit(4)
-      .then(({ data }) => setItens((data ?? []) as AvisoMini[]))
+    void minhaPessoaId().then((eu) =>
+      eu
+        ? supabase
+            .from('notificacoes')
+            .select('id, tipo, referencia_id, conteudo, criado_em')
+            .eq('pessoa_id', eu)
+            .neq('status_entrega', 'confirmado_lido')
+            .order('criado_em', { ascending: false })
+            .limit(4)
+            .then(({ data }) => setItens((data ?? []) as AvisoMini[]))
+        : setItens([]),
+    )
   }, [])
   return (
     <div className="absolute right-0 top-12 w-[400px] max-w-[92vw] bg-white border rounded-2xl z-40 overflow-hidden" style={{ borderColor: 'var(--rbr-border)', boxShadow: '0 12px 40px rgba(28,37,89,0.18)' }} role="dialog" aria-label="Central de avisos">
