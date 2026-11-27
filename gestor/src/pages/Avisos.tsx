@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import { Aviso, Botao, Carregando, Vazio } from '../components/financeiro/ui'
+import { minhaPessoaId } from '../lib/avisosNaoLidos'
 import { mensagemClara } from '../lib/mensagemClara'
 
 // F01/F02 · Central de avisos: o que o sistema avisou a esta pessoa (hoje: operação em finalização). O sino do menu conta os não lidos.
@@ -28,9 +29,11 @@ export default function Avisos() {
   const [erro, setErro] = useState<string | null>(null)
 
   const carregar = useCallback(async () => {
+    const eu = await minhaPessoaId()
     const { data, error } = await supabase
       .from('notificacoes')
       .select('id, tipo, referencia_id, conteudo, status_entrega, criado_em')
+      .eq('pessoa_id', eu ?? '00000000-0000-0000-0000-000000000000')
       .order('criado_em', { ascending: false })
       .limit(100)
     setErro(error ? `Não consegui ler os avisos. ${mensagemClara(error, '')}`.trim() : null)
