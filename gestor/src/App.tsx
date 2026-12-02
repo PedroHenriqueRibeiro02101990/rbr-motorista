@@ -21,6 +21,7 @@ import Avisos from './pages/Avisos'
 import Busca from './pages/Busca'
 import Metas from './pages/Metas'
 import Servicos from './pages/Servicos'
+import Quadros from './pages/Quadros'
 import Jornada from './pages/Jornada'
 import Lote from './pages/Lote'
 import RelatorioComercial from './pages/RelatorioComercial'
@@ -113,6 +114,7 @@ export default function App() {
           <Route path="/busca" element={<Busca />} />
           <Route path="/metas" element={<Metas />} />
           <Route path="/servicos" element={<Servicos />} />
+          <Route path="/quadros" element={<Quadros />} />
           <Route path="/jornada" element={<Jornada />} />
           <Route path="/operacoes/lote/:cotacaoId" element={<Lote />} />
           <Route path="/relatorio-comercial" element={<RelatorioComercial />} />

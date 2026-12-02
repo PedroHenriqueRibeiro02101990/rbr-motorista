@@ -19,6 +19,7 @@ type Pessoa = Database['public']['Tables']['pessoas']['Row']
 const NAV_PRINCIPAL = [
   { to: '/', label: 'Início', end: true },
   { to: '/servicos', label: 'Serviços', end: false },
+  { to: '/quadros', label: 'Quadros', end: false },
   { to: '/financeiro', label: 'Financeiro', end: false },
   { to: '/cadastros', label: 'Cadastros', end: false },
 ]
@@ -27,6 +28,7 @@ const MENU_FUNCAO: Record<string, { to: string; label: string; end: boolean }[]>
   operacao: [
     { to: '/', label: 'Início', end: true },
     { to: '/servicos', label: 'Serviços', end: false },
+    { to: '/quadros?q=operacao', label: 'Quadro', end: false },
     { to: '/cadastros?aba=motoristas', label: 'Motoristas e veículos', end: false },
   ],
   fiscal: [
@@ -37,6 +39,7 @@ const MENU_FUNCAO: Record<string, { to: string; label: string; end: boolean }[]>
   comercial: [
     { to: '/', label: 'Início', end: true },
     { to: '/servicos', label: 'Serviços', end: false },
+    { to: '/quadros?q=comercial', label: 'Quadro', end: false },
     { to: '/meus-clientes', label: 'Meus clientes', end: false },
   ],
 }
