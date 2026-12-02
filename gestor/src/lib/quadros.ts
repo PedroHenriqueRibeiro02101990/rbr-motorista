@@ -1,0 +1,169 @@
+// Quadros (kanban) do Comercial e da Operação · decisão do Pedro em 02/12/2026 (docs: decisao-link-do-motorista-e-kanban).
+// Regra de ouro: a coluna é CALCULADA do estado real (documentos, link do motorista, datas), nunca do campo operacoes.status
+// sozinho. O campo continua existindo só como histórico. Funções puras: a tela só desenha.
+// Testes: node --test gestor/test/quadros.test.ts
+import { modeloFiscal, type DocFiscal, type EstadoFiscal } from './fiscalV3Modelo.ts'
+import { traduzirErroRepom } from '../../../supabase/functions/_shared/repomEndurecido.ts'
+
+// ---------------------------------------------------------------- Comercial
+export type ColunaComercial = 'novo' | 'cotando' | 'enviada' | 'esperando' | 'ganha' | 'perdida'
+export const COLUNAS_COMERCIAL: { id: ColunaComercial; rotulo: string; cor: string; dica: string }[] = [
+  { id: 'novo', rotulo: 'Novo pedido', cor: '#8a93a6', dica: 'Pedido registrado, ainda sem preço' },
+  { id: 'cotando', rotulo: 'Cotando', cor: '#e0a21c', dica: 'Preço sendo montado' },
+  { id: 'enviada', rotulo: 'Proposta enviada', cor: '#1c2559', dica: 'Enviada há menos de 2 dias' },
+  { id: 'esperando', rotulo: 'Esperando cliente', cor: '#b0601a', dica: 'Enviada há 2 dias ou mais, sem resposta' },
+  { id: 'ganha', rotulo: 'Ganha', cor: '#1a9b57', dica: 'Virou operação (últimos 30 dias)' },
+  { id: 'perdida', rotulo: 'Perdida', cor: '#d64545', dica: 'Com motivo (últimos 30 dias)' },
+]
+/** Proposta enviada há este tempo sem resposta vai para "Esperando cliente". */
+export const HORAS_ESPERANDO_CLIENTE = 48
+export const DIAS_FECHADAS_NO_QUADRO = 30
+
+export interface CotQuadro { status: string; valor_total: number | null; updated_at: string; perdida_em?: string | null; cancelada_em?: string | null }
+
+export function colunaComercial(c: CotQuadro, agora = new Date()): ColunaComercial | null {
+  if (c.cancelada_em) return null
+  const idadeH = (agora.getTime() - new Date(c.updated_at).getTime()) / 3_600_000
+  if (c.status === 'convertida') return idadeH <= DIAS_FECHADAS_NO_QUADRO * 24 ? 'ganha' : null
+  if (c.status === 'perdida') {
+    const ref = c.perdida_em ?? c.updated_at
+    return (agora.getTime() - new Date(ref).getTime()) / 3_600_000 <= DIAS_FECHADAS_NO_QUADRO * 24 ? 'perdida' : null
+  }
+  if (c.status === 'enviada') return idadeH >= HORAS_ESPERANDO_CLIENTE ? 'esperando' : 'enviada'
+  if (c.status === 'rascunho') return Number(c.valor_total ?? 0) > 0 ? 'cotando' : 'novo'
+  return null
+}
+
+/** Só duas mudanças no Comercial são de pessoa: ganha e perdida. O resto anda sozinho. */
+export function podeMoverComercial(de: ColunaComercial, para: ColunaComercial): boolean {
+  if (de === 'ganha' || de === 'perdida') return false
+  return para === 'ganha' || para === 'perdida'
+}
+
+// ---------------------------------------------------------------- Operação
+export type ColunaOperacao =
+  | 'sem_motorista'
+  | 'alocado'
+  | 'trava_saida'
+  | 'liberado'
+  | 'carregando'
+  | 'transito'
+  | 'aguardando_canhoto'
+  | 'trava_baixa'
+  | 'finalizada'
+  | 'travado'
+
+export const COLUNAS_OPERACAO: { id: ColunaOperacao; rotulo: string; cor: string; trava?: boolean; dica: string }[] = [
+  { id: 'sem_motorista', rotulo: 'Sem motorista', cor: '#8a93a6', dica: 'Falta alocar motorista' },
+  { id: 'alocado', rotulo: 'Motorista alocado', cor: '#4a5aa8', dica: 'Motorista definido, fiscal ainda não começou' },
+  { id: 'trava_saida', rotulo: 'Fiscal · saída', cor: '#1c2559', trava: true, dica: 'CT-e, vale-pedágio, CIOT e MDF-e' },
+  { id: 'liberado', rotulo: 'Liberado para coleta', cor: '#1a9b57', dica: 'Documentos emitidos' },
+  { id: 'carregando', rotulo: 'Carregando', cor: '#e0a21c', dica: 'Motorista tocou "Cheguei para carregar"' },
+  { id: 'transito', rotulo: 'Em trânsito', cor: '#2f7fd1', dica: 'Saiu com a carga' },
+  { id: 'aguardando_canhoto', rotulo: 'Entregue · falta canhoto', cor: '#b0601a', dica: 'Cobrar a foto do canhoto' },
+  { id: 'trava_baixa', rotulo: 'Fiscal · baixa', cor: '#1c2559', trava: true, dica: 'Encerrar o MDF-e' },
+  { id: 'finalizada', rotulo: 'Finalizada', cor: '#1a6b3c', dica: 'Últimos 15 dias' },
+]
+export const DIAS_FINALIZADAS_NO_QUADRO = 15
+
+export type Dono = 'Cliente' | 'Motorista' | 'Eduardo' | 'Karen' | 'Alan' | 'Pedro'
+export interface DocOp extends DocFiscal { tipo: string; encerrado_em?: string | null; mensagem_erro?: string | null; atualizado_em?: string | null }
+export interface LinkOp { cheguei_em?: string | null; estou_aqui_em?: string | null; canhoto_em?: string | null; canhoto_path?: string | null; ultima_abertura_em?: string | null; revogado_em?: string | null }
+export interface ProblemaOp { detalhe: string | null; criado_em: string }
+export interface OpQuadro {
+  status: string
+  pessoa_alocada_id: string | null
+  entregue_em?: string | null
+  comprovante_entrega_path?: string | null
+  finalizada_em?: string | null
+  updated_at: string
+  docs: DocOp[]
+  ciotVpo: EstadoFiscal['ciotVpo']
+  link?: LinkOp | null
+  /** último "Deu problema" do link que ainda não foi superado por outro toque do motorista */
+  problema?: ProblemaOp | null
+}
+
+export interface Trava { motivo: string; dono: Dono }
+export interface PosicaoOperacao {
+  coluna: ColunaOperacao
+  /** itens que faltam na trava fiscal (saída ou baixa) */
+  faltam: string[]
+  travado: Trava | null
+  canhoto: boolean
+  fiscalConcluidas: number
+}
+
+const DOCS_FISCAIS = ['cte', 'mdfe', 'ciot', 'vpo']
+const STATUS_FINAL = new Set(['finalizada', 'fechada'])
+const STATUS_ENTREGUE = new Set(['entregue', 'finalizando'])
+const STATUS_TRANSITO = new Set(['em_transito', 'em_viagem'])
+const STATUS_FISCAL = new Set(['aguardando_liberacao_fiscal', 'em_emissao', 'devolvida_pelo_fiscal'])
+// O link grava o detalhe como "<rótulo do motivo>: <texto>" (MOTIVOS_PROBLEMA da função link-motorista).
+const MOTIVO_PROBLEMA_DONO: Record<string, Dono> = { 'Vou atrasar': 'Motorista', 'Problema no veículo': 'Motorista', 'A carga não foi liberada': 'Cliente', 'Outro problema': 'Eduardo' }
+
+/** Documento vigente de um tipo: ignora cancelados e fica com o mais recente. */
+export function docVigente(docs: DocOp[], tipo: string): DocOp | null {
+  const doTipo = docs.filter((d) => d.tipo === tipo && d.status !== 'cancelado')
+  if (!doTipo.length) return null
+  return doTipo.sort((a, b) => String(b.atualizado_em ?? '').localeCompare(String(a.atualizado_em ?? '')))[0]
+}
+
+export function donoDoErro(d: DocOp): Dono {
+  const r = traduzirErroRepom(d.mensagem_erro)
+  if (r) return r.dono
+  return 'Pedro'
+}
+
+const ROTULO_DOC: Record<string, string> = { cte: 'CT-e', vpo: 'Vale-pedágio', ciot: 'CIOT', mdfe: 'MDF-e' }
+
+export function posicaoOperacao(o: OpQuadro, agora = new Date()): PosicaoOperacao | null {
+  if (o.status === 'cancelada') return null
+  const cte = docVigente(o.docs, 'cte'), mdfe = docVigente(o.docs, 'mdfe'), atm = docVigente(o.docs, 'atm')
+  const m = modeloFiscal({ cte, atm, mdfe, rcv: null, ciotVpo: o.ciotVpo, preVoo: null })
+  const faltamSaida = m.cartoes.filter((c) => !c.concluido).map((c) => ROTULO_DOC[c.chave])
+  const fiscalConcluidas = 4 - faltamSaida.length
+  const canhoto = Boolean(o.comprovante_entrega_path || o.link?.canhoto_em || o.link?.canhoto_path)
+  const entregue = canhoto || Boolean(o.entregue_em) || STATUS_ENTREGUE.has(o.status) || STATUS_FINAL.has(o.status)
+  const mdfeEncerrado = Boolean(mdfe?.encerrado_em) || String(mdfe?.status ?? '').includes('encerr')
+  const base = { faltam: [] as string[], travado: null as Trava | null, canhoto, fiscalConcluidas }
+
+  // Finalizada: status final, ou entregue com MDF-e encerrado. Só fica no quadro por 15 dias.
+  if (STATUS_FINAL.has(o.status) || (entregue && canhoto && mdfeEncerrado)) {
+    const ref = o.finalizada_em ?? o.updated_at
+    if ((agora.getTime() - new Date(ref).getTime()) / 86_400_000 > DIAS_FINALIZADAS_NO_QUADRO) return null
+    return { ...base, coluna: 'finalizada' }
+  }
+
+  // Travado: algo impede o cartão de andar e tem dono.
+  let travado: Trava | null = null
+  const comErro = DOCS_FISCAIS.map((t) => docVigente(o.docs, t)).find((d) => d?.status === 'erro')
+  if (o.problema) {
+    const detalhe = String(o.problema.detalhe ?? 'Outro problema')
+    const rotulo = detalhe.split(':')[0].trim()
+    travado = { motivo: `Motorista avisou: ${detalhe.slice(0, 120)}`, dono: MOTIVO_PROBLEMA_DONO[rotulo] ?? 'Eduardo' }
+  } else if (comErro) {
+    travado = { motivo: `${ROTULO_DOC[comErro.tipo]} com erro${comErro.mensagem_erro ? `: ${comErro.mensagem_erro.slice(0, 90)}` : ''}`, dono: donoDoErro(comErro) }
+  } else if (o.status === 'devolvida_pelo_fiscal') {
+    travado = { motivo: 'Devolvida pelo fiscal', dono: 'Eduardo' }
+  } else if (o.status === 'pausada_por_alteracao') {
+    travado = { motivo: 'Pausada por alteração do pedido', dono: 'Cliente' }
+  }
+  if (travado) return { ...base, coluna: 'travado', travado, faltam: faltamSaida }
+
+  if (entregue && canhoto) return { ...base, coluna: 'trava_baixa', faltam: [mdfe ? 'Encerrar o MDF-e' : 'MDF-e não emitido'] }
+  if (entregue) return { ...base, coluna: 'aguardando_canhoto' }
+  if (STATUS_TRANSITO.has(o.status) || o.link?.estou_aqui_em) return { ...base, coluna: 'transito' }
+  if (o.status === 'carregando' || o.link?.cheguei_em) return { ...base, coluna: 'carregando' }
+  if (!faltamSaida.length) return { ...base, coluna: 'liberado' }
+  if (!o.pessoa_alocada_id) return { ...base, coluna: 'sem_motorista' }
+  if (fiscalConcluidas === 0 && !STATUS_FISCAL.has(o.status)) return { ...base, coluna: 'alocado', faltam: faltamSaida }
+  return { ...base, coluna: 'trava_saida', faltam: faltamSaida }
+}
+
+/** "Deu problema" só conta se for o último toque do motorista (depois dele, cheguei/estou aqui/canhoto resolvem). */
+export function problemaAberto(eventos: { tipo: string; detalhe: string | null; criado_em: string }[]): ProblemaOp | null {
+  const toques = eventos.filter((e) => ['problema', 'cheguei', 'estou_aqui', 'canhoto'].includes(e.tipo)).sort((a, b) => b.criado_em.localeCompare(a.criado_em))
+  const ultimo = toques[0]
+  return ultimo?.tipo === 'problema' ? { detalhe: ultimo.detalhe, criado_em: ultimo.criado_em } : null
+}

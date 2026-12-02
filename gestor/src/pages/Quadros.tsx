@@ -1,0 +1,380 @@
+import { useCallback, useEffect, useMemo, useState, type DragEvent, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { supabase } from '@rbr/shared/supabaseClient'
+import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
+import { haQuanto } from '../components/inicio/util'
+import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
+import { PainelSobreposto } from '../components/PainelSobreposto'
+import { codigoCurto } from '../lib/painelOperacao'
+import {
+  COLUNAS_COMERCIAL,
+  COLUNAS_OPERACAO,
+  colunaComercial,
+  podeMoverComercial,
+  posicaoOperacao,
+  problemaAberto,
+  type ColunaComercial,
+  type DocOp,
+  type LinkOp,
+  type PosicaoOperacao,
+} from '../lib/quadros'
+
+// Quadros do Comercial e da Operação (decisão de 02/12/2026). O cartão anda sozinho pelo estado real;
+// só "Ganha"/"Perdida" no Comercial são movidos por pessoa. Fiscal não é coluna: é trava, e aparece duas vezes
+// na Operação (saída e baixa). Visual igual ao Funil de Serviços (colunas cinza, cartões brancos).
+
+type Quadro = 'comercial' | 'operacao'
+const CINZA = '#e9ecf4'
+// Tabelas do link do motorista ainda não estão nos tipos gerados do banco (migration 20261202-0100).
+type Resp = { data: unknown; error: { message: string } | null }
+type Q = PromiseLike<Resp> & { in: (k: string, v: string[]) => Q; order: (c: string, o: { ascending: boolean }) => Q; limit: (n: number) => Q }
+const db = supabase as unknown as { from: (t: string) => { select: (c: string) => Q } }
+const SOMBRA = 'shadow-[0_1px_2px_rgba(28,37,89,0.08)]'
+const POR_COLUNA = 8
+
+function nomeCliente(c?: { razao_social: string | null; nome_fantasia: string | null } | null) {
+  return c?.nome_fantasia || c?.razao_social || 'Cliente'
+}
+const idade = (iso: string) => haQuanto(iso).replace(/^há /, '')
+
+function Coluna({ rotulo, cor, n, dica, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor: string; n: number; dica: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
+  const [sobre, setSobre] = useState(false)
+  const fundo = perigo ? '#fdeceb' : trava ? 'repeating-linear-gradient(135deg, #eef0fa 0 10px, #e4e8f4 10px 20px)' : CINZA
+  return (
+    <div
+      className={`rounded-2xl p-2.5 flex flex-col gap-2 min-h-[220px] flex-shrink-0 ${trava ? 'w-[230px]' : 'w-[260px]'}`}
+      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: sobre && alvo ? '2px solid #1c2559' : undefined }}
+      onDragOver={alvo ? (e) => { e.preventDefault(); setSobre(true) } : undefined}
+      onDragLeave={alvo ? () => setSobre(false) : undefined}
+      onDrop={alvo ? (e) => { setSobre(false); onSoltar?.(e) } : undefined}
+    >
+      <div className="flex items-center justify-between px-1.5 pt-1 text-[11px] font-extrabold uppercase tracking-wide" style={{ color: perigo ? '#b42318' : '#4a5275' }}>
+        <span className="flex items-center gap-2 min-w-0">
+          {trava ? <span aria-hidden>🔒</span> : <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cor }} />}
+          <span className="truncate">{rotulo}</span>
+        </span>
+        <span>{n}</span>
+      </div>
+      <div className="text-[11px] px-1.5 -mt-1" style={{ color: '#8a91ad' }}>{dica}</div>
+      {children}
+    </div>
+  )
+}
+
+function Mais({ n }: { n: number }) {
+  return n > 0 ? <div className="text-[12px] px-1.5" style={{ color: '#8a91ad' }}>+ {n}</div> : null
+}
+
+// ------------------------------------------------------------------ Comercial
+type CartaoCom = { id: string; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean }
+
+function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes: boolean; recarga: number }) {
+  const nav = useNavigate()
+  const [cards, setCards] = useState<CartaoCom[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  const [perder, setPerder] = useState<CartaoCom | null>(null)
+  const [arrastando, setArrastando] = useState<string | null>(null)
+  const [interno, setInterno] = useState(0)
+
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      const { data, error } = await supabase
+        .from('cotacoes')
+        .select('id, status, cidade_origem, cidade_destino, origem, valor_total, margem_ajustada, cliente_id, eh_teste, updated_at, perdida_em, cancelada_em, motivo_perda')
+        .in('status', ['rascunho', 'enviada', 'convertida', 'perdida'])
+        .is('cancelada_em', null)
+        .order('updated_at', { ascending: false })
+        .limit(400)
+      if (error) { if (vivo) setErro(error.message); return }
+      const cots = (data ?? []) as unknown as { id: string; status: string; cidade_origem: string | null; cidade_destino: string | null; origem: string | null; valor_total: number | null; margem_ajustada: number | null; cliente_id: string | null; eh_teste: boolean; updated_at: string; perdida_em: string | null; cancelada_em: string | null; motivo_perda: string | null }[]
+      const ids = [...new Set(cots.map((k) => k.cliente_id).filter((x): x is string => !!x))]
+      const clis = ids.length ? ((await supabase.from('clientes').select('id, razao_social, nome_fantasia').in('id', ids)).data ?? []) : []
+      const nome = new Map(clis.map((k) => [k.id, nomeCliente(k)]))
+      const agora = new Date()
+      const saida: CartaoCom[] = []
+      for (const k of cots) {
+        const coluna = colunaComercial(k, agora)
+        if (!coluna) continue
+        saida.push({ id: k.id, coluna, cliente: nome.get(k.cliente_id ?? '') ?? 'Cliente', rota: `${k.cidade_origem ?? k.origem ?? '—'} → ${k.cidade_destino ?? '—'}`, valor: Number(k.valor_total ?? 0), margem: k.margem_ajustada, atualizada: k.updated_at, motivo: k.motivo_perda, teste: k.eh_teste })
+      }
+      if (vivo) { setCards(saida); setErro(null) }
+    })()
+    return () => { vivo = false }
+  }, [recarga, interno])
+
+  const visiveis = useMemo(() => (cards ?? []).filter((c) => testes || !c.teste), [cards, testes])
+
+  function mover(id: string, para: ColunaComercial) {
+    const c = visiveis.find((x) => x.id === id)
+    if (!c || !podeMoverComercial(c.coluna, para)) return
+    if (para === 'perdida') setPerder(c)
+    else nav(`/cotacao?id=${c.id}`) // "Ganha" = converter em operação, que é feito dentro da cotação
+  }
+
+  if (erro) return <div className="p-6 text-sm" style={{ color: '#b42318' }}>Não consegui carregar as cotações: {erro}</div>
+  if (cards === null) return <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
+
+  const aberto = visiveis.filter((c) => ['cotando', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
+  const ganhas = visiveis.filter((c) => c.coluna === 'ganha').length
+  const decididas = ganhas + visiveis.filter((c) => c.coluna === 'perdida').length
+  return (
+    <>
+      <div className="text-[13px]" style={{ color: '#4a5275' }}>
+        <b style={{ color: 'var(--rbr-navy-dark)' }}>{formatMoney(aberto)}</b> em aberto
+        {decididas ? <> · ganhamos <b style={{ color: 'var(--rbr-navy-dark)' }}>{Math.round((ganhas / decididas) * 100)}%</b> das decididas nos últimos 30 dias</> : null}
+        {' '}· arraste para <b>Ganha</b> ou <b>Perdida</b>; o resto anda sozinho.
+      </div>
+      <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+        {COLUNAS_COMERCIAL.map((col) => {
+          const doCol = visiveis.filter((c) => c.coluna === col.id)
+          const alvo = !!arrastando && (col.id === 'ganha' || col.id === 'perdida')
+          return (
+            <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} alvo={alvo} onSoltar={(e) => mover(e.dataTransfer.getData('text/plain'), col.id)}>
+              {doCol.slice(0, POR_COLUNA).map((c) => {
+                const aberta = c.coluna !== 'ganha' && c.coluna !== 'perdida'
+                const f = faixaDaMargem(c.margem)
+                return (
+                  <div
+                    key={c.id}
+                    draggable={aberta}
+                    onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(c.id) }}
+                    onDragEnd={() => setArrastando(null)}
+                    className={`bg-white rounded-xl px-3 py-2.5 ${SOMBRA} ${aberta ? 'cursor-grab' : ''}`}
+                  >
+                    <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[13px] font-extrabold truncate">{c.cliente}{c.teste ? ' · teste' : ''}</span>
+                        {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Margem ${(c.margem * 100).toFixed(1)}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
+                      </div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="text-[14px] font-extrabold tabular-nums">{c.valor > 0 ? formatMoney(c.valor) : 'sem preço'}</span>
+                        <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(c.atualizada)}</span>
+                      </div>
+                      {c.coluna === 'perdida' && <div className="text-[11px] mt-1" style={{ color: '#b42318' }}>{MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'Sem motivo'}</div>}
+                    </button>
+                    {aberta && (
+                      <div className="flex gap-1.5 mt-2">
+                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-1 text-[11px] font-bold rounded-lg py-1" style={{ background: '#d6ecdf', color: '#1a6b3c' }}>Ganha</button>
+                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-bold rounded-lg py-1" style={{ background: '#fdeceb', color: '#b42318' }}>Perdida</button>
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+              <Mais n={doCol.length - POR_COLUNA} />
+            </Coluna>
+          )
+        })}
+      </div>
+      {perder && <JanelaPerdida cartao={perder} onFechar={() => setPerder(null)} onFeito={() => { setPerder(null); setInterno((n) => n + 1) }} />}
+    </>
+  )
+}
+
+function JanelaPerdida({ cartao, onFechar, onFeito }: { cartao: CartaoCom; onFechar: () => void; onFeito: () => void }) {
+  const [motivo, setMotivo] = useState('')
+  const [detalhe, setDetalhe] = useState('')
+  const [erro, setErro] = useState<string | null>(null)
+  const [salvando, setSalvando] = useState(false)
+  async function salvar() {
+    if (!motivo) { setErro('Escolha o motivo: ele é obrigatório.'); return }
+    if (motivo === 'outro' && detalhe.trim().length < 3) { setErro('Conte em poucas palavras o que aconteceu.'); return }
+    setSalvando(true)
+    const { error } = await supabase.from('cotacoes').update({ status: 'perdida', motivo_perda: motivo, motivo_perda_detalhe: detalhe.trim() || null, perdida_em: new Date().toISOString() }).eq('id', cartao.id)
+    setSalvando(false)
+    if (error) { setErro(error.message); return }
+    onFeito()
+  }
+  return (
+    <PainelSobreposto titulo="Marcar como perdida" onFechar={onFechar} largura={520} rodape={false}>
+      <div className="flex flex-col gap-3 p-1">
+        <div className="text-[13px]" style={{ color: '#4a5275' }}><b>{cartao.cliente}</b> · {cartao.rota}</div>
+        <label className="text-[12px] font-bold" style={{ color: '#4a5275' }}>Por que perdemos?</label>
+        <div className="grid grid-cols-2 gap-2">
+          {Object.entries(MOTIVO_PERDA_LABEL).map(([k, v]) => (
+            <button key={k} type="button" onClick={() => setMotivo(k)} aria-pressed={motivo === k} className="text-[13px] font-bold rounded-xl px-3 py-2 border text-left" style={motivo === k ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>{v}</button>
+          ))}
+        </div>
+        <textarea value={detalhe} onChange={(e) => setDetalhe(e.target.value)} rows={3} placeholder="Detalhe (opcional, obrigatório em Outro)" className="border rounded-xl px-3 py-2 text-[13px]" style={{ borderColor: 'var(--rbr-border)' }} />
+        {erro && <div className="text-[12px]" style={{ color: '#b42318' }}>{erro}</div>}
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={onFechar} className="text-[13px] font-bold rounded-xl px-4 py-2" style={{ color: '#4a5275' }}>Cancelar</button>
+          <button type="button" disabled={salvando} onClick={() => void salvar()} className="text-[13px] font-bold rounded-xl px-4 py-2 text-white" style={{ background: '#b42318', opacity: salvando ? 0.6 : 1 }}>{salvando ? 'Salvando…' : 'Marcar como perdida'}</button>
+        </div>
+      </div>
+    </PainelSobreposto>
+  )
+}
+
+// ------------------------------------------------------------------ Operação
+type CartaoOp = { id: string; pos: PosicaoOperacao; cliente: string; rota: string; motorista: string | null; placa: string | null; abriuLink: string | null; saldoPago: boolean; teste: boolean; atualizada: string }
+const COR_DONO: Record<string, { bg: string; fg: string }> = {
+  Cliente: { bg: '#fff0d6', fg: '#7a5200' },
+  Motorista: { bg: '#e0ecfb', fg: '#1f5a99' },
+  Eduardo: { bg: '#dfe3f5', fg: '#1c2559' },
+  Karen: { bg: '#f3e3f7', fg: '#6b2a7a' },
+  Alan: { bg: '#e2f2ee', fg: '#1d5f52' },
+  Pedro: { bg: '#fdeceb', fg: '#b42318' },
+}
+
+function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number }) {
+  const nav = useNavigate()
+  const [cards, setCards] = useState<CartaoOp[] | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      const { data, error } = await supabase
+        .from('operacoes')
+        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste')
+        .is('deleted_at', null)
+        .neq('status', 'cancelada')
+        .order('updated_at', { ascending: false })
+        .limit(300)
+      if (error) { if (vivo) setErro(error.message); return }
+      const ops = (data ?? []) as unknown as { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; pessoa_alocada_id: string | null; veiculo_id: string | null; entregue_em: string | null; comprovante_entrega_path: string | null; finalizada_em: string | null; pagamento_pos_entrega_confirmado_em: string | null; updated_at: string; eh_teste: boolean }[]
+      const idsOp = ops.map((o) => o.id)
+      const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))]
+      const [docs, cv, cots, clis, pess, veics, links] = await Promise.all([
+        idsOp.length ? supabase.from('documentacao_operacao').select('operacao_id, tipo, status, numero_documento, encerrado_em, mensagem_erro, atualizado_em').in('operacao_id', idsOp) : null,
+        idsOp.length ? supabase.from('operacao_ciot_vpo').select('operacao_id, ciot, ciot_verificador, ciot_status, ciot_ambiente, vpo_idvpo, vpo_valor').in('operacao_id', idsOp) : null,
+        uniq(ops.map((o) => o.cotacao_id)).length ? supabase.from('cotacoes').select('id, cidade_origem, cidade_destino, origem').in('id', uniq(ops.map((o) => o.cotacao_id))) : null,
+        uniq(ops.map((o) => o.cliente_id)).length ? supabase.from('clientes').select('id, razao_social, nome_fantasia').in('id', uniq(ops.map((o) => o.cliente_id))) : null,
+        uniq(ops.map((o) => o.pessoa_alocada_id)).length ? supabase.from('pessoas').select('id, nome').in('id', uniq(ops.map((o) => o.pessoa_alocada_id))) : null,
+        uniq(ops.map((o) => o.veiculo_id)).length ? supabase.from('veiculos').select('id, placa').in('id', uniq(ops.map((o) => o.veiculo_id))) : null,
+        // Link do motorista: se a tabela ainda não existir no banco, o quadro funciona sem ele.
+        idsOp.length ? db.from('links_motorista').select('id, operacao_id, cheguei_em, estou_aqui_em, canhoto_em, canhoto_path, ultima_abertura_em, revogado_em').in('operacao_id', idsOp) : null,
+      ])
+      const linkRows = (links?.error ? [] : (links?.data ?? [])) as unknown as (LinkOp & { id: string; operacao_id: string })[]
+      const eventos = linkRows.length ? (((await db.from('links_motorista_eventos').select('operacao_id, tipo, detalhe, criado_em').in('operacao_id', linkRows.map((l) => l.operacao_id)).order('criado_em', { ascending: false }).limit(1000)).data ?? []) as unknown as { operacao_id: string; tipo: string; detalhe: string | null; criado_em: string }[]) : []
+      const porOp = <T extends { operacao_id: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.operacao_id, [...(m.get(r.operacao_id) ?? []), r]); return m }
+      const docsPor = porOp((docs?.data ?? []) as unknown as (DocOp & { operacao_id: string })[])
+      const cvPor = new Map(((cv?.data ?? []) as unknown as { operacao_id: string }[]).map((r) => [r.operacao_id, r]))
+      const linkPor = new Map(linkRows.map((l) => [l.operacao_id, l]))
+      const evPor = porOp(eventos)
+      const cotPor = new Map(((cots?.data ?? []) as { id: string; cidade_origem: string | null; cidade_destino: string | null; origem: string | null }[]).map((c) => [c.id, c]))
+      const cliPor = new Map(((clis?.data ?? []) as { id: string; razao_social: string | null; nome_fantasia: string | null }[]).map((c) => [c.id, nomeCliente(c)]))
+      const pesPor = new Map(((pess?.data ?? []) as { id: string; nome: string | null }[]).map((p) => [p.id, (p.nome ?? '').split(' ')[0] || null]))
+      const veiPor = new Map(((veics?.data ?? []) as { id: string; placa: string | null }[]).map((v) => [v.id, v.placa]))
+      const agora = new Date()
+      const saida: CartaoOp[] = []
+      for (const o of ops) {
+        const link = linkPor.get(o.id) ?? null
+        const pos = posicaoOperacao({ ...o, docs: docsPor.get(o.id) ?? [], ciotVpo: (cvPor.get(o.id) ?? null) as never, link, problema: problemaAberto(evPor.get(o.id) ?? []) }, agora)
+        if (!pos) continue
+        const cot = cotPor.get(o.cotacao_id ?? '')
+        saida.push({ id: o.id, pos, cliente: cliPor.get(o.cliente_id ?? '') ?? 'Cliente', rota: cot ? `${cot.cidade_origem ?? cot.origem ?? '—'} → ${cot.cidade_destino ?? '—'}` : '—', motorista: pesPor.get(o.pessoa_alocada_id ?? '') ?? null, placa: veiPor.get(o.veiculo_id ?? '') ?? null, abriuLink: link?.ultima_abertura_em ?? null, saldoPago: !!o.pagamento_pos_entrega_confirmado_em, teste: o.eh_teste, atualizada: o.updated_at })
+      }
+      if (vivo) { setCards(saida); setErro(null) }
+    })()
+    return () => { vivo = false }
+  }, [recarga])
+
+  const visiveis = useMemo(() => (cards ?? []).filter((c) => testes || !c.teste), [cards, testes])
+  if (erro) return <div className="p-6 text-sm" style={{ color: '#b42318' }}>Não consegui carregar as operações: {erro}</div>
+  if (cards === null) return <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
+
+  const travados = visiveis.filter((c) => c.pos.coluna === 'travado')
+  const andando = visiveis.filter((c) => !['finalizada', 'travado'].includes(c.pos.coluna)).length
+
+  const cartao = (c: CartaoOp) => (
+    <button key={c.id} type="button" onClick={() => nav(`/operacoes?op=${c.id}`)} className={`text-left bg-white rounded-xl px-3 py-2.5 ${SOMBRA}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: '#1c2559' }}>{codigoCurto(c.id).toUpperCase()}{c.teste ? ' · teste' : ''}</span>
+        <span className="flex gap-0.5" title={`Fiscal de saída: ${c.pos.fiscalConcluidas} de 4`}>
+          {[0, 1, 2, 3].map((i) => <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < c.pos.fiscalConcluidas ? '#1a9b57' : '#cfd5e6' }} />)}
+        </span>
+      </div>
+      <div className="text-[13px] font-extrabold truncate">{c.cliente}</div>
+      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
+      {(c.motorista || c.placa) && <div className="text-[11px] truncate mt-0.5" style={{ color: '#4a5275' }}>{[c.motorista, c.placa].filter(Boolean).join(' · ')}</div>}
+      {c.pos.travado && (
+        <div className="mt-1.5 flex flex-col gap-1">
+          <span className="self-start text-[10px] font-extrabold rounded-full px-2 py-0.5" style={{ background: COR_DONO[c.pos.travado.dono].bg, color: COR_DONO[c.pos.travado.dono].fg }}>Com: {c.pos.travado.dono}</span>
+          <span className="text-[11px]" style={{ color: '#b42318' }}>{c.pos.travado.motivo}</span>
+        </div>
+      )}
+      {!c.pos.travado && c.pos.faltam.length > 0 && (c.pos.coluna === 'trava_saida' || c.pos.coluna === 'trava_baixa') && (
+        <div className="text-[11px] mt-1.5" style={{ color: '#7a5200' }}>Falta: {c.pos.faltam.join(', ')}</div>
+      )}
+      {c.pos.coluna === 'finalizada' && (
+        <div className="text-[11px] mt-1.5 font-bold" style={{ color: c.saldoPago ? '#1a6b3c' : '#7a5200' }}>{c.saldoPago ? 'Saldo pago' : 'Saldo a liberar (Financeiro)'}</div>
+      )}
+      <div className="flex items-center justify-between mt-1.5 text-[10px]" style={{ color: '#8a91ad' }}>
+        <span>{c.abriuLink ? `abriu o link há ${idade(c.abriuLink)}` : c.pos.coluna === 'aguardando_canhoto' ? 'cobrar o canhoto' : ''}</span>
+        <span>{idade(c.atualizada)}</span>
+      </div>
+    </button>
+  )
+
+  return (
+    <>
+      <div className="text-[13px]" style={{ color: '#4a5275' }}>
+        <b style={{ color: 'var(--rbr-navy-dark)' }}>{andando}</b> cargas andando
+        {travados.length ? <> · <b style={{ color: '#b42318' }}>{travados.length} travada{travados.length > 1 ? 's' : ''}</b></> : null}
+        {' '}· a coluna vem dos documentos e do link do motorista, não do status salvo.
+      </div>
+      {travados.length > 0 && (
+        <Coluna rotulo="Travado" cor="#d64545" n={travados.length} dica="Algo impede a carga de andar. O selo diz com quem está." perigo>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{travados.map(cartao)}</div>
+        </Coluna>
+      )}
+      <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+        {COLUNAS_OPERACAO.map((col) => {
+          const doCol = visiveis.filter((c) => c.pos.coluna === col.id)
+          return (
+            <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} trava={col.trava}>
+              {doCol.slice(0, POR_COLUNA).map(cartao)}
+              <Mais n={doCol.length - POR_COLUNA} />
+            </Coluna>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
+// ------------------------------------------------------------------ Página
+export default function Quadros() {
+  const [params, setParams] = useSearchParams()
+  const [papel, setPapel] = useState<string | null>(null)
+  const [testes, setTestes] = useState(false)
+  const [recarga, setRecarga] = useState(0)
+  useEffect(() => {
+    void supabase.rpc('current_papel').then(({ data }) => setPapel((data as unknown as string) ?? null))
+  }, [])
+  const padrao: Quadro = papel === 'operacao' || papel === 'fiscal' ? 'operacao' : 'comercial'
+  const quadro: Quadro = params.get('q') === 'operacao' ? 'operacao' : params.get('q') === 'comercial' ? 'comercial' : padrao
+  const atualizar = useCallback(() => setRecarga((n) => n + 1), [])
+  // O cartão anda sozinho: o quadro se atualiza a cada minuto.
+  useEffect(() => {
+    const t = window.setInterval(atualizar, 60_000)
+    return () => window.clearInterval(t)
+  }, [atualizar])
+
+  return (
+    <div className="flex flex-col gap-4 min-w-0">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Quadro {quadro === 'comercial' ? 'do Comercial' : 'da Operação'}</h1>
+        <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex p-1 rounded-xl" style={{ background: CINZA }} role="group" aria-label="Quadro">
+            {(['comercial', 'operacao'] as const).map((q) => (
+              <button key={q} type="button" onClick={() => setParams({ q })} aria-pressed={quadro === q} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={quadro === q ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
+                {q === 'comercial' ? 'Comercial' : 'Operação'}
+              </button>
+            ))}
+          </div>
+          <label className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: '#4a5275' }}>
+            <input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes
+          </label>
+          <button type="button" onClick={atualizar} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Atualizar</button>
+        </div>
+      </div>
+      {quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
+    </div>
+  )
+}
+
