@@ -1,3 +1,4 @@
+import { contarAvisosNaoLidos } from '../lib/avisosNaoLidos'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
@@ -81,11 +82,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
     }
   }, [])
   useEffect(() => {
-    void supabase
-      .from('notificacoes')
-      .select('id', { count: 'exact', head: true })
-      .neq('status_entrega', 'confirmado_lido')
-      .then(({ count }) => setNaoLidos(count ?? 0))
+    void contarAvisosNaoLidos().then(setNaoLidos)
   }, [])
   // F05: visão por função. Começa pela função da pessoa (se tiver uma só) ou pela última escolha guardada neste navegador.
   const [visao, setVisao] = useState<FuncaoInicio>(() => {
