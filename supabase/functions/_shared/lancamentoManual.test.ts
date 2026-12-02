@@ -79,3 +79,10 @@ test('A5: CIOT de 12 digitos sem verificador vale; 16 separa 12+4; XXXX ignorado
   assert.deepEqual(separarCiot('5200484130611483'), { ciot: '520048413061', verificador: '1483' })
   assert.equal(verificadorReal('0000'), null); assert.equal(verificadorReal('1483'), '1483'); assert.equal(verificadorReal(null), null)
 })
+
+test('completarPadroes: VPO da Repom sem CNPJ da fornecedora usa o CNPJ da Repom', () => {
+  const r = completarPadroes({ origem_repom: true, idvpo: '84826185295956339111' }, {})
+  assert.equal(r.vpo_cnpj_fornecedora, IPEF_REPOM_CNPJ)
+  assert.equal(completarPadroes({ origem_repom: true, idvpo: '1', vpo_cnpj_fornecedora: '11222333000181' }, {}).vpo_cnpj_fornecedora, '11222333000181')
+  assert.equal(completarPadroes({ origem_repom: false, idvpo: '1' }, {}).vpo_cnpj_fornecedora ?? null, null)
+})

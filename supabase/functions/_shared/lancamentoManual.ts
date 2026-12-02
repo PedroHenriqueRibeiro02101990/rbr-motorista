@@ -81,6 +81,8 @@ export function completarPadroes(f: FormularioManual, o: { cnpj_rbr?: string | n
     ...f,
     categoria_combinacao: normalizarCategoria(f.categoria_combinacao) || categoriaCombinacao(o.eixos_combinacao ?? null),
     pagto_cnpj_ipef: f.pagto_cnpj_ipef || (f.origem_repom ? IPEF_REPOM_CNPJ : null),
+    // o formulario promete "padrao da Repom quando vazio": sem isto o MDF-e bloqueia (CNPJ da fornecedora do vale nao informado)
+    vpo_cnpj_fornecedora: f.vpo_cnpj_fornecedora || (f.origem_repom && f.idvpo ? IPEF_REPOM_CNPJ : null),
     ciot_cnpj_responsavel: f.ciot_cnpj_responsavel || o.cnpj_rbr || null,
   };
 }
