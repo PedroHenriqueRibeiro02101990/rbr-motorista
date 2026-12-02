@@ -28,6 +28,7 @@ import RelatorioComercial from './pages/RelatorioComercial'
 import Alteracoes from './pages/Alteracoes'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
+import LinkMotorista from './pages/LinkMotorista'
 import RadarApp from './radar/RadarApp'
 import CentralApp from './central/CentralApp'
 import FilaSdrApp from './central/FilaSdrApp'
@@ -48,6 +49,10 @@ export default function App() {
   // E04: link público de aceite (/p/<código>), antes do login; o cliente não tem conta.
   const mProposta = window.location.pathname.match(/^\/p\/([0-9a-z]{1,64})\/?$/)
   if (mProposta) return <PropostaPublica codigo={mProposta[1]} />
+
+  // Link do motorista (/v/<código>), antes do login: o motorista não tem conta.
+  const mLink = window.location.pathname.match(/^\/v\/([0-9a-zA-Z]{1,64})\/?$/)
+  if (mLink) return <LinkMotorista codigo={mLink[1].toLowerCase()} />
 
   if (auth.loading) {
     return (
