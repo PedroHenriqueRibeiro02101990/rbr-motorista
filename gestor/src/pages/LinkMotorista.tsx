@@ -27,6 +27,7 @@ type Resp = {
   passos?: Passos
   passo_atual?: 'cheguei' | 'estou_aqui' | 'pronto'
   documentos?: Doc[]
+  aviso?: string
 }
 type Local = { lat: number; lng: number; prec: number } | null
 
@@ -275,7 +276,10 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
     try {
       const [b64, loc] = await Promise.all([reduzirFoto(file), pegarLocal(5000)])
       const r = await chamar({ acao: 'canhoto', codigo, foto: b64, ...(loc ?? {}) })
-      if (r.ok) {
+      if (r.ok && r.passo_atual && r.passo_atual !== 'pronto') {
+        // Foto chegou antes da liberação da viagem: a RBR confere, o passo não muda.
+        setOkMsg(r.aviso ?? 'A RBR vai conferir a foto.')
+      } else if (r.ok) {
         setFoto(b64)
         setPassos((p) => ({ ...p, canhoto_em: new Date().toISOString() }))
         window.scrollTo(0, 0)

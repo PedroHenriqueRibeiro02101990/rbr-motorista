@@ -212,6 +212,15 @@ Deno.serve(async (req: Request) => {
       return json({ ok: false, mensagem: "Não consegui guardar a foto. Tente de novo." }, 500);
     }
     await admin.from("operacao_checklist_fotos").insert({ operacao_id: op.id, etapa: "canhoto", foto_url: path });
+
+    // Antes da liberação para coleta não existe entrega: guarda a foto, mas NÃO marca entregue (senão o "Finalizar viagem"
+    // libera o encerramento do MDF-e antes da viagem). O gestor confere a foto no sino.
+    if (!op.liberada_em) {
+      await guardarLocal();
+      await registrar("canhoto", "antes_da_liberacao");
+      await avisarGestores("link_motorista_canhoto", `${rotuloOp} · chegou uma foto de canhoto ANTES da liberação para coleta. Confira a foto; a entrega não foi marcada.`);
+      return json({ ok: true, passo_atual: passoAtual(link), aviso: "A RBR vai conferir a foto. Se a viagem ainda não começou, siga normalmente." });
+    }
     await admin.from("links_motorista").update({ canhoto_em: agora, canhoto_path: path }).eq("id", link.id);
 
     // Marca a entrega. Se a operação está num status que pode virar "entregue", vira. Senão (ex.: status parado
