@@ -85,7 +85,10 @@ export function linhasConferenciaMdfe(e: EstadoFiscal): { sinal: 'y' | 'a' | 'x'
   out.push(c.concluida && !c.homologacao ? { sinal: 'y', texto: 'CIOT emitido · obrigatório no MDF-e a partir de 23/11/2026' } : { sinal: 'x', texto: c.homologacao && c.concluida ? 'CIOT de homologação (sem validade fiscal) · obrigatório no MDF-e a partir de 23/11/2026' : 'CIOT não emitido · obrigatório no MDF-e a partir de 23/11/2026', campo: 'ciot' })
   out.push(v.concluida ? { sinal: 'y', texto: 'Vale-pedágio comprado' } : { sinal: 'x', texto: 'Vale-pedágio não comprado', campo: 'vpo' })
   const pv = e.preVoo ?? []
-  const bloq = pv.filter((i) => i.nivel === 'bloqueio' && !['cte', 'ciot', 'vpo'].includes(i.campo))
+  // So esconde o bloqueio de CT-e/CIOT/VPO quando a linha propria dele ja esta em ✗. Se a linha esta ✓ e o emissor ainda bloqueia
+  // (ex.: "CNPJ da empresa fornecedora do Vale-Pedágio não informado"), o item TEM que aparecer, senao o botao fica apagado sem motivo.
+  const jaEmX = new Set(out.filter((l) => l.sinal === 'x' && l.campo).map((l) => l.campo as string))
+  const bloq = pv.filter((i) => i.nivel === 'bloqueio' && !jaEmX.has(i.campo))
   const avis = pv.filter((i) => i.nivel === 'aviso')
   for (const b of bloq) out.push({ sinal: 'x', texto: b.mensagem, campo: b.campo })
   for (const a of avis) out.push({ sinal: 'a', texto: a.mensagem, campo: a.campo }) // D: tara fora da faixa e AVISO (nao bloqueia)

@@ -123,3 +123,12 @@ test('A2: "Ver o que enviamos" mostra contratante, proprietario, reboques com ta
   assert.match(t, /RBR CARGO LTDA · 69115969000104/); assert.match(t, /Fulano · 12345678909 · UF SP/); assert.match(t, /BBB2B22 \(tara 6800 kg\)/); assert.match(t, /520048413061/); assert.match(t, /categoria 08/)
   assert.deepEqual(linhasDoQueEnviamos(null), [])
 })
+
+test('OP-6A40: emissor bloqueia por campo vpo/ciot/cte com a linha propria em ✓ -> o item aparece na conferencia', () => {
+  const ciotOk = { ciot: '520052257021', ciot_verificador: '8257', ciot_status: 'emitido', ciot_ambiente: 'producao', ciot_origem: 'rbr_repom', vpo_idvpo: '84826185295956339111', vpo_valor: 369.9, vpo_categoria_combinacao: '08', pagto_cnpj_ipef: '65697260000103', numero_averbacao: '1' }
+  const preVoo = itensDaPrevia({ bloqueios: ['CNPJ da empresa fornecedora do Vale-Pedágio não informado.'] })
+  const e = { cte: { status: 'emitido', numero_documento: '20', chave_acesso: 'x' }, atm: { status: 'emitido' }, mdfe: null, rcv: null, ciotVpo: ciotOk, preVoo }
+  const linhas = linhasConferenciaMdfe(e)
+  assert.ok(linhas.some((l) => l.sinal === 'x' && /fornecedora do Vale-Pedágio/.test(l.texto)), 'item faltante tem que aparecer')
+  assert.match(modeloFiscal(e).motivoMdfe, /falta 1 item/)
+})
