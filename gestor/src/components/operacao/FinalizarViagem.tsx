@@ -116,7 +116,8 @@ export default function FinalizarViagem({
 
   const autorizado = mdfe?.status === 'emitido'
   const st: string = statusOperacao
-  const entregue = st === 'entregue' || st === 'fechada' || st === 'finalizando' || st === 'finalizada'
+  // Entregue pelo status OU pela foto do canhoto do link do motorista (que grava entregue_em mesmo com o status parado).
+  const entregue = st === 'entregue' || st === 'fechada' || st === 'finalizando' || st === 'finalizada' || !!entregueEm
   const usaEstadoFinalizando = st === 'entregue' || st === 'em_viagem' || st === 'finalizando'
   const mdfeEncerrado = !!mdfe?.encerrado_em
   const faltaCiot = ciotStatus === 'emitido'
