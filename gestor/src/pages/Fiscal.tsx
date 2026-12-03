@@ -1461,7 +1461,7 @@ export default function Fiscal() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Serviços</h1>
+          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Fiscal</h1>
           {!loading && (
             <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
               <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas')} operações prontas para emitir.</b> Abra uma para conferir o pré-voo e emitir.
@@ -1469,7 +1469,7 @@ export default function Fiscal() {
           )}
         </div>
         <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
-          <Link to="/servicos" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
+          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
           <Link to="/operacoes" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Operação</Link>
           <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#1c2559', color: '#fff' }} aria-current="page">Fiscal</span>
         </div>

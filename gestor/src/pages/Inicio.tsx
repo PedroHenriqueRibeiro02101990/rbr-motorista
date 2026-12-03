@@ -581,8 +581,8 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                   </div>
                 )}
               </div>
-              <Link to="/servicos" className="px-5 py-3.5 text-[12px] font-extrabold" style={{ color: '#1c2559' }}>
-                Ver tudo em Serviços →
+              <Link to="/operacoes" className="px-5 py-3.5 text-[12px] font-extrabold" style={{ color: '#1c2559' }}>
+                Ver todas as operações →
               </Link>
             </>
           )}

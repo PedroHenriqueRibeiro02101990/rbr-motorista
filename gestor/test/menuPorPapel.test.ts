@@ -25,8 +25,9 @@ test('todo mundo tem Início, Busca e Avisos; papel desconhecido só isso', () =
   assert.equal(podeVerNoMenu('outro', '/operacoes'), false)
 })
 
-test('Serviços aparece para quem usa cotação, operações ou fiscal', () => {
-  for (const p of ['comercial', 'operacao', 'fiscal', 'gestor_rbr']) assert.equal(podeVerNoMenu(p, '/servicos'), true)
-  assert.equal(podeVerNoMenu('financeiro', '/servicos'), true) // financeiro vê operações
-  assert.equal(podeVerNoMenu('outro', '/servicos'), false)
+test('comercial vê o relatório; operação não vê mais Fila do dia nem Alterações no menu', () => {
+  assert.equal(podeVerNoMenu('comercial', '/relatorio-comercial'), true)
+  assert.equal(podeVerNoMenu('operacao', '/fila-do-dia'), false)
+  assert.equal(podeVerNoMenu('operacao', '/alteracoes'), false)
+  assert.equal(podeVerNoMenu('comercial', '/pre-cotacao'), false)
 })

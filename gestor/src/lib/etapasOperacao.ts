@@ -134,6 +134,25 @@ export function pendenciasLiberacao(d: DetalheOperacao): Pendencias {
   return { bloqueiam, ressalvaveis }
 }
 
+// Fluxo 03/12: a mesma conta de pendenciasLiberacao, mas com o lugar onde se resolve cada item,
+// para a lista "O que falta para liberar" do topo da operação levar direto ao cartão.
+export type FaltaLiberar = { texto: string; etapa: IdEtapa | null; bloqueia: boolean }
+const ETAPA_DO_DOC: Record<string, IdEtapa> = { cte: 'documento', nfse: 'documento', mdfe: 'mdfe', ciot: 'ciot', vpo: 'ciot', gr: 'gr', aet: 'aet', wialon: 'rastreio', atm: 'averbacao_allianz' }
+
+export function faltasParaLiberar(d: DetalheOperacao): FaltaLiberar[] {
+  const o = d.operacao
+  const lista: FaltaLiberar[] = []
+  if (!o.veiculo_id || !o.pessoa_alocada_id) lista.push({ texto: 'Alocar motorista e veículo', etapa: 'motorista', bloqueia: true })
+  if (o.bloqueio_fiscal) lista.push({ texto: 'Bloqueio fiscal ativo', etapa: null, bloqueia: true })
+  if (!d.condicao) lista.push({ texto: 'Condição de pagamento do motorista', etapa: 'pagamento', bloqueia: false })
+  for (const doc of d.documentos.filter((x) => x.exigido && !documentoCumprido(x))) {
+    const existe = !!doc.arquivo_path || !!doc.numero_documento || !!doc.chave_acesso
+    const rotulo = ROTULO_DOC[doc.tipo] ?? doc.tipo
+    lista.push({ texto: existe ? `Conferir ${rotulo}` : rotulo, etapa: ETAPA_DO_DOC[doc.tipo] ?? null, bloqueia: !existe })
+  }
+  return lista
+}
+
 type Bruto = { id: IdEtapa; titulo: string; estado: EstadoEtapa | 'pendente' }
 
 function estadoDoc(doc: Doc | undefined): EstadoEtapa | 'pendente' {
