@@ -57,6 +57,7 @@ import {
   documentoProcessando,
   etapasDaOperacao,
   pendenciasLiberacao,
+  faltasParaLiberar,
   oQueFalta,
   proximoPasso,
   ROTULO_ESTADO,
@@ -228,6 +229,25 @@ export default function OperacaoFluxo({
     if (sinaisJson) onSinais?.(JSON.parse(sinaisJson) as Record<IdAba, SinalAba>)
   }, [sinaisJson, onSinais])
 
+  // Fluxo 03/12, "liberar sozinho": quando a lista do que falta zera NESTA tela (alguém acabou de cumprir o último item),
+  // a carga passa para "Liberada para coleta" sem o clique extra e o cartão do link do motorista aparece para mandar no WhatsApp.
+  // Abrir uma operação que já estava pronta não libera sozinho: aí o botão verde continua sendo o caminho.
+  // Liberação com ressalva (item da regra da RBR em aberto) continua só no clique, com motivo.
+  const nFaltas = d && d.operacao.id === operacaoId && d.operacao.status === 'aguardando_liberacao_fiscal' ? faltasParaLiberar(d).length : null
+  const faltasAntes = useRef<{ id: string; n: number | null }>({ id: operacaoId, n: null })
+  useEffect(() => {
+    const antes = faltasAntes.current
+    faltasAntes.current = { id: operacaoId, n: nFaltas }
+    if (antes.id !== operacaoId || nFaltas !== 0 || !antes.n) return
+    void executar(async () => {
+      const { error } = await supabase.from('operacoes').update({ status: 'liberada_coleta' }).eq('id', operacaoId).eq('status', 'aguardando_liberacao_fiscal')
+      if (error) throw error
+      setTimeout(() => document.getElementById('link-motorista-painel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400)
+    }, 'Tudo cumprido: a carga foi liberada para coleta sozinha. Mande o link para o motorista no cartão abaixo.')
+    // executar é recriada a cada render e só roda nesta transição; não entra nas dependências de propósito.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [nFaltas, operacaoId])
+
   if (!d) return <div className="text-xs text-[color:var(--rbr-muted)]">{erro ?? 'Carregando detalhes…'}</div>
 
   const o = d.operacao
@@ -322,6 +342,7 @@ export default function OperacaoFluxo({
 
   const daAba = (a: IdAba) => etapas.filter((e) => abaDaEtapa(e.id) === a)
   const faltas = [...pendenciasLiberacao(d).bloqueiam, ...pendenciasLiberacao(d).ressalvaveis]
+  const faltasLista = faltasParaLiberar(d)
   const irParaEtapa = (id: IdEtapa) => {
     onAba?.(abaDaEtapa(id))
     setTimeout(() => document.getElementById(`etapa-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
@@ -381,6 +402,27 @@ export default function OperacaoFluxo({
           }}
         />
       </div>
+      {o.status === 'aguardando_liberacao_fiscal' && faltasLista.length > 0 && (
+        <div className="rounded-xl px-3.5 py-2.5 flex flex-col gap-1.5" style={{ background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' }} role="status">
+          <div className="text-[11px] font-bold uppercase tracking-wide" style={{ opacity: 0.75 }}>
+            O que falta para liberar ({faltasLista.length})
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {faltasLista.map((f) =>
+              f.etapa ? (
+                <button key={f.texto} type="button" onClick={() => f.etapa && irParaEtapa(f.etapa)} className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-white" style={{ borderColor: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700', color: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700' }}>
+                  {f.texto} →
+                </button>
+              ) : (
+                <span key={f.texto} className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-white" style={{ borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }}>
+                  {f.texto}
+                </span>
+              ),
+            )}
+          </div>
+          <div className="text-[11px]" style={{ opacity: 0.8 }}>Quando o último item for cumprido aqui, a carga é liberada para coleta sozinha.</div>
+        </div>
+      )}
       {mostrarAvisoMudancaDocumento(o.tipo_documento_mudou_em, o.status, d.documentos) && (
         <div className="text-xs rounded-xl px-3 py-2 font-semibold" style={{ background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' }}>
           A origem ou o destino mudou em {formatDateTime(o.tipo_documento_mudou_em)} e o documento ao cliente foi recalculado. Confira antes de emitir.
@@ -412,7 +454,7 @@ export default function OperacaoFluxo({
       <PacoteRepom d={d} />
       <DivergenciasDocumentos d={d} />
       <AvisoEnderecoNf d={d} />
-      <LinkMotoristaPainel d={d} />
+      <div id="link-motorista-painel"><LinkMotoristaPainel d={d} /></div>
       <PacoteMotorista d={d} />
       {['liberada_coleta', 'carregando'].includes(o.status) && <LiberarCaminhaoInfo />}
       {['liberada_coleta', 'carregando', 'em_transito', 'em_viagem'].includes(o.status) && <OcorrenciaRota operacaoId={o.id} />}
