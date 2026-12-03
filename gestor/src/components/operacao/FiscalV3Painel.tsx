@@ -121,13 +121,19 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
       setDados(d); setErro(false)
       void conferir()
       // pre-voo da Repom: usa a MESMA funcao de NCM do pre-voo do MDF-e (causa do erro B: um lia operacoes.ncm, o outro as NF-e)
-      const { data: mot } = await supabase.from('pessoas').select('nome, cpf, cnh_numero_registro, data_nascimento, celular, cep, logradouro, rntrc_numero, genero, rg_numero, rg_orgao_emissor, rg_uf, numero_dependentes, optante_simples_nacional' as never).eq('id', (await supabase.from('operacoes').select('pessoa_alocada_id').eq('id', p.operacaoId).maybeSingle()).data?.pessoa_alocada_id ?? '').maybeSingle()
-      const { data: o2 } = await supabase.from('operacoes').select('entrega_prevista, tipo_carga_antt' as never).eq('id', p.operacaoId).maybeSingle()
+      // Motorista da Repom = quem dirige (condutor); prestador = o titular que recebe (como no MDF-e: condutorTitular.ts).
+      // Antes lia só pessoa_alocada_id: com titular diferente do condutor (ex.: OP-9187) acusava CNH/RG "faltando" no dono do caminhão.
+      const { data: o2 } = await supabase.from('operacoes').select('entrega_prevista, tipo_carga_antt, pessoa_alocada_id, condutor_id, motorista_id, titular_id' as never).eq('id', p.operacaoId).maybeSingle()
+      const oo = (o2 ?? {}) as unknown as { entrega_prevista?: string | null; tipo_carga_antt?: number | null; pessoa_alocada_id?: string | null; condutor_id?: string | null; motorista_id?: string | null; titular_id?: string | null }
+      const idCondutor = oo.condutor_id ?? oo.motorista_id ?? oo.pessoa_alocada_id ?? null
+      const idTitular = oo.titular_id ?? oo.pessoa_alocada_id ?? idCondutor
+      const CAMPOS_PESSOA = 'nome, cpf, cnpj, cnh_numero_registro, data_nascimento, celular, cep, logradouro, rntrc_numero, genero, rg_numero, rg_orgao_emissor, rg_uf, numero_dependentes, optante_simples_nacional'
+      const lerPessoa = async (id: string | null) => id ? ((await supabase.from('pessoas').select(CAMPOS_PESSOA as never).eq('id', id).maybeSingle()).data ?? null) as unknown as Record<string, unknown> | null : null
+      const [mm, tt] = await Promise.all([lerPessoa(idCondutor), idTitular === idCondutor ? Promise.resolve(null) : lerPessoa(idTitular)])
+      const tit = tt ?? mm
       const { data: cfg } = await supabase.from('repom_config' as never).select('valor').eq('chave', 'filial_codigo').maybeSingle()
-      const mm = (mot ?? null) as unknown as Record<string, unknown> | null
-      const oo = (o2 ?? {}) as unknown as { entrega_prevista?: string | null; tipo_carga_antt?: number | null }
       setRepom(mm ? faltaParaRepom({
-        motorista: mm as never, prestador: { documento: mm.cpf as string, rntrc: mm.rntrc_numero as string, optante_simples_nacional: (mm.optante_simples_nacional as boolean | null) ?? null },
+        motorista: mm as never, prestador: { documento: ((tit?.cnpj as string | null) || (tit?.cpf as string | null)) ?? null, rntrc: (tit?.rntrc_numero as string | null) ?? null, optante_simples_nacional: (tit?.optante_simples_nacional as boolean | null) ?? null },
         veiculos: [...(d.placa ? [{ placa: d.placa, quantidade_eixos: d.eixos, e_reboque: false, tipo_veiculo: d.placaReboques.length ? 'cavalo' : 'truck' }] : []), ...d.placaReboques.map((pl) => ({ placa: pl, quantidade_eixos: 3, e_reboque: true, tipo_veiculo: 'semirreboque' }))],
         operacao: { tipo_carga_antt: oo.tipo_carga_antt ?? null, entrega_prevista: oo.entrega_prevista ?? null, ncm: d.ncm, filial_repom: (cfg as { valor?: string } | null)?.valor ?? null },
       }) : null)
