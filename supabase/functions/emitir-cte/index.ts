@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
 
     const [{ data: nfesCliente }, { data: opTeste }] = await Promise.all([
       supabaseAdmin.from("operacao_nfes").select("chave_acesso, valor, peso_kg").eq("operacao_id", operacao_id).order("created_at"),
-      supabaseAdmin.from("operacoes").select("eh_teste").eq("id", operacao_id).maybeSingle(),
+      supabaseAdmin.from("operacoes").select("eh_teste, documentos_outros").eq("id", operacao_id).maybeSingle(),
     ]);
 
     // Status do RNTRC lido do cadastro: NULL (nunca consultado) vira aviso; só status impeditivo da ANTT bloqueia.
@@ -177,6 +177,7 @@ Deno.serve(async (req: Request) => {
         valor: n.valor != null ? Number(n.valor) : null,
         peso_kg: n.peso_kg != null ? Number(n.peso_kg) : null,
       })),
+      outrosDocumentos: Array.isArray(opTeste?.documentos_outros) ? opTeste.documentos_outros : [],
       ehTeste: opTeste?.eh_teste === true,
     });
 
