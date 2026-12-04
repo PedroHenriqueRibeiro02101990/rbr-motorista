@@ -361,3 +361,21 @@ test("CFOP: saída em UF diferente da RBR usa 5932 (mesma UF) ou 6932 (UFs difer
   assert.equal(diferentes.payload.cfop, "6932");
   assert.ok(diferentes.avisos.some((a) => /CFOP 6932/.test(a)));
 });
+
+// ---- Declaração de conteúdo (cliente não contribuinte, sem NF-e) -> outros_documentos ------------------
+test("sem NF-e do cliente e com declaração: vai em outros_documentos, sem nfes, e não bloqueia em produção", () => {
+  const r = montarCte(base({
+    op: { ambiente_fiscal: "producao", nf_chave_acesso: null, valor_nf: null },
+    nfesCliente: [],
+    outrosDocumentos: [{ tipo_documento: "00", numero: "1", data_emissao: "2026-12-04", valor: 162500, peso_kg: 201 }],
+  }));
+  assert.equal(r.payload.nfes, undefined);
+  assert.deepEqual(r.payload.outros_documentos, [{ tipo_documento: "00", descricao_documento: undefined, numero: "1", data_emissao: "2026-12-04", valor: 162500 }]);
+  assert.equal(r.payload.valor_total_carga, 162500);
+  assert.ok(!r.bloqueios.some((b) => /NF-e/.test(b)), r.bloqueios.join(" | "));
+});
+
+test("declaração é ignorada quando a operação tem NF-e do cliente", () => {
+  const r = montarCte(base({ nfesCliente: [{ chave_acesso: CHAVE_TESTE, valor: 5000, peso_kg: null }], outrosDocumentos: [{ tipo_documento: "00", valor: 10 }] }));
+  assert.equal(r.payload.outros_documentos, undefined);
+});
