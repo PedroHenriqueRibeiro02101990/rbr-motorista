@@ -320,6 +320,17 @@ export default function Cadastros() {
   const [params, setParams] = useSearchParams()
   const abaUrl = params.get('aba')
   const [tab, setTabState] = useState<TabValue>(TABS.some((t) => t.value === abaUrl) ? (abaUrl as TabValue) : 'pendencias')
+  // Vendedor (papel Comercial) só cadastra os clientes dele: as outras abas ficam escondidas (o banco já não deixa ler nem gravar).
+  const [ehComercial, setEhComercial] = useState(false)
+  useEffect(() => {
+    void supabase.rpc('current_papel').then(({ data }) => {
+      if ((data as unknown as string) === 'comercial') {
+        setEhComercial(true)
+        setTabState('clientes')
+      }
+    })
+  }, [])
+  const tabsVisiveis = ehComercial ? TABS.filter((t) => t.value === 'clientes') : TABS
   const [qtdPendencias, setQtdPendencias] = useState<number | null>(null)
   const [painelAgenciadorId, setPainelAgenciadorId] = useState<string | null>(null)
   function setTab(t: TabValue) {
@@ -1577,13 +1588,13 @@ export default function Cadastros() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Cadastros</h1>
-        <CadastroPorDocumentosAcesso />
+        {!ehComercial && <CadastroPorDocumentosAcesso />}
       </div>
 
-      <PainelPendencias modulo="cadastros" />
+      {!ehComercial && <PainelPendencias modulo="cadastros" />}
 
       <div className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }}>
-        {TABS.map((t) => (
+        {tabsVisiveis.map((t) => (
           <button
             key={t.value}
             onClick={() => setTab(t.value)}

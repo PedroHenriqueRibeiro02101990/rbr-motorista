@@ -138,7 +138,7 @@ function AvisoPrivacidade({ app }: { app: App }) {
 }
 
 // ---------- Tela de entrada (login / cadastro / esqueci a senha) ----------
-export function TelaEntrada({ app, auth }: { app: App; auth: AuthApi }) {
+export function TelaEntrada({ app, auth, tituloLogin }: { app: App; auth: AuthApi; tituloLogin?: string }) {
   const [modo, setModo] = useState<'login' | 'cadastro' | 'esqueci'>(() =>
     app !== 'gestor' && new URLSearchParams(window.location.search).get('cadastro') === '1' ? 'cadastro' : 'login',
   )
@@ -147,6 +147,7 @@ export function TelaEntrada({ app, auth }: { app: App; auth: AuthApi }) {
     agenciador: { login: 'Acesse seu painel de parceiro RBR Cargo', cad: 'Criar conta de agenciador' },
     gestor: { login: 'Painel do gestor RBR Cargo', cad: '' },
   }[app]
+  if (tituloLogin) titulo.login = tituloLogin
 
   return (
     <Moldura>
