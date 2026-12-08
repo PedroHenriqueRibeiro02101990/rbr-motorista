@@ -39,6 +39,11 @@ const DEMO_CIOT = import.meta.env.VITE_DEMO_CIOT === 'true'
 // Conferência visual do Radar sem login (só em build com VITE_DEMO_RADAR=true; em produção a rota nem existe).
 const DEMO_RADAR = import.meta.env.VITE_DEMO_RADAR === 'true'
 
+// Endereço próprio do vendedor (vendas.rbrcargo.com.br): mesmo app do gestor, mas só entra quem tem o papel
+// Comercial. Gestor e as outras funções continuam pelo gestor.rbrcargo.com.br.
+const EH_VENDAS = window.location.hostname.startsWith('vendas.') || import.meta.env.VITE_MODO_VENDAS === 'true'
+if (EH_VENDAS) document.title = 'RBR Cargo · Vendas'
+
 export default function App() {
   const auth = useAuth()
   if (DEMO_CIOT && window.location.pathname === '/demo-ciot') return <DemoCiot />
@@ -62,7 +67,7 @@ export default function App() {
     )
   }
 
-  if (!auth.session) return <TelaEntrada app="gestor" auth={auth} />
+  if (!auth.session) return <TelaEntrada app="gestor" auth={auth} tituloLogin={EH_VENDAS ? 'Painel de vendas RBR Cargo' : undefined} />
 
   if (auth.recuperandoSenha) {
     return <TelaNovaSenha auth={auth} dados={{ nome: auth.pessoa?.nome, documento: auth.pessoa?.cpf ?? undefined, email: auth.session.user.email }} />
@@ -75,6 +80,22 @@ export default function App() {
       <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-[color:var(--rbr-navy-dark)] font-semibold max-w-sm">
           Esta conta não tem acesso ao painel do gestor. Peça para um gestor liberar seu acesso.
+        </p>
+        <button
+          className="mt-2 text-sm font-semibold text-[color:var(--rbr-navy)] underline"
+          onClick={() => auth.signOut()}
+        >
+          Sair
+        </button>
+      </div>
+    )
+  }
+
+  if (EH_VENDAS && (auth.pessoa.papel as string) !== 'comercial') {
+    return (
+      <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center">
+        <p className="text-[color:var(--rbr-navy-dark)] font-semibold max-w-sm">
+          Este endereço é só para vendedores. Para o painel completo, use gestor.rbrcargo.com.br.
         </p>
         <button
           className="mt-2 text-sm font-semibold text-[color:var(--rbr-navy)] underline"

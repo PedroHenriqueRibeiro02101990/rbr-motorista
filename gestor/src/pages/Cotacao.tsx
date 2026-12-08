@@ -2490,6 +2490,7 @@ export default function Cotacao() {
               </option>
             ))}
           </select>
+          {ehGestor && (
           <button
             onClick={() => setShowCatalogo((v) => !v)}
             className="text-sm font-bold px-4 py-2 rounded-xl border"
@@ -2497,6 +2498,7 @@ export default function Cotacao() {
           >
             {showCatalogo ? 'Fechar tabela de custos' : 'Tabela de custos'}
           </button>
+          )}
           <button
             onClick={() => (form ? pedirParaFechar() : abrirNovaCotacao())}
             className="text-sm font-bold px-4 py-2 rounded-xl"
@@ -2515,7 +2517,7 @@ export default function Cotacao() {
         </div>
       )}
 
-      {showCatalogo && (
+      {showCatalogo && ehGestor && (
         <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
           <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Tabela de custos adicionais</div>
           {tiposCusto.length === 0 ? (
@@ -3695,7 +3697,7 @@ export default function Cotacao() {
                       {x.label} — {formatPct(x.pct)}
                     </option>
                   ))}
-                  <option value="personalizada">Personalizada</option>
+                  {ehGestor && <option value="personalizada">Personalizada</option>}
                 </select>
                 <div className="relative" style={{ maxWidth: 110 }}>
                   <input
@@ -3703,8 +3705,9 @@ export default function Cotacao() {
                     placeholder="%"
                     value={form.taxa_seguro_tag_pct}
                     onChange={(e) => editarTaxaSeguro(e.target.value)}
+                    readOnly={!ehGestor}
                     className={inputClass}
-                    style={{ ...inputStyle, paddingRight: 24 }}
+                    style={{ ...inputStyle, paddingRight: 24, ...(!ehGestor ? { background: 'var(--rbr-muted-bg)' } : {}) }}
                   />
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[color:var(--rbr-muted)]">%</span>
                 </div>
@@ -4097,12 +4100,15 @@ export default function Cotacao() {
                         : ''
                   }
                   onChange={(e) => editarValorFinal(e.target.value)}
+                  readOnly={!ehGestor}
                   placeholder="calculado automaticamente"
                   className={inputClass}
-                  style={{ ...inputStyle, fontWeight: 700 }}
+                  style={{ ...inputStyle, fontWeight: 700, ...(!ehGestor ? { background: 'var(--rbr-muted-bg)' } : {}) }}
                 />
                 <div className="text-[11px] mt-1 text-[color:var(--rbr-muted)] flex items-center gap-2 flex-wrap">
-                  {form.preco_modo === 'valor_final' && numOrNull(form.valor_final_manual) != null ? (
+                  {!ehGestor ? (
+                    'Calculado pelo sistema a partir do frete do motorista e do pedágio. Se precisar de outro valor, fale com o gestor.'
+                  ) : form.preco_modo === 'valor_final' && numOrNull(form.valor_final_manual) != null ? (
                     <>
                       Valor final fixado à mão — o lucro % é recalculado a partir dele.
                       <button type="button" onClick={voltarParaLucroPct} className="underline font-semibold">
@@ -4355,7 +4361,7 @@ export default function Cotacao() {
 
           {/* Custos adicionais — não está no preview aprovado, então fica na aba avançada. Abre
               sozinho se já tiver custo lançado, sugestão ou obrigatório pendente. */}
-          {abaCotacao === 'avancada' && (
+          {abaCotacao === 'avancada' && ehGestor && (
             <div className="rounded-xl border p-3.5 flex flex-col gap-2.5" style={{ borderColor: 'var(--rbr-border)' }}>
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)]">
@@ -4563,7 +4569,7 @@ export default function Cotacao() {
 
           {/* Recebimento do cliente / condições de pagamento e ajuste de alíquota de imposto —
               não aparecem no preview aprovado, então ficam só na aba avançada. */}
-          {abaCotacao === 'avancada' && (
+          {abaCotacao === 'avancada' && ehGestor && (
           <div className="rounded-xl p-3.5 flex flex-col gap-3 border" style={{ borderColor: 'var(--rbr-border)' }}>
             <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Imposto — ajustar alíquota</div>
             <div className="relative" style={{ maxWidth: 160 }}>
