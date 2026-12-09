@@ -1,0 +1,4 @@
+slug: consultar-protesto
+versao no Supabase: 4
+verify_jwt: False
+baixado em: 2026-12-09
