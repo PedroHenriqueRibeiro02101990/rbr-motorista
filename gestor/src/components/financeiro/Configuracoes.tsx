@@ -1,3 +1,4 @@
+import { mascararConta } from '@rbr/shared/documento'
 import { useEffect, useState } from 'react'
 import CampoMoeda from '../campos/CampoMoeda'
 import { supabase } from '@rbr/shared/supabaseClient'
@@ -87,7 +88,7 @@ function Contas({ apoio, onMudou }: { apoio: Apoio; onMudou: () => void }) {
                 {c.nome} {c.padrao && <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded" style={{ background: 'var(--rbr-muted-bg)' }}>padrão</span>}
               </div>
               <div className="text-[11px] text-[color:var(--rbr-muted)]">
-                {[c.banco_nome, c.agencia ? `ag. ${c.agencia}` : null, c.conta ? `cc ${c.conta}` : null].filter(Boolean).join(' · ') || c.tipo} · saldo inicial {brl(Number(c.saldo_inicial))} em{' '}
+                {[c.banco_nome, c.agencia ? `ag. ${c.agencia}` : null, c.conta ? `cc ${mascararConta(c.conta)}` : null].filter(Boolean).join(' · ') || c.tipo} · saldo inicial {brl(Number(c.saldo_inicial))} em{' '}
                 {fmtData(c.saldo_inicial_em)}
               </div>
             </div>

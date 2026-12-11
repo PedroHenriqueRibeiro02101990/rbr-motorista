@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
 import { BadgeAprovacao, itensDe } from '@rbr/shared/cadastro'
-import { formatarDoc, linkWhatsApp } from '@rbr/shared/documento'
+import { docEmLista, linkWhatsApp } from '@rbr/shared/documento'
 import { Aviso, Botao, Card, inputClass, inputStyle, Kpi, Modal, Vazio } from '../financeiro/ui'
 import PainelCadastro from './PainelCadastro'
 
@@ -190,7 +190,7 @@ export default function Pendencias({ onContagem }: { onContagem?: (n: number) =>
               key={p.id}
               aberto={aberto === p.id} onToggle={() => setAberto(aberto === p.id ? null : p.id)}
               titulo={p.nome}
-              sub={`${PAPEL[p.papel] ?? p.papel} · ${formatarDoc(p.cpf ?? p.cnpj)} · ${problemas(p).map((i) => i.titulo).join(' · ') || 'conferir'}`}
+              sub={`${PAPEL[p.papel] ?? p.papel} · ${docEmLista(p.cpf ?? p.cnpj)} · ${problemas(p).map((i) => i.titulo).join(' · ') || 'conferir'}`}
               badge={<BadgeAprovacao status={p.aprovacao_status} />}
             >
               <PainelCadastro pessoaId={p.id} onMudou={carregar} />

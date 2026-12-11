@@ -8,7 +8,7 @@ import { formatDate } from '@rbr/shared/format'
 import { IconChevronRight } from '@rbr/shared/icons'
 import { useSearchParams } from 'react-router-dom'
 import { BadgeAprovacao } from '@rbr/shared/cadastro'
-import { formatarDoc } from '@rbr/shared/documento'
+import { formatarDoc, docEmLista } from '@rbr/shared/documento'
 import { preencherVazios, soDigitos, type DadosCep, type DadosCnpj } from '@rbr/shared/consultaCadastro'
 import { buscarCep, buscarCnpj } from '../lib/consultaReceita'
 import Pendencias from '../components/cadastros/Pendencias'
@@ -2286,7 +2286,7 @@ export default function Cadastros() {
                         />
                       </div>
                       <div className="text-xs text-[color:var(--rbr-muted)] mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-                        <span>{m.tipo_pessoa_doc === 'PJ' ? `CNPJ: ${formatarDoc(m.cnpj)}` : `CPF: ${formatarDoc(m.cpf) || '—'}`}</span>
+                        <span>{m.tipo_pessoa_doc === 'PJ' ? `CNPJ: ${formatarDoc(m.cnpj)}` : `CPF: ${docEmLista(m.cpf) || '—'}`}</span>
                         <span>
                           {m.cidade ?? '—'}
                           {m.uf ? `/${m.uf}` : ''}
@@ -3146,7 +3146,7 @@ export default function Cadastros() {
                     </div>
                   </div>
                   <div className="text-xs text-[color:var(--rbr-muted)] mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-                    <span>{formatarDoc(a.cpf ?? a.cnpj) || 'Documento não informado'}</span>
+                    <span>{docEmLista(a.cpf ?? a.cnpj) || 'Documento não informado'}</span>
                     <span>
                       {a.cidade ?? '—'}
                       {a.uf ? `/${a.uf}` : ''}
