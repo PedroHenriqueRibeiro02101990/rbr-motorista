@@ -4,7 +4,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { consultar, type Invocar } from './lib/acesso.ts'
 import { calcularNoCelular } from './lib/calculoLocal.ts'
 import {
-  brl, comPedagioManual, eixoMaisProximo, lerValor, eixosValidos, km as fmtKm, linhasConta, linkWhatsApp, MARGENS, MENSAGEM_FALHA, opcaoDaMargem, papelPermitido, TIPOS_CARGA,
+  brl, comPedagioManual, eixoMaisProximo, lerValor, eixosValidos, km as fmtKm, linhasConta, linkWhatsApp, MARGENS, MENSAGEM_FALHA, opcaoDaMargem, papelPermitido, CONTA_LINK, CHAVE_CODIGO, codigoDoEndereco, TIPOS_CARGA,
   textoInterno, type Cidade, type Consulta, type Entrada, type Resposta,
 } from './lib/modelo.ts'
 import { lerConsultas, lerPrefs, salvarConsulta, salvarPrefs } from './lib/historico.ts'
@@ -43,8 +43,34 @@ export default function App() {
 
   const sair = useCallback(async (msg?: string) => { setAvisoSessao(msg ?? null); await supabase.auth.signOut() }, [])
 
-  if (sessao === undefined) return <div className="app"><p className="carregando">Carregando…</p></div>
+  // Link privado dos 3 gestores: https://.../#c=CODIGO. O código fica salvo no celular e entra sozinho, sem tela de login.
+  const [entrandoLink, setEntrandoLink] = useState(false)
+  useEffect(() => {
+    const doEndereco = codigoDoEndereco(window.location.hash)
+    if (doEndereco) {
+      try { localStorage.setItem(CHAVE_CODIGO, doEndereco) } catch { /* sem armazenamento */ }
+      history.replaceState(null, '', window.location.pathname)
+    }
+  }, [])
+  useEffect(() => {
+    if (sessao !== null || entrandoLink) return
+    let codigo: string | null = null
+    try { codigo = localStorage.getItem(CHAVE_CODIGO) } catch { codigo = null }
+    if (!codigo) return
+    setEntrandoLink(true)
+    void supabase.auth.signInWithPassword({ email: CONTA_LINK, password: codigo }).then(({ error }) => {
+      if (error && /invalid|credenciais/i.test(error.message)) {
+        try { localStorage.removeItem(CHAVE_CODIGO) } catch { /* nada */ }
+        setAvisoSessao('Esse link não vale mais. Peça o novo ao Pedro.')
+      }
+      setEntrandoLink(false)
+    })
+  }, [sessao, entrandoLink])
+  const modoLink = sessao?.user.email === CONTA_LINK
+
+  if (sessao === undefined || (sessao === null && entrandoLink)) return <div className="app"><p className="carregando">Carregando…</p></div>
   if (!sessao) return <Login aviso={avisoSessao} />
+  if (modoLink) return <Calculadora onSessaoExpirou={() => void supabase.auth.signOut()} />
   if (papel === undefined) return <div className="app"><p className="carregando">Carregando…</p></div>
   if (!papelPermitido(papel)) {
     return (
@@ -190,7 +216,7 @@ function Mapa({ r, e }: { r: Resposta; e: Entrada }) {
   )
 }
 
-function Calculadora({ onSair, onSessaoExpirou }: { onSair: () => void; onSessaoExpirou: () => void }) {
+function Calculadora({ onSair, onSessaoExpirou }: { onSair?: () => void; onSessaoExpirou: () => void }) {
   const prefs0 = lerPrefs()
   const [origem, setOrigem] = useState<Cidade | null>(null)
   const [destino, setDestino] = useState<Cidade | null>(null)
