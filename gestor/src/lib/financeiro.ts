@@ -1,3 +1,4 @@
+import { mensagemClara } from './mensagemClara'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database, Json } from '@rbr/shared/database.types'
 
@@ -142,11 +143,14 @@ export const valorParaInput = (n: number | null | undefined) =>
 
 export const digitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
+// Mensagem para a tela do Financeiro: sempre em português claro (erro técnico, JSON ou HTTP vira frase simples).
 export function erroMsg(e: unknown): string {
   if (!e) return 'Erro desconhecido.'
-  if (typeof e === 'string') return e
-  const m = (e as { message?: string }).message
-  return m ?? String(e)
+  const bruto = typeof e === 'string' ? e : ((e as { message?: string }).message ?? String(e))
+  // Resposta JSON crua (ex.: {"error":{"code":503,...}}) nunca vai para a tela.
+  const pareceJson = /^\s*[{[]/.test(bruto)
+  const clara = mensagemClara(bruto)
+  return pareceJson && clara === bruto ? 'O servidor devolveu um erro. Tente de novo em instantes; se repetir, avise o suporte.' : clara
 }
 
 // ---------------------------------------------------------------- regras de prazo

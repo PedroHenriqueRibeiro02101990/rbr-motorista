@@ -48,7 +48,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
     else if (filtro === 'emitidos') q = q.eq('direcao', 'emitido').neq('tipo', 'comprovante')
     else if (filtro === 'comprovantes') q = q.eq('tipo', 'comprovante')
     const { data, error } = await q.order('created_at', { ascending: false }).limit(300)
-    if (error) setErro(error.message)
+    if (error) setErro(erroMsg(error))
     setDocs(data ?? [])
     // Documentos que ficaram sem leitura (ex.: saiu da aba no meio da fila) voltam para a fila uma vez.
     const parados = (data ?? []).filter(
@@ -474,7 +474,7 @@ function NotasEmitidas({ versao }: { versao: number }) {
         .not('arquivo_path', 'is', null)
         .order('emitido_em', { ascending: false, nullsFirst: false })
         .limit(300)
-      if (error) setErro(error.message)
+      if (error) setErro(erroMsg(error))
       const lista = (data ?? []) as unknown as NotaOp[]
       setNotas(lista)
       const ops = [...new Set(lista.map((n) => n.operacao_id))]

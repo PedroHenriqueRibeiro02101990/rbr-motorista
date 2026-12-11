@@ -1,6 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarApoio, erroMsg, type Apoio } from '../lib/financeiro'
 import PainelPendencias from '../components/PainelPendencias'
 import { Aviso, Carregando } from '../components/financeiro/ui'
@@ -44,10 +43,8 @@ export default function Financeiro() {
   }, [])
 
   useEffect(() => {
-    // Mensalidades fixas e assinaturas dos próximos 60 dias (idempotente).
-    supabase.rpc('gerar_lancamentos_recorrentes', {}).then(({ error }) => {
-      if (error) setErro(`Não consegui gerar as despesas fixas do período: ${error.message}`)
-    })
+    // Mensalidades fixas e assinaturas dos próximos 60 dias: geradas pelo robô diário do banco (cron
+    // gerar-recorrentes-diario), não mais ao abrir a tela. Abrir o Financeiro só lê.
     recarregarApoio()
   }, [recarregarApoio])
 
