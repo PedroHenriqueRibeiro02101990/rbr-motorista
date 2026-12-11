@@ -589,6 +589,8 @@ export default function Cotacao() {
 
   // Busca na lista
   const [busca, setBusca] = useState('')
+  // Cotações de teste ficam fora da lista, a não ser que o gestor marque "Mostrar testes" (igual a Operações e Quadros).
+  const [mostrarTestes, setMostrarTestes] = useState(false)
 
   // Marcar como perdida
   const [showPerda, setShowPerda] = useState(false)
@@ -2407,6 +2409,7 @@ export default function Cotacao() {
     const digitos = termo.replace(/\D/g, '')
     return (cotacoes ?? []).filter((c) => {
       if (filtro !== 'todas' && c.status !== filtro) return false
+      if (c.eh_teste && !mostrarTestes) return false
       if (!termo) return true
       const campos = [
         c.clienteNome ?? clienteNomePorId.get(c.cliente_id ?? '') ?? '',
@@ -2424,7 +2427,7 @@ export default function Cotacao() {
       }
       return false
     })
-  }, [cotacoes, filtro, busca, clienteNomePorId])
+  }, [cotacoes, filtro, busca, clienteNomePorId, mostrarTestes])
 
   return (
     <div className="flex flex-col gap-4">
@@ -2434,6 +2437,9 @@ export default function Cotacao() {
           Cotação &amp; Funil
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-1.5 text-xs font-semibold text-[color:var(--rbr-muted)]">
+            <input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes
+          </label>
           <input
             placeholder="Buscar cliente, cidade, NF…"
             value={busca}

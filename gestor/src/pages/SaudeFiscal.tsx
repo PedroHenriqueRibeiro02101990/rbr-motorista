@@ -14,7 +14,7 @@ type Gravidade = 'verde' | 'amarelo' | 'vermelho' | 'precisa_de_voce'
 type Achado = { id: string; operacao_id: string | null; gravidade: Gravidade; mensagem: string; criado_em: string }
 
 const COR: Record<Gravidade, { rotulo: string; fundo: string; cor: string }> = {
-  verde: { rotulo: 'Tudo em dia', fundo: '#E7F5EC', cor: 'var(--rbr-positive)' },
+  verde: { rotulo: 'Sem achados abertos', fundo: '#E7F5EC', cor: 'var(--rbr-positive)' },
   amarelo: { rotulo: 'Atenção', fundo: '#FDF1DC', cor: '#8A5A00' },
   vermelho: { rotulo: 'Problema', fundo: '#FBE9E9', cor: 'var(--rbr-danger)' },
   precisa_de_voce: { rotulo: 'Precisa de você', fundo: '#FBE9E9', cor: 'var(--rbr-danger)' },

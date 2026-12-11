@@ -1,3 +1,4 @@
+import { docEmLista } from '@rbr/shared/documento'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
@@ -89,7 +90,7 @@ export default function InssRetido() {
                         {ls.map((l) => (
                           <tr key={l.parceiro_id} className="border-t" style={{ borderColor: 'var(--rbr-border)' }}>
                             <td className="py-1.5 pr-3 font-semibold">{l.parceiro_nome}</td>
-                            <td className="pr-3 tabular-nums">{l.parceiro_cpf ?? '—'}</td>
+                            <td className="pr-3 tabular-nums">{docEmLista(l.parceiro_cpf) || '—'}</td>
                             <td className="pr-3 text-right tabular-nums">{l.operacoes}</td>
                             <td className="pr-3 text-right tabular-nums">{formatMoney(l.frete_bruto)}</td>
                             <td className="pr-3 text-right tabular-nums">{formatMoney(l.base)}</td>

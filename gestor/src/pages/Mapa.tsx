@@ -128,7 +128,8 @@ export default function Mapa() {
           <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Mapa</h1>
           <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
             Última posição conhecida — o celular envia a cada ~4h com o app aberto; carga perigosa usa rastreador contínuo.
-            {atualizadoEm ? ` Atualizado ${haQuanto(atualizadoEm)}.` : ''}
+            {atualizadoEm ? ` Lista atualizada ${haQuanto(atualizadoEm)}.` : ''}
+            {carregado && andamento.length > 0 && andamento.every((c) => c.sinal === 'sem') ? ' Nenhuma viagem mandou posição ainda: o mapa fica sem pontos.' : ''}
           </div>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-[color:var(--rbr-muted)] flex-wrap">

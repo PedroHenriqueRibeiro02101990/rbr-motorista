@@ -83,7 +83,7 @@ export default function PainelPendencias({
   return (
     <Card titulo="O que fazer agora" acao={itens.length > 0 ? <span className="text-xs text-[color:var(--rbr-muted)]">{itens.length} pendente(s)</span> : undefined}>
       {itens.length === 0 ? (
-        <div className="text-sm text-[color:var(--rbr-positive)] font-semibold">✓ Tudo em dia.</div>
+        <div className="text-sm text-[color:var(--rbr-muted)]">Nenhum aviso automático nesta área. Confira os números da tela abaixo.</div>
       ) : (
         <>
         {grupos.length > 1 && (
