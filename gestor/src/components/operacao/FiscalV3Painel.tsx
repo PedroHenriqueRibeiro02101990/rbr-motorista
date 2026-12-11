@@ -196,7 +196,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <div className="prazo"><b>{dados.nfes.length ? `${dados.nfes.length} nota(s) · ${formatMoney(totalNfes)}.` : 'Nenhuma nota ainda.'}</b> {dados.nfes.length ? 'A carga será faturada com CT-e e MDF-e.' : 'Suba o XML da NF-e do cliente: os dados vêm do XML, nunca digitados.'} <span style={{ display: 'none' }}>{resumoNfes(dados.nfes.length, totalNfes)}</span></div>
             <details><summary>Ver o que enviamos e de onde vem</summary>
               <Tabela cab={['Dado', 'Valor', 'Origem']} linhas={[
-                ['Tomador', p.clienteNome ?? '—', 'Cotação'], ['Frete', reais(p.valorTotal), 'Cotação'], ['Origem e destino', rota, 'Cotação'],
+                ['Tomador', p.clienteNome ?? '—', 'Cotação'], ['Valor do cliente (frete)', reais(p.valorTotal), 'Cotação'], ['Origem e destino', rota, 'Cotação'],
                 ['Carga, NCM e peso', `NCM ${dados.ncm ?? '—'} · peso da NF-e`, 'NF-e'], ['Motorista e veículo', dados.motoristaNome ? `${dados.motoristaNome} · ${dados.placa ?? ''}` : 'do cadastro aprovado', 'Cadastro'],
               ]} />
             </details>

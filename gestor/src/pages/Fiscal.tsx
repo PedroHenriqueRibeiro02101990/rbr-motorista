@@ -1461,7 +1461,7 @@ export default function Fiscal() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Serviços</h1>
+          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Serviços <span style={{ color: '#4a5275', fontWeight: 400 }}>· Fiscal</span></h1>
           {!loading && (
             <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
               <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas')} operações prontas para emitir.</b> Abra uma para conferir o pré-voo e emitir.

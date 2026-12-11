@@ -136,6 +136,9 @@ function tempoEsperando(iso: string): string {
   return h < 48 ? `há ${h} h` : `há ${Math.round(h / 24)} dias`
 }
 
+// Status em que a coleta já aconteceu (ou não vai mais acontecer): não cabe selo de urgência.
+const JA_COLETOU = ['carregando', 'em_transito', 'em_viagem', 'finalizando', 'finalizada', 'entregue', 'fechada', 'cancelada']
+
 export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [operacoes, setOperacoes] = useState<OperacaoEnriquecida[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -690,7 +693,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Serviços</h1>
+          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Serviços <span style={{ color: '#4a5275', fontWeight: 400 }}>· Operação</span></h1>
           <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
             {contagem[FILAS[0].id] != null ? <><b style={{ color: 'var(--rbr-navy-dark)' }}>{contagem[FILAS[0].id]} {contagem[FILAS[0].id] === 1 ? 'operação esperando' : 'operações esperando'} alguém assumir.</b> Escolha uma fila abaixo para trabalhar.</> : null}
           </div>
@@ -913,9 +916,14 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                 <span className="text-[13px] md:w-[130px] flex-shrink-0 truncate">{placa ?? (motorista ? motorista.nome : '—')}</span>
                 <span className="text-[13px] font-bold md:w-[110px] flex-shrink-0">
                   {op.coleta_prevista ? new Date(op.coleta_prevista).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) : 'sem data'}
-                  {op.coleta_prevista && !['cancelada', 'fechada', 'entregue'].includes(op.status) && Date.parse(op.coleta_prevista) - Date.now() < 24 * 3_600_000 && (
-                    <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fbe3e1', color: '#b42318' }} title="Coleta em menos de 24 horas">urgente</span>
-                  )}
+                  {(() => {
+                    // Selo da coleta: só antes de coletar. Já coletou (em viagem, entregue, fechada...) = sem selo.
+                    if (!op.coleta_prevista || JA_COLETOU.includes(op.status)) return null
+                    const falta = Date.parse(op.coleta_prevista) - Date.now()
+                    if (falta < 0) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fbe3e1', color: '#b42318' }} title="A data de coleta já passou e a carga ainda não foi coletada">coleta atrasada</span>
+                    if (falta < 24 * 3_600_000) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fdf1dc', color: '#8a5a00' }} title="Coleta nas próximas 24 horas">urgente</span>
+                    return null
+                  })()}
                 </span>
                 <span className="text-xs md:w-[120px] flex-shrink-0 opacity-60" title="Ainda não disponível: a operação não guarda quem a gerou">—</span>
                 <span className="md:w-[100px] flex-shrink-0">
@@ -1005,7 +1013,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1.5 text-xs">
                   <ResumoItem rotulo="Motorista" valor={motoristas.find((m) => m.id === op.pessoa_alocada_id)?.nome ?? 'sem motorista'} />
                   <ResumoItem rotulo="Placa" valor={veiculos.find((v) => v.id === op.veiculo_id)?.placa ?? 'sem veículo'} />
-                  <ResumoItem rotulo="Frete" valor={op.valorCliente != null ? formatMoney(op.valorCliente) : '—'} />
+                  <ResumoItem rotulo="Valor do cliente" valor={op.valorCliente != null ? formatMoney(op.valorCliente) : '—'} />
                   <ResumoItem rotulo="NF-es" valor={resumoNfes(nfesPorOp[op.id] ?? [])} />
                 </div>
                 {vizinhosAbertos && (
