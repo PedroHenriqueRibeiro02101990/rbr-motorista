@@ -4693,7 +4693,7 @@ export default function Cotacao() {
               </button>
             )}
 
-            {editingId && (
+            {editingId && editingStatus !== 'convertida' && editingStatus !== 'perdida' && (
               <button
                 onClick={() => emitirPdf('whatsapp')}
                 disabled={saving || emitindoPdf}
@@ -4887,8 +4887,10 @@ export default function Cotacao() {
                     {c.motivo_perda_detalhe ? ` — ${c.motivo_perda_detalhe}` : ''}
                   </div>
                 )}
+                {/* Convertida ou perdida não se envia mais ao cliente (achado 21 do Muse). */}
+                {(c.status === 'rascunho' || c.status === 'enviada') && (
                 <div className="mt-2.5 pt-2.5 border-t flex justify-end items-center gap-2 flex-wrap" style={{ borderColor: 'var(--rbr-border)' }}>
-                  {c.status !== 'perdida' && <BotaoLinkAceite cotacaoId={c.id} />}
+                  <BotaoLinkAceite cotacaoId={c.id} />
                   <button
                     onClick={(e) => {
                       e.stopPropagation()
@@ -4902,6 +4904,7 @@ export default function Cotacao() {
                     {enviandoEsta ? 'Preparando…' : 'Enviar WhatsApp'}
                   </button>
                 </div>
+                )}
               </div>
             )
           })}

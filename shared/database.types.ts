@@ -9779,6 +9779,7 @@ export type Database = {
           desconto: number | null
           descricao: string | null
           dias_atraso: number | null
+          eh_teste: boolean | null
           fatura_id: string | null
           fatura_numero: number | null
           forma_pagamento: string | null

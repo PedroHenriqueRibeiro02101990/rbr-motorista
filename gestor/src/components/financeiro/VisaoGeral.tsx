@@ -52,8 +52,8 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
     Promise.all([
       supabase.rpc('fluxo_caixa', { p_de: addDias(hoje, -30), p_ate: ate }),
       Promise.all([
-        supabase.from('v_lancamentos').select('*').eq('status', 'aberto').lt('data_vencimento', hoje).order('data_vencimento').limit(20),
-        supabase.from('v_lancamentos').select('*').in('status', ['aberto', 'previsto']).gte('data_vencimento', hoje).lte('data_vencimento', addDias(hoje, 7)).order('data_vencimento').limit(60),
+        supabase.from('v_lancamentos').select('*').eq('eh_teste', false).eq('status', 'aberto').lt('data_vencimento', hoje).order('data_vencimento').limit(20),
+        supabase.from('v_lancamentos').select('*').eq('eh_teste', false).in('status', ['aberto', 'previsto']).gte('data_vencimento', hoje).lte('data_vencimento', addDias(hoje, 7)).order('data_vencimento').limit(60),
       ]).then(([v, pr]) => ({ data: [...(v.data ?? []), ...(pr.data ?? [])] })),
       lerParametro<number>('saldo_minimo_alerta'),
       supabase.from('analises_financeiras_ia').select('id, created_at, resultado').order('created_at', { ascending: false }).limit(1),
