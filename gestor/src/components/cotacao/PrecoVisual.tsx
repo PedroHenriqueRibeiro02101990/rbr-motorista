@@ -3,14 +3,16 @@ import { formatMoney } from '@rbr/shared/format'
 // Elementos do visual aprovado para a cotação (Cotacao-Formal / Margem): cartão de preço e faixa de margem.
 // Só apresentação: os números vêm da composição que a própria tela já calcula (mesma conta do banco).
 
-// Faixas de cor da margem do desenho aprovado: vermelho abaixo de 29%, amarelo de 29% a 32%, verde acima de 32%.
-export const MARGEM_VERMELHO_ATE = 0.29
-export const MARGEM_VERDE_DE = 0.32
+// Faixas de cor do lucro líquido (lucro ÷ valor final). Decisão do Pedro 11/12/2026: o padrão é 40% sobre o custo,
+// que dá 40/140 = 28,6% de lucro líquido → verde. Vermelho abaixo do piso de 26%; amarelo entre o piso e o padrão.
+export const MARGEM_VERMELHO_ATE = 0.26
+export const MARGEM_VERDE_DE = 0.4 / 1.4
+const TOL = 0.0005 // arredondamento em centavos
 
 export function faixaDaMargem(m: number | null): { nome: 'vermelho' | 'amarelo' | 'verde' | null; cor: string; fundo: string } {
   if (m == null) return { nome: null, cor: '#6b7390', fundo: '#eef0fa' }
-  if (m < MARGEM_VERMELHO_ATE) return { nome: 'vermelho', cor: '#b42318', fundo: '#fbe3e1' }
-  if (m <= MARGEM_VERDE_DE) return { nome: 'amarelo', cor: '#7a5200', fundo: '#fff0d6' }
+  if (m < MARGEM_VERMELHO_ATE - TOL) return { nome: 'vermelho', cor: '#b42318', fundo: '#fbe3e1' }
+  if (m < MARGEM_VERDE_DE - TOL) return { nome: 'amarelo', cor: '#7a5200', fundo: '#fff0d6' }
   return { nome: 'verde', cor: '#1a6b3c', fundo: '#d6ecdf' }
 }
 
@@ -20,7 +22,7 @@ export function FaixaMargem({ margem, piso }: { margem: number | null; piso?: nu
   return (
     <div className="flex flex-col gap-1.5">
       <div className="flex items-center justify-between text-[13px]">
-        <span style={{ color: '#4a5275' }}>Margem</span>
+        <span style={{ color: '#4a5275' }} title="Lucro depois de frete, pedágio, seguro, custos e imposto, dividido pelo valor final">Lucro líquido</span>
         <span className="font-extrabold" style={{ color: f.cor }}>
           {margem == null ? '—' : `● ${(margem * 100).toFixed(1).replace('.', ',')}% · ${f.nome}`}
         </span>
@@ -33,7 +35,7 @@ export function FaixaMargem({ margem, piso }: { margem: number | null; piso?: nu
       </div>
       <div className="flex justify-between text-[10px]" style={{ color: '#8a91ad' }}>
         <span>0%</span>
-        <span>vermelho abaixo de 29% · verde acima de 32%</span>
+        <span>vermelho abaixo de 26% (piso) · verde a partir de 28,6% (40% sobre o custo)</span>
         <span>50%</span>
       </div>
       {piso != null && (

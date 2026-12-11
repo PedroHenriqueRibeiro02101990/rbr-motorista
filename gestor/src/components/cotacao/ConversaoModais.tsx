@@ -74,7 +74,7 @@ export function ConfirmarConversaoModal({
     ['Rota', resumo.rota],
     ['Veículo', resumo.veiculo],
     ['Preço', brl(resumo.preco)],
-    ...(mostrarMargem ? ([['Margem', resumo.margem]] as [string, string][]) : []),
+    ...(mostrarMargem ? ([['Lucro líquido', resumo.margem]] as [string, string][]) : []),
   ]
   return (
     <Modal titulo="Converter em operação" onFechar={ocupado ? () => {} : onFechar} largura={checklist ? 'max-w-3xl' : 'max-w-lg'}>

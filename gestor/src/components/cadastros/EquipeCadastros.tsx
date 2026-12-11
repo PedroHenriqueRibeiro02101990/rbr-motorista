@@ -94,7 +94,7 @@ function PainelPessoa({ p, onFechar }: { p: Pessoa; onFechar: () => void }) {
           <button key={n} type="button" disabled className="flex-1 text-[12px] font-bold py-1.5 rounded-lg cursor-not-allowed" style={{ color: '#8a91ad' }}>{n}</button>
         ))}
       </div>
-      <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Ainda não disponível. A cor da margem usa vermelho abaixo de 29% e verde acima de 32%, igual para todos.</div>
+      <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Ainda não disponível. A cor do lucro líquido usa vermelho abaixo de 26% (piso) e verde a partir de 28,6% (40% sobre o custo), igual para todos.</div>
       <div className="text-[11px] font-extrabold tracking-[0.08em] pt-2 border-t" style={{ color: 'var(--rbr-muted)', borderColor: '#eef0f5' }}>ACOMPANHAMENTO</div>
       <div className="text-[12px]" style={{ color: '#8a91ad' }}>Cotações aprovadas sem ajuste e pedidos enviados ao gestor: ainda não disponível.</div>
       <div className="flex flex-col gap-1 pt-2 border-t text-[13px]" style={{ borderColor: '#eef0f5' }}>

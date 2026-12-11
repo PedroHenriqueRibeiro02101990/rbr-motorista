@@ -4012,7 +4012,7 @@ export default function Cotacao() {
                   <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[color:var(--rbr-muted)]">%</span>
                 </div>
                 <div className="text-[11px] mt-1 text-[color:var(--rbr-muted)]">
-                  Padrão {formatPct(lucroPadrao, 0)} — somado depois de frete + pedágio + TAG + imposto.
+                  Padrão {formatPct(lucroPadrao, 0)} sobre o custo — somado depois de frete + pedágio + TAG + imposto (dá {((lucroPadrao / (1 + lucroPadrao)) * 100).toFixed(1).replace('.', ',')}% de lucro líquido).
                 </div>
               </div>
               )}
@@ -4288,7 +4288,7 @@ export default function Cotacao() {
                 </div>
               )}
               <div className="flex items-center gap-2 flex-wrap pt-1">
-                <span className="text-[11px] font-semibold text-[color:var(--rbr-navy-dark)]">Margem sobre o valor final:</span>
+                <span className="text-[11px] font-semibold text-[color:var(--rbr-navy-dark)]">Lucro líquido (sobre o valor final):</span>
                 <span
                   className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
                   style={{ background: margem.bg, color: margem.color }}
@@ -4296,7 +4296,7 @@ export default function Cotacao() {
                   {margem.label}
                 </span>
                 <span className="text-[11px] text-[color:var(--rbr-muted)]">
-                  faixa recomendada {(margemMin * 100).toFixed(0)}% – {(margemMax * 100).toFixed(0)}% (fora dela a gravação continua
+                  piso {(margemMin * 100).toFixed(0)}% de lucro líquido · o padrão de {formatPct(lucroPadrao, 0)} sobre o custo dá {((lucroPadrao / (1 + lucroPadrao)) * 100).toFixed(1).replace('.', ',')}% (abaixo do piso a gravação continua
                   permitida, mas fica registrada no log de auditoria)
                 </span>
               </div>
