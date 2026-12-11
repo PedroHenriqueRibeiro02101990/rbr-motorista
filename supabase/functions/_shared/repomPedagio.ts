@@ -33,6 +33,7 @@ export interface SaidaPedagio {
   descricaoPercurso?: string | null
   consultadoEm?: string
   doCache?: boolean
+  distanciaKmRepom?: number | null // só tipo (usado pela calculadora/cotacaoRota); o preenchimento vem com a rodada da Repom
   erro?: string
   limite?: boolean // true = o limite diário barrou a consulta (a função responde 429)
 }
