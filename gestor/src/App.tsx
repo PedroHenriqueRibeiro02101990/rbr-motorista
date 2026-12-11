@@ -73,9 +73,15 @@ export default function App() {
     return <TelaNovaSenha auth={auth} dados={{ nome: auth.pessoa?.nome, documento: auth.pessoa?.cpf ?? undefined, email: auth.session.user.email }} />
   }
 
+  // Auditor (login de teste do Muse): vê o painel igual ao gestor, mas é só leitura. Quem garante é o banco
+  // (current_papel() devolve gestor_rbr para ler; gatilho recusa qualquer gravação) e as Edge Functions
+  // (emissão, CIOT, VPO, e-mail exigem pessoas.papel = 'gestor_rbr'). Aqui é só a tela.
+  const somenteLeitura = (auth.pessoa?.papel as string | undefined) === 'auditor'
+  const pessoa = auth.pessoa && somenteLeitura ? { ...auth.pessoa, papel: 'gestor_rbr' as typeof auth.pessoa.papel } : auth.pessoa
+
   // Papéis que entram no painel: o gestor (acesso total) e as funções da equipe. O que cada função enxerga quem decide é o banco (RLS).
   const PAPEIS_DO_PAINEL = ['gestor_rbr', 'comercial', 'operacao', 'fiscal', 'financeiro']
-  if (!auth.pessoa || !PAPEIS_DO_PAINEL.includes(auth.pessoa.papel)) {
+  if (!pessoa || !PAPEIS_DO_PAINEL.includes(pessoa.papel)) {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-[color:var(--rbr-navy-dark)] font-semibold max-w-sm">
@@ -91,7 +97,7 @@ export default function App() {
     )
   }
 
-  if (EH_VENDAS && (auth.pessoa.papel as string) !== 'comercial') {
+  if (EH_VENDAS && (pessoa.papel as string) !== 'comercial') {
     return (
       <div className="min-h-dvh flex flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-[color:var(--rbr-navy-dark)] font-semibold max-w-sm">
@@ -112,20 +118,25 @@ export default function App() {
     <BrowserRouter>
       <Routes>
         {/* Radar (prospecção ativa): tela própria, com menu lateral próprio; quem pode ver é decidido dentro dele (flag + usuário do Pedro). */}
-        <Route path="/radar/*" element={<RadarApp papel={auth.pessoa.papel} pessoaId={auth.pessoa.id} />} />
+        <Route path="/radar/*" element={<RadarApp papel={pessoa.papel} pessoaId={pessoa.id} />} />
         {/* Central (controle dos robôs): tela própria; o banco confere se é o administrador. */}
-        <Route path="/fila-sdr" element={<FilaSdrApp papel={auth.pessoa.papel} pessoaId={auth.pessoa.id} />} />
-        <Route path="/central/*" element={<CentralApp papel={auth.pessoa.papel} pessoaId={auth.pessoa.id} />} />
+        <Route path="/fila-sdr" element={<FilaSdrApp papel={pessoa.papel} pessoaId={pessoa.id} />} />
+        <Route path="/central/*" element={<CentralApp papel={pessoa.papel} pessoaId={pessoa.id} />} />
         <Route path="*" element={
-      <AppShell pessoa={auth.pessoa} onSignOut={auth.signOut}>
+      <AppShell pessoa={pessoa} onSignOut={auth.signOut}>
+        {somenteLeitura && (
+          <div role="status" className="mb-3 rounded-[10px] px-4 py-2 text-[13px] font-bold" style={{ background: '#fff4d6', color: '#7a5a00', border: '1px solid #f0d58a' }}>
+            Modo teste (somente leitura): nada é salvo, emitido ou enviado por este login.
+          </div>
+        )}
         <Routes>
-          <Route path="/" element={<Inicio nome={auth.pessoa.nome} papel={auth.pessoa.papel} />} />
+          <Route path="/" element={<Inicio nome={pessoa.nome} papel={pessoa.papel} />} />
           <Route path="/cotacao" element={<Cotacao />} />
           <Route path="/fila-do-dia" element={<FilaDoDia />} />
           <Route path="/pre-cotacao" element={<PreCotacao />} />
           <Route path="/notas-parceiros" element={<NotasParceiros />} />
           <Route path="/conformidade" element={<Conformidade />} />
-          <Route path="/operacoes" element={<Operacoes gestor={auth.pessoa} />} />
+          <Route path="/operacoes" element={<Operacoes gestor={pessoa} />} />
           <Route path="/pessoas" element={<Navigate to="/cadastros?aba=motoristas" replace />} />
           <Route path="/financeiro" element={<Financeiro />} />
           <Route path="/mapa" element={<Mapa />} />
