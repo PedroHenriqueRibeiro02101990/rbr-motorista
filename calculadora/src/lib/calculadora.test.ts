@@ -169,3 +169,15 @@ test('pedágio digitado monta custo e referência com a mesma precificação da 
   const comPed = dadosDemo(ENT)
   assert.equal(comPedagioManual(comPed, 999), comPed)
 })
+
+test('link privado: lê o código do endereço e, com 403 (conta do link), calcula no celular', async () => {
+  const { codigoDoEndereco } = await import('./modelo.ts')
+  assert.equal(codigoDoEndereco('#c=abcDEF123_-xyz'), 'abcDEF123_-xyz')
+  assert.equal(codigoDoEndereco('#x=1&c=abcDEF123456'), 'abcDEF123456')
+  assert.equal(codigoDoEndereco('#c=curto'), null)
+  assert.equal(codigoDoEndereco(''), null)
+  const proibido: Invocar = async () => ({ data: { ok: false, erro: 'Só gestor ou agenciador calcula a rota.' }, error: { status: 403 } })
+  const local = async () => ({ ...dadosDemo(ENT), demo: false, pedagio: null, custo: null, referencia: null })
+  const r = await consultar(ENT, proibido, true, local)
+  assert.equal(r.ok, true)
+})

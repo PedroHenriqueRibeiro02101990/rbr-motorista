@@ -48,8 +48,9 @@ export async function consultar(e: Entrada, invocar: Invocar, online = true, loc
   }
   if (r.error?.status === 404) return { ok: true, resposta: dadosDemo(e) } // função ainda não publicada
   const d = r.data as (Resposta & { erro?: string }) | null
-  if (d?.desligado) {
-    // Servidor com a Repom desligada: roda a mesma conta no celular (km + piso; pedágio digitado).
+  // Servidor com a Repom desligada (503) ou acesso pelo link dos gestores (403, conta sem papel): roda a mesma conta no
+  // celular (km + piso; pedágio digitado).
+  if (d?.desligado || r.error?.status === 403) {
     if (!local) return { ok: false, falha: 'desligado' }
     try {
       const rl = await local(e)

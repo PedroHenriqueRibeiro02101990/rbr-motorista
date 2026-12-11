@@ -49,6 +49,15 @@ export function eixoMaisProximo(eixo: number, validos: number[]): number {
 
 export const papelPermitido = (papel: string | null | undefined) => papel === 'gestor_rbr'
 
+/** Conta do link privado dos 3 gestores (sem linha em pessoas: só lê tabelas de referência). O código do link é a senha dela. */
+export const CONTA_LINK = 'calculadora@rbrcargo.com.br'
+export const CHAVE_CODIGO = 'calc-rbr-codigo'
+/** Lê o código do endereço (#c=...). */
+export function codigoDoEndereco(hash: string): string | null {
+  const m = /(?:^#|&)c=([A-Za-z0-9_-]{12,})/.exec(hash)
+  return m ? m[1] : null
+}
+
 export type TipoFalha = 'sessao' | 'desligado' | 'offline' | 'indisponivel'
 /** Classifica a falha da chamada para a mensagem certa (login expirado, desligado, sem internet...). */
 export function classificarFalha(e: { status?: number; message?: string; online?: boolean } | null | undefined): TipoFalha {
