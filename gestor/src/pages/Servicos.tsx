@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
 import { haQuanto } from '../components/inicio/util'
-import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
+import { faixaDaMargem, MARGEM_VERMELHO_ATE } from '../components/cotacao/PrecoVisual'
 
 // Serviços (visuais aprovados "Servicos", "Margem" e "Funil"): uma lista só com o que está andando, separada por etapa.
 // Cada linha leva à tela de verdade (Cotação, Operações ou Fiscal); a lógica de cada uma continua lá.
@@ -195,7 +195,7 @@ function ParaOndeVai({ l, onAbrir }: { l: Linha; onAbrir: () => void }) {
 function EquipeNoMes({ linhas }: { linhas: Linha[] }) {
   const agora = Date.now()
   const paradas = linhas.filter((l) => l.etapa === 'cotacao' && l.cot?.updated_at && agora - Date.parse(l.cot.updated_at) > 5 * 86400000).length
-  const vermelhas = linhas.filter((l) => l.cot?.margem_ajustada != null && Number(l.cot.margem_ajustada) < 0.29).length
+  const vermelhas = linhas.filter((l) => l.cot?.margem_ajustada != null && Number(l.cot.margem_ajustada) < MARGEM_VERMELHO_ATE).length
   return (
     <aside className="bg-white border rounded-2xl p-4 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }} aria-label="Equipe no mês">
       <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>EQUIPE NO MÊS</div>
@@ -204,7 +204,7 @@ function EquipeNoMes({ linhas }: { linhas: Linha[] }) {
       </div>
       <div className="text-[11px] font-extrabold tracking-[0.08em] pt-1" style={{ color: 'var(--rbr-muted)' }}>PEDEM ATENÇÃO</div>
       <div className="text-[12px] rounded-xl px-3 py-2.5" style={{ background: '#fbe3e1', color: '#7d1a12' }}>
-        <b>{vermelhas}</b> {vermelhas === 1 ? 'serviço está' : 'serviços estão'} na faixa vermelha (margem abaixo de 29%).
+        <b>{vermelhas}</b> {vermelhas === 1 ? 'serviço está' : 'serviços estão'} na faixa vermelha (lucro líquido abaixo do piso de 26%).
       </div>
       <div className="text-[12px] rounded-xl px-3 py-2.5" style={{ background: '#fff4d9', color: '#7a5200' }}>
         <b>{paradas}</b> {paradas === 1 ? 'cotação parada' : 'cotações paradas'} há mais de 5 dias.
@@ -313,7 +313,7 @@ export default function Servicos() {
   // Números do topo (só gestor): somam o que está na lista de serviços ativos.
   const comMargem = visiveis.filter((l) => l.cot?.margem_ajustada != null)
   const margemMedia = comMargem.length ? comMargem.reduce((a, l) => a + (l.cot?.margem_ajustada ?? 0), 0) / comMargem.length : null
-  const vermelhos = comMargem.filter((l) => (l.cot?.margem_ajustada ?? 1) < 0.29).length
+  const vermelhos = comMargem.filter((l) => (l.cot?.margem_ajustada ?? 1) < MARGEM_VERMELHO_ATE).length
   const faturamento = visiveis.reduce((a, l) => a + (l.valor ?? 0), 0)
 
   const chip = (id: 'todos' | Etapa, rotulo: string, n: number) => (
