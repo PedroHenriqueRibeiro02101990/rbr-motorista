@@ -49,7 +49,7 @@ async function quemChama(req: Request): Promise<Quem> {
   const { data } = await comoUsuario.auth.getUser();
   if (!data?.user) return { ok: false, status: 401, erro: "Não autenticado." };
   const { data: p } = await admin.from("pessoas").select("papel").eq("auth_user_id", data.user.id).maybeSingle();
-  if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador") return { ok: false, status: 403, erro: "Só gestor ou agenciador calcula o pedágio." };
+  if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador" && p?.papel !== "testador") return { ok: false, status: 403, erro: "Só gestor ou agenciador calcula o pedágio." };
   return { ok: true, userId: data.user.id, client: comoUsuario };
 }
 
