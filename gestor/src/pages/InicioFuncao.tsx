@@ -212,7 +212,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </div>
         )}
         <div className="grid gap-3 md:grid-cols-4">
-          <Kpi rotulo="Para assumir" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : 'nada esperando'} />
+          <Kpi rotulo="Para assumir" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : paraAssumir.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Devolvidas" valor={devolvidas.length} cor="#b42318" nota="corrigir e reenviar" />
           <Kpi rotulo="Em viagem" valor={emViagem.length} nota={semSinal.length ? `${semSinal.length} sem sinal` : 'sem atrasos de sinal'} />
           <Kpi rotulo="Para finalizar" valor={paraFinalizar} cor="#1a6b3c" nota="entregues, esperando finalizar" />
@@ -298,7 +298,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           botaoPrincipal('Abrir a mais urgente', prontas[0] ? `/fiscal?op=${prontas[0].id}` : '/fiscal'),
         )}
         <div className="grid gap-3 md:grid-cols-3">
-          <Kpi rotulo="Prontas para emitir" valor={prontas.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : 'nada esperando'} />
+          <Kpi rotulo="Prontas para emitir" valor={prontas.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : prontas.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Em emissão" valor={emissao.length} cor="#b42318" nota={emissao.length ? 'acompanhe a etapa seguinte' : 'nenhuma agora'} />
           <Kpi rotulo="Concluídas hoje" valor={concluidasHoje.length} cor="#1a6b3c" nota="liberadas para a coleta" />
         </div>

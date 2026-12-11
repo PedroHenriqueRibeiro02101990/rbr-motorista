@@ -50,6 +50,7 @@ export default function Risco() {
     const { data, error } = await supabase
       .from('operacoes')
       .select('*, clientes(razao_social, nome_fantasia), cotacoes(valor_total, cidade_origem, uf_origem, cidade_destino, uf_destino)')
+      .eq('eh_teste', false)
       .order('created_at', { ascending: false })
       .limit(100)
 

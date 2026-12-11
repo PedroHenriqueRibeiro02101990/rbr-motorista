@@ -102,7 +102,8 @@ export default function Termos({
                         </Botao>
                         <Botao
                           variante="ouro"
-                          disabled={ocupado}
+                          disabled={ocupado || !!t.minuta}
+                          title={t.minuta ? 'Minuta em revisão jurídica: publicar fica bloqueado até a revisão.' : undefined}
                           onClick={() =>
                             void rodar(`Versão ${t.versao} publicada: quem ainda não aceitou terá de aceitar no próximo acesso.`, async () => {
                               const motivo = await validarPublicacao?.(t)

@@ -2271,6 +2271,12 @@ export default function Cadastros() {
                           <div className="text-sm font-bold">{m.nome}</div>
                           <StatusBadge status={m.status} />
                           <BadgeAprovacao status={m.aprovacao_status} />
+                          {/* Achado 45 do Muse: "aprovado" com CNH faltando ou vencida precisa aparecer na lista. */}
+                          {m.aprovacao_status === 'aprovado' && (!m.cnh_foto_url || vencida) && (
+                            <span className="text-[10px] font-bold uppercase rounded-full px-2 py-0.5" style={{ background: '#FDF1DC', color: '#8A5A00' }}>
+                              {!m.cnh_foto_url ? 'falta foto da CNH' : 'CNH vencida ou sem validade'}
+                            </span>
+                          )}
                           <SeloClassificacao c={m.classificacao_ciot} />
                           <SeloTermo pessoaId={m.id} a={aceitesPrestador} />
                         </div>

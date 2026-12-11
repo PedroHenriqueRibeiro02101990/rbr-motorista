@@ -58,8 +58,8 @@ export default function PreCotacaoPage() {
     <div className="p-4 md:p-8 flex flex-col gap-4 max-w-6xl">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <div className="text-[11px] font-bold" style={{ color: 'var(--rbr-muted)' }}>Serviços / Nova cotação</div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Cotação</h1>
+          <div className="text-[11px] font-bold" style={{ color: 'var(--rbr-muted)' }}>Serviços / Pré-cotação</div>
+          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Pré-cotação</h1>
         </div>
         <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Tipo de cotação">
           <span className="text-[13px] font-extrabold px-4 py-2 rounded-lg text-white" style={{ background: '#1c2559' }}>Pré-cotação · várias rotas</span>

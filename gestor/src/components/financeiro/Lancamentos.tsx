@@ -54,6 +54,7 @@ export default function Lancamentos({
       .from('v_lancamentos')
       .select('*')
       .eq('tipo', tipo)
+      .eq('eh_teste', false) // operação de teste não entra nas listas nem nos totais (achado 37 do Muse)
       .or('cancelado_motivo.is.null,cancelado_motivo.not.like.Apagado manualmente:*')
     if (filtro === 'abertos') q = q.in('status', ['aberto', 'previsto'])
     else if (filtro === 'vencidos') q = q.eq('status', 'aberto').lt('data_vencimento', hoje)
