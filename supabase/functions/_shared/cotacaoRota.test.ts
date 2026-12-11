@@ -2,8 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { calcularCotacaoRota, type DepsCotacaoRota, type EntradaCotacaoRota, type CoefEscolhido } from './cotacaoRota.ts'
 import type { SaidaPedagio, EntradaPedagio } from './repomPedagio.ts'
-import { pedagioPorRota, type Repositorio } from './repomPedagio.ts'
-import type { ClienteRepom } from './repomClient.ts'
 
 const CIDADES: Record<string, { ibge: string; lat: number; lon: number }> = {
   'SP': { ibge: '3550308', lat: -23.55, lon: -46.63 },
@@ -114,32 +112,8 @@ test('rotas do Qualp batem no centavo com o km do Qualp', async () => {
   }
 })
 
-test('cache de 30 dias: segunda consulta nao chama a Repom e nao conta no limite', async () => {
-  const cadastros: number[] = []
-  let limiteChamado = 0
-  const memoria = { rota: null as null | { id: string; codigo_roteiro_repom: string; codigo_percurso_repom: string; descricao_percurso: string | null; distancia_km: number | null }, ped: null as null | { valor_total: number; valor_ida: number | null; valor_volta: number | null; consultado_em: string; validade_dias: number } }
-  const repo: Repositorio = {
-    async buscarRota() { return memoria.rota },
-    async gravarRota(r) { memoria.rota = { id: 'r1', codigo_roteiro_repom: r.codigo_roteiro_repom, codigo_percurso_repom: r.codigo_percurso_repom, descricao_percurso: null, distancia_km: r.distancia_km }; return memoria.rota },
-    async buscarPedagio() { return memoria.ped },
-    async gravarPedagio(p) { memoria.ped = { valor_total: p.valor_total, valor_ida: p.valor_ida, valor_volta: p.valor_volta, consultado_em: new Date().toISOString(), validade_dias: 30 } },
-  }
-  const repom = {
-    ambiente: 'qa',
-    async cadastrarRota() { cadastros.push(1); return { ok: true, http: 200, dados: { codigoRoteiroRepom: '1', codigoPercursoRepom: '2', distanciaKm: 590 }, bruto: null } },
-    async consultarPedagio() { return { ok: true, http: 200, dados: { valorTotal: 205.2, valorIda: 205.2, valorVolta: null, descricaoPercurso: 'BR-381' }, bruto: null } },
-    async verificarToken() { return { ok: true } },
-  } as unknown as ClienteRepom
-  const antes = async () => { limiteChamado++; return null }
-  const ped = (e: EntradaPedagio) => pedagioPorRota(e, repo, repom, Date.now(), antes)
-  const r1 = await calcularCotacaoRota(ENT, deps({ pedagio: ped }))
-  const r2 = await calcularCotacaoRota(ENT, deps({ pedagio: ped }))
-  assert.equal(r1.pedagio?.doCache, false)
-  assert.equal(r2.pedagio?.doCache, true)
-  assert.equal(r2.pedagio?.distanciaKmRepom, 590)
-  assert.equal(cadastros.length, 1)
-  assert.equal(limiteChamado, 1) // so a primeira consulta passou pelo limite diario
-})
+// O teste do cache de 30 dias com distanciaKmRepom fica na branch feat/repom-qa-2026-11-24: depende das mudanças do
+// repomPedagio.ts (Repom) que ainda não entraram na main. Volta junto com elas.
 
 test('nenhum segredo na saida', async () => {
   const txt = JSON.stringify(await calcularCotacaoRota(ENT, deps()))
