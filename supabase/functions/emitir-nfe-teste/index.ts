@@ -11,6 +11,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { bloqueioTestador, podeEmitir } from "../_shared/testador.ts";
 import { chaveDaResposta, montarNfeTeste } from "./nfe.ts";
 
 const CORS_HEADERS = {
@@ -62,7 +63,7 @@ Deno.serve(async (req: Request) => {
       .select("papel")
       .eq("auth_user_id", userData.user.id)
       .maybeSingle();
-    if (!pessoaAtor || pessoaAtor.papel !== "gestor_rbr") {
+    if (!pessoaAtor || !podeEmitir(pessoaAtor.papel)) {
       return jsonResponse({ sucesso: false, erro: "Só um gestor RBR pode emitir a NF-e de teste." }, 403);
     }
 
@@ -73,6 +74,12 @@ Deno.serve(async (req: Request) => {
       .maybeSingle();
     if (!op?.cotacao_id) {
       return jsonResponse({ sucesso: false, erro: "Operação não encontrada ou sem cotação." }, 404);
+    }
+
+    {
+      // Login de teste (Muse): só opera registro de TESTE em homologação. Gestor passa direto.
+      const motivoTestador = await bloqueioTestador(supabaseAdmin, pessoaAtor.papel, operacao_id, op.ambiente_fiscal);
+      if (motivoTestador) return jsonResponse({ sucesso: false, erro: motivoTestador }, 403);
     }
     if (op.ambiente_fiscal !== "homologacao") {
       return jsonResponse({ sucesso: false, erro: "NF-e de teste só existe com o ambiente fiscal em homologação." }, 422);
