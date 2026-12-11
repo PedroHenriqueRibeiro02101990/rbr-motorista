@@ -73,3 +73,16 @@ test('evento de erro nao leva dados pessoais', () => {
   const ev = eventoDeErro('op-1', traduzirErroRepom('760')!)
   assert.ok(!/\d{11}/.test(JSON.stringify(ev))); assert.equal(ev.origem, 'repom')
 })
+test('760 com mensagem de data de pagamento e tratado a parte (dono Pedro, 1 nova tentativa com o dia seguinte); 760 sem data continua generico', () => {
+  const d = traduzirErroRepom('A data de pagamento deve ser maior ou igual a data atual (760)')
+  assert.equal(d?.codigo, '760'); assert.equal(d?.dono, 'Pedro'); assert.equal(d?.podeTentarDeNovo, true); assert.match(d!.mensagem, /dia seguinte/)
+  const g = traduzirErroRepom('Erro 760: veiculo nao pertence ao prestador')
+  assert.equal(g?.dono, 'Karen'); assert.equal(g?.podeTentarDeNovo, false); assert.match(g!.mensagem, /data de pagamento invalida/)
+  assert.equal(podeAutorizarPagamento('Paid').ok, true)
+})
+test('728 (Branch obrigatorio) e 760 de filial tem tratamento proprio; o palpite Branch 1 / BranchCode "1" fica registrado', () => {
+  const b = traduzirErroRepom("'Branch' should not be empty (728)")
+  assert.equal(b?.codigo, '728'); assert.equal(b?.dono, 'Pedro'); assert.match(b!.mensagem, /obrigatorio/); assert.match(b!.mensagem, /Branch 1/)
+  const f = traduzirErroRepom('Erro 760: Filial Inválida para o Identificador X')
+  assert.equal(f?.dono, 'Karen'); assert.equal(f?.podeTentarDeNovo, false); assert.match(f!.mensagem, /Filial invalida/)
+})
