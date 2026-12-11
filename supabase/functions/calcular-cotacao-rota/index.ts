@@ -35,7 +35,7 @@ const segredo = async (nome: string): Promise<string | null> => {
   if (error) throw new Error("Não consegui ler a configuração da Repom.");
   return (data as string | null) ?? null;
 };
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 async function resolverCidade(c: PontoCidade): Promise<CidadeResolvida | null> {
   const uf = c.uf.toUpperCase();
