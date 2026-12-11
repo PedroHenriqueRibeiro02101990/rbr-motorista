@@ -66,119 +66,7 @@ function PilulaMargem({ m }: { m: number | null }) {
   )
 }
 
-type CardFunil = { id: string; status: string; cliente: string; rota: string; valor: number; idade: string; margem: number | null }
-const COLUNAS: { status: string; rotulo: string; cor: string; vazio?: string }[] = [
-  { status: 'rascunho', rotulo: 'RASCUNHO', cor: '#8a93a6' },
-  { status: 'aguardando_gestor', rotulo: 'AGUARDANDO GESTOR', cor: '#e0a21c', vazio: 'Ainda não disponível: o pedido de aprovação de preço não existe no sistema.' },
-  { status: 'enviada', rotulo: 'ENVIADA', cor: '#1c2559' },
-  { status: 'convertida', rotulo: 'APROVADA', cor: '#1a9b57' },
-  { status: 'perdida', rotulo: 'PERDIDA OU EXPIRADA', cor: '#d64545' },
-]
-
-function Funil({ gestor }: { gestor: boolean }) {
-  const nav = useNavigate()
-  const [cards, setCards] = useState<CardFunil[] | null>(null)
-  useEffect(() => {
-    let vivo = true
-    void (async () => {
-      const { data } = await supabase.from('cotacoes').select(COLS_COT).in('status', ['rascunho', 'enviada', 'convertida', 'perdida']).is('cancelada_em', null).eq('eh_teste', false).order('updated_at', { ascending: false }).limit(300)
-      const cots = (data ?? []) as unknown as Cot[]
-      const ids = [...new Set(cots.map((k) => k.cliente_id).filter((x): x is string => !!x))]
-      const clis = ids.length ? (((await supabase.from('clientes').select('id, razao_social, nome_fantasia').in('id', ids)).data ?? []) as unknown as Cli[]) : []
-      const nome = new Map(clis.map((k) => [k.id, k.nome_fantasia || k.razao_social || 'Cliente']))
-      if (vivo)
-        setCards(
-          cots.map((k) => ({
-            id: k.id,
-            status: k.status,
-            cliente: nome.get(k.cliente_id ?? '') ?? 'Cliente',
-            rota: `${k.cidade_origem ?? k.origem} → ${k.cidade_destino ?? '—'}`,
-            valor: Number(k.valor_total ?? 0),
-            idade: haQuanto(k.updated_at).replace(/^há /, ''),
-            margem: k.margem_ajustada,
-          })),
-        )
-    })()
-    return () => {
-      vivo = false
-    }
-  }, [])
-  if (cards === null) return <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
-  const aberto = cards.filter((c) => c.status === 'rascunho' || c.status === 'enviada').reduce((a, c) => a + c.valor, 0)
-  const aprov = cards.filter((c) => c.status === 'convertida').length
-  const decididas = aprov + cards.filter((c) => c.status === 'perdida').length
-  const taxa = decididas ? Math.round((aprov / decididas) * 100) : null
-  return (
-    <>
-      <div className="text-[13px]" style={{ color: '#4a5275' }}>
-        Funil das cotações · <b style={{ color: 'var(--rbr-navy-dark)' }}>{formatMoney(aberto)}</b> em aberto
-        {taxa != null ? (
-          <>
-            {' '}
-            · aprovação de <b style={{ color: 'var(--rbr-navy-dark)' }}>{taxa}%</b>
-          </>
-        ) : (
-          ''
-        )}
-      </div>
-      <div className="flex p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }} role="group" aria-label="De quem">
-        {['Minhas', 'Equipe', 'Por vendedor ▾'].map((l, i) => (
-          <button key={l} type="button" disabled title="Ainda não disponível: a cotação não guarda quem é o vendedor" className="text-[13px] font-bold px-4 py-1.5 rounded-lg cursor-not-allowed" style={i === 1 ? { background: '#1c2559', color: '#fff', opacity: 0.55 } : { color: '#8a91ad' }}>
-            {l}
-          </button>
-        ))}
-      </div>
-      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-5 items-start">
-        {COLUNAS.map((col) => {
-          const doCol = cards.filter((c) => c.status === col.status)
-          return (
-            <div key={col.status} className="rounded-2xl p-2.5 flex flex-col gap-2 min-h-[200px]" style={{ background: '#e9ecf4' }}>
-              <div className="flex items-center justify-between px-1.5 pt-1 text-[11px] font-extrabold" style={{ color: '#4a5275' }}>
-                <span className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full" style={{ background: col.cor }} />
-                  {col.rotulo}
-                </span>
-                <span>{doCol.length}</span>
-              </div>
-              {col.vazio && <div className="text-[11px] px-1.5" style={{ color: '#8a91ad' }}>{col.vazio}</div>}
-              {doCol.slice(0, 6).map((c) => {
-                const f = faixaDaMargem(c.margem)
-                return (
-                  <button key={c.id} type="button" onClick={() => nav('/cotacao')} className="text-left bg-white rounded-xl px-3 py-2.5 shadow-[0_1px_2px_rgba(28,37,89,0.08)]">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-extrabold truncate">{c.cliente}</span>
-                      {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Margem ${(c.margem * 100).toFixed(1)}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
-                    </div>
-                    <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>
-                      {c.rota}
-                    </div>
-                    <div className="flex items-center justify-between mt-1.5">
-                      <span className="text-[14px] font-extrabold tabular-nums">{formatMoney(c.valor)}</span>
-                      <span className="flex items-center gap-1.5 text-[10px]" style={{ color: '#8a91ad' }}>
-                        {c.idade}
-                        <span className="w-5 h-5 rounded-full inline-flex items-center justify-center text-[9px] font-extrabold" title="Vendedor ainda não registrado na cotação" style={{ background: '#e9ecf4', color: '#8a91ad' }}>
-                          ?
-                        </span>
-                      </span>
-                    </div>
-                  </button>
-                )
-              })}
-              {doCol.length > 6 && (
-                <div className="text-[12px] px-1.5" style={{ color: '#8a91ad' }}>
-                  + {doCol.length - 6} cotações
-                </div>
-              )}
-            </div>
-          )
-        })}
-      </div>
-      <div className="text-[11px]" style={{ color: '#8a91ad' }}>
-        Bolinha: cor da margem (gestor). Arrastar o cartão para mudar de etapa ainda não está disponível: a etapa muda dentro da cotação. Testes ficam de fora.
-      </div>
-    </>
-  )
-}
+// Funil saiu (decisão do Pedro 11/12/2026): a visão comercial é só o Quadro Comercial (/quadros?q=comercial).
 
 // Novos pedidos (visual "Novos-Pedidos"): caixa de entrada de pedidos de fora (site, WhatsApp, telefone, Google Ads).
 // O sistema ainda não registra pedidos por canal: a lista fica vazia e as ações desativadas, no formato aprovado.
@@ -337,7 +225,7 @@ export default function Servicos() {
   const [busca, setBusca] = useState('')
   const [testes, setTestes] = useState(false)
   const [pagina, setPagina] = useState(0)
-  const [visao, setVisao] = useState<'lista' | 'funil' | 'pedidos'>('lista')
+  const [visao, setVisao] = useState<'lista' | 'pedidos'>('lista')
   const [papel, setPapel] = useState<string | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const gestor = papel === 'gestor_rbr'
@@ -463,8 +351,8 @@ export default function Servicos() {
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Forma de ver">
             {(['pedidos', 'lista', 'funil'] as const).map((v) => (
-              <button key={v} type="button" onClick={() => setVisao(v)} aria-pressed={visao === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={visao === v ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
-                {v === 'lista' ? 'Lista' : v === 'funil' ? 'Funil' : 'Novos pedidos · 0'}
+              <button key={v} type="button" onClick={() => (v === 'funil' ? nav('/quadros?q=comercial') : setVisao(v))} aria-pressed={visao === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={visao === v ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
+                {v === 'lista' ? 'Lista' : v === 'funil' ? 'Quadro comercial →' : 'Novos pedidos · 0'}
               </button>
             ))}
           </div>
@@ -487,8 +375,6 @@ export default function Servicos() {
 
       {visao === 'pedidos' ? (
         <NovosPedidos />
-      ) : visao === 'funil' ? (
-        <Funil gestor={gestor} />
       ) : (
         <>
           {gestor && linhas !== null && (
