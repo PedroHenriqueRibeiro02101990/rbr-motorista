@@ -493,6 +493,9 @@ export function montarCte(d: DadosCte): ResultadoCte {
 
     valor_total: op.valor_total_cotacao,
     valor_receber: op.valor_total_cotacao,
+    // Reforma Tributária (NT 2026.004, implantada em 14/12/2026): a SEFAZ compara vRec com vTotDFe (rejeição 531 se a
+    // tag faltar). Em 2026 vTotDFe = vTPrest (IBS/CBS ainda não somam; a soma começa em 2027).
+    valor_total_dfe: op.valor_total_cotacao,
     // Componente do valor da prestação (como nos CT-e reais): o frete inteiro.
     componentes_valor: op.valor_total_cotacao ? [{ nome: "Frete", valor: op.valor_total_cotacao }] : undefined,
     // Valor da carga = soma das NF-e do cliente (é o que a averbação recebe pelo XML do CT-e).
