@@ -232,7 +232,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
           <div className="panel">
             <h3>O que enviamos e de onde vem</h3>
             <Tabela cab={['Dado enviado', 'Valor nesta operação', 'De onde vem']} linhas={[
-              ['Placa do cavalo', dados.placa ?? '—', 'Cadastro'], ['Eixos', dados.eixos ? `${dados.eixos} (cavalo + carretas)` : '—', 'Cadastro'], ['Origem e destino', rota, 'Cotação'],
+              [dados.placaReboques.length ? 'Placa do cavalo' : 'Placa do veículo', dados.placa ?? '—', 'Cadastro'], ['Eixos', dados.eixos ? `${dados.eixos} (${dados.placaReboques.length ? 'cavalo + carretas' : 'veículo sem reboque'})` : '—', 'Cadastro'], ['Origem e destino', rota, 'Cotação'],
               ['Categoria de combinação', cat ?? '—', 'Cadastro'], ['Número do vale (IDVPO)', lv?.vpo_idvpo ?? 'aparece depois do lançamento', 'Fiscal'], ['Valor do vale', lv?.vpo_valor != null ? reais(Number(lv.vpo_valor)) : 'aparece depois do lançamento', 'Fiscal'],
             ]} />
             <CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" />
@@ -315,7 +315,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <details><summary>Ver o que enviamos e de onde vem</summary>
               <Tabela cab={['Dado', 'Valor', 'Origem']} linhas={[
                 ...linhasDoQueEnviamos(payloadPrevia).map((x): Linha => [x.dado, x.valor, x.origem]),
-                ['Tração e reboque', [dados.placa, ...dados.placaReboques].filter(Boolean).join(' + ') || 'cavalo + carreta do cadastro', 'Cadastro'], ['Tara e capacidade (kg)', 'pelos três níveis, sem mexer no cadastro', 'Cadastro/CRLV'],
+                ['Tração e reboque', [dados.placa, ...dados.placaReboques].filter(Boolean).join(' + ') || 'veículo do cadastro', 'Cadastro'], ['Tara e capacidade (kg)', 'pelos três níveis, sem mexer no cadastro', 'Cadastro/CRLV'],
                 ['Condutor', dados.motoristaNome ?? 'motorista da operação', 'Cadastro'], ['CIOT e vale-pedágio', 'lançados nesta operação', 'Fiscal'], ['CT-e', cte?.numero_documento ? `nº ${cte.numero_documento}` : '—', 'Fiscal'],
               ]} />
             </details>

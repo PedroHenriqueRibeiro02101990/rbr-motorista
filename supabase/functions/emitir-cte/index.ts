@@ -153,7 +153,7 @@ Deno.serve(async (req: Request) => {
 
     const [{ data: nfesCliente }, { data: opTeste }] = await Promise.all([
       supabaseAdmin.from("operacao_nfes").select("chave_acesso, valor, peso_kg").eq("operacao_id", operacao_id).order("created_at"),
-      supabaseAdmin.from("operacoes").select("eh_teste").eq("id", operacao_id).maybeSingle(),
+      supabaseAdmin.from("operacoes").select("eh_teste, documentos_outros").eq("id", operacao_id).maybeSingle(),
     ]);
 
     // Status do RNTRC lido do cadastro: NULL (nunca consultado) vira aviso; só status impeditivo da ANTT bloqueia.
@@ -177,6 +177,7 @@ Deno.serve(async (req: Request) => {
         valor: n.valor != null ? Number(n.valor) : null,
         peso_kg: n.peso_kg != null ? Number(n.peso_kg) : null,
       })),
+      outrosDocumentos: Array.isArray(opTeste?.documentos_outros) ? opTeste.documentos_outros : [],
       ehTeste: opTeste?.eh_teste === true,
     });
 
@@ -202,6 +203,20 @@ Deno.serve(async (req: Request) => {
         regras,
         payload,
       });
+    }
+
+    // Trava contra CT-e em dobro: já emitido nesta operação, não manda de novo.
+    const { data: docAtual } = await supabaseAdmin
+      .from("documentacao_operacao")
+      .select("status, numero_documento")
+      .eq("operacao_id", operacao_id)
+      .eq("tipo", "cte")
+      .maybeSingle();
+    if (docAtual?.status === "emitido") {
+      return jsonResponse({
+        sucesso: false,
+        erro: `Esta operação já tem CT-e autorizado${docAtual.numero_documento ? ` (nº ${docAtual.numero_documento})` : ""}. Para refazer, cancele ou use carta de correção.`,
+      }, 409);
     }
 
     if (bloqueios.length > 0) {
@@ -250,6 +265,25 @@ Deno.serve(async (req: Request) => {
     });
 
     const focusJson = await focusResp.json().catch(() => null);
+
+    // A Focus recusa uma 2ª emissão com a mesma referência quando o CT-e já foi autorizado. Isso não é erro:
+    // o CT-e existe. Volta para 'pendente' (sem mexer em chave/número já gravados) e o robô
+    // sincronizar-documentos-fiscais busca status, PDF e XML na Focus em até 1 minuto.
+    if (focusJson?.codigo === "cte_ja_autorizado") {
+      await supabaseAdmin.from("documentacao_operacao").update({
+        status: "pendente",
+        referencia: ref,
+        ambiente,
+        mensagem_erro: null,
+        atualizado_em: new Date().toISOString(),
+      }).eq("operacao_id", operacao_id).eq("tipo", "cte");
+      return jsonResponse({
+        sucesso: true,
+        status: "ja_autorizado",
+        referencia: ref,
+        aviso: "Este CT-e já estava autorizado. Não emiti outro: o sistema vai puxar o PDF e o XML em instantes.",
+      });
+    }
 
     if (focusResp.status !== 202 && !focusResp.ok) {
       const mensagemErro = focusJson?.mensagem

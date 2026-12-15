@@ -68,7 +68,19 @@ export interface DadosCte {
   // Passo 4: NF-e do CLIENTE na operação (operacao_nfes). Com notas, o CT-e cita todas e usa a soma de valor/peso.
   // Sem notas, a chave da cotação só vale em homologação ou em operação de teste (a RBR não emite NF-e em operação real).
   nfesCliente?: { chave_acesso: string; valor: number | null; peso_kg: number | null }[];
+  // Documentos que não são NF-e (operacoes.documentos_outros), ex.: declaração de conteúdo de cliente não
+  // contribuinte. Vão no grupo infOutros (Focus: outros_documentos) quando a operação não tem NF-e do cliente.
+  outrosDocumentos?: OutroDocumento[];
   ehTeste?: boolean;
+}
+
+export interface OutroDocumento {
+  tipo_documento: string; // tpDoc: 00 declaração, 10 dutoviário, 59 CF-e SAT, 65 NFC-e, 99 outros
+  numero?: string | null;
+  data_emissao?: string | null; // AAAA-MM-DD
+  valor?: number | null;
+  peso_kg?: number | null;
+  descricao_documento?: string | null; // obrigatória quando tipo 99
 }
 
 // Origem de cada regra (C1, 2026-10-15): "sefaz" (SEFAZ/Focus) e "antt" (ANTT ou lei) bloqueiam; "rbr" (política
@@ -238,7 +250,19 @@ export function montarCte(d: DadosCte): ResultadoCte {
   // --- Documento transportado: NF-e --------------------------------------------------------------------
   const notasCliente = d.nfesCliente ?? [];
   const usaNotasCliente = notasCliente.length > 0;
-  if (usaNotasCliente) {
+  const outrosDocs = usaNotasCliente ? [] : (d.outrosDocumentos ?? []);
+  const usaOutrosDocs = outrosDocs.length > 0;
+  if (usaOutrosDocs) {
+    for (const o of outrosDocs) {
+      const tipo = String(o.tipo_documento ?? "");
+      if (!["00", "10", "59", "65", "99"].includes(tipo)) {
+        bloqueio("sefaz", `Documento da carga com tipo inválido (${tipo || "vazio"}): use 00 declaração, 10, 59, 65 ou 99 outros.`);
+      }
+      if (tipo === "99" && !o.descricao_documento) bloqueio("sefaz", "Documento da carga do tipo 99 (outros) sem descrição.");
+      if (o.valor == null || !(Number(o.valor) > 0)) bloqueio("sefaz", "Documento da carga sem valor — obrigatório no CT-e.");
+    }
+    aviso("info", "CT-e sem NF-e: a carga vai coberta por documento que não é NF-e (ex.: declaração de conteúdo). Leve a via assinada com o motorista.");
+  } else if (usaNotasCliente) {
     for (const n of notasCliente) {
       if (!chaveNfeValida(n.chave_acesso)) {
         bloqueio("sefaz", `NF-e do cliente com chave inválida (${digitos(n.chave_acesso)}): precisa de 44 dígitos, modelo 55 e dígito verificador correto.`);
@@ -411,8 +435,12 @@ export function montarCte(d: DadosCte): ResultadoCte {
   // --- Peso ------------------------------------------------------------------------------------------
   const valorNotas = usaNotasCliente && notasCliente.every((n) => n.valor != null)
     ? Math.round(notasCliente.reduce((s, n) => s + Number(n.valor), 0) * 100) / 100
+    : usaOutrosDocs && outrosDocs.every((o) => o.valor != null)
+    ? Math.round(outrosDocs.reduce((s, o) => s + Number(o.valor), 0) * 100) / 100
     : null;
-  const pesoNotas = usaNotasCliente ? notasCliente.reduce((s, n) => s + (Number(n.peso_kg) || 0), 0) : 0;
+  const pesoNotas = usaNotasCliente
+    ? notasCliente.reduce((s, n) => s + (Number(n.peso_kg) || 0), 0)
+    : outrosDocs.reduce((s, o) => s + (Number(o.peso_kg) || 0), 0);
   const pesoBrutoKg = pesoNotas > 0 ? Math.round(pesoNotas * 1000) / 1000 : (cotacao?.peso_bruto_kg ?? null);
   if (!pesoBrutoKg || pesoBrutoKg <= 0) {
     bloqueio("sefaz", "Cotação sem peso bruto da carga (kg) — obrigatório no CT-e (quantidades).");
@@ -507,7 +535,17 @@ export function montarCte(d: DadosCte): ResultadoCte {
     ],
     nfes: usaNotasCliente
       ? notasCliente.map((n) => ({ chave_nfe: digitos(n.chave_acesso) }))
+      : usaOutrosDocs ? undefined
       : op.nf_chave_acesso ? [{ chave_nfe: digitos(op.nf_chave_acesso) }] : [],
+    outros_documentos: usaOutrosDocs
+      ? outrosDocs.map((o) => ({
+        tipo_documento: String(o.tipo_documento),
+        descricao_documento: o.descricao_documento || undefined,
+        numero: o.numero || undefined,
+        data_emissao: o.data_emissao || undefined,
+        valor: o.valor != null ? Number(o.valor) : undefined,
+      }))
+      : undefined,
 
     // ICMS pra Simples Nacional no CT-e: código fixo "90_simples_nacional" + indicador "1", sem destaque de valor.
     icms_situacao_tributaria: "90_simples_nacional",
