@@ -1,0 +1,4 @@
+slug: baixar-documento-fiscal
+versao no Supabase: 5
+verify_jwt: True
+baixado em: 2026-12-09
