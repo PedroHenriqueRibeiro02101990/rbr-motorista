@@ -98,6 +98,9 @@ test("operação de teste em homologação: sem bloqueios e com os nomes exigido
   assert.equal(r.payload.nome_emitente, "RBR CARGO LTDA"); // o emitente continua com o nome real
   assert.equal(r.payload.codigo_municipio_inicio, "3550308");
   assert.equal(r.payload.codigo_municipio_fim, "3509502");
+  // NT 2026.004: vTotDFe = vTPrest em 2026 (evita a rejeição 531 por vRec x vTotDFe).
+  assert.equal(r.payload.valor_total_dfe, r.payload.valor_total);
+  assert.equal(r.payload.valor_total_dfe, r.payload.valor_receber);
   assert.equal(r.payload.municipio_envio, "São Paulo");
   assert.equal(r.payload.cfop, "5353");
   assert.equal(r.payload.tomador, "0");

@@ -158,7 +158,7 @@ Deno.serve(async (req: Request) => {
       municipio_destinatario: endereco.municipio, cep_destinatario: endereco.cep, uf_destinatario: endereco.uf,
       codigo_pais_destinatario: "1058", pais_destinatario: "Brasil",
 
-      valor_total: 1, valor_receber: 1,
+      valor_total: 1, valor_receber: 1, valor_total_dfe: 1,
       componentes_valor: [{ nome: "Frete", valor: 1 }],
       valor_total_carga: 1,
       produto_predominante: "TESTE",
