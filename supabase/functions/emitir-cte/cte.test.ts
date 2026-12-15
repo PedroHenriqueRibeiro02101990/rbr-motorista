@@ -102,6 +102,8 @@ test("operação de teste em homologação: sem bloqueios e com os nomes exigido
   assert.equal(r.payload.valor_total_dfe, r.payload.valor_total);
   assert.equal(r.payload.valor_total_dfe, r.payload.valor_receber);
   // NT 2026.005: optante do Simples sem regime regular leva o gTribSN (IBS 0,1% e CBS 0,9% sobre a prestação).
+  assert.equal(r.payload.ibs_cbs_situacao_tributaria, "000");
+  assert.equal(r.payload.ibs_cbs_classificacao_tributaria, "000001");
   assert.equal(r.payload.ibs_aliquota_simples_nacional, 0.1);
   assert.equal(r.payload.cbs_aliquota_simples_nacional, 0.9);
   assert.equal(r.payload.ibs_valor_simples_nacional, Math.round(Number(r.payload.valor_total) * 0.1) / 100);
