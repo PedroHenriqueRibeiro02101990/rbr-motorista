@@ -10,11 +10,13 @@ caracteristica_adicional_transporte
 cbs_aliquota
 cbs_aliquota_efetiva
 cbs_aliquota_efetiva_regular
+cbs_aliquota_simples_nacional
 cbs_percentual_diferimento
 cbs_percentual_reducao_aliquota
 cbs_valor
 cbs_valor_diferido
 cbs_valor_estornado
+cbs_valor_simples_nacional
 cbs_valor_tributo
 cbs_valor_tributo_devolvido
 cbs_valor_tributo_regular
@@ -109,6 +111,7 @@ hora_programada_inicial
 ibs_aliquota_efetiva_regular_municipio
 ibs_aliquota_efetiva_regular_uf
 ibs_aliquota_municipio
+ibs_aliquota_simples_nacional
 ibs_aliquota_uf
 ibs_cbs_aliquota
 ibs_cbs_base_calculo
@@ -131,6 +134,7 @@ ibs_uf_valor
 ibs_uf_valor_diferido
 ibs_uf_valor_tributo_devolvido
 ibs_valor_estornado
+ibs_valor_simples_nacional
 ibs_valor_total
 ibs_valor_tributo_municipio
 ibs_valor_tributo_regular_municipio
