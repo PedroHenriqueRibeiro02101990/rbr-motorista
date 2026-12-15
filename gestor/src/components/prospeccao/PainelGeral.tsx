@@ -8,6 +8,7 @@ import {
 } from '../../lib/prospeccaoPainel'
 import { COR_HEX, type Caixa } from '../../lib/prospeccaoCaixa'
 import './prospeccaoUi.css'
+import { plural } from '../../lib/plural'
 
 type Flags = Record<string, string>
 type ToqueMsg = { toque: number; empresa: { segmento: string } | null }
@@ -113,7 +114,7 @@ export default function PainelGeral({ irPara }: { irPara: (aba: 'relatorios' | '
         </div>
         <div>
           <div className="pr-titulo mb-1.5">Precisa de você</div>
-          <div className="text-lg font-bold pr-num">{avisos} aviso(s)</div>
+          <div className="text-lg font-bold pr-num">{plural(Number(avisos), 'aviso', 'avisos')}</div>
           <button className="pr-btn mt-1" onClick={() => irPara('caixa')}>Abrir Caixa de entrada</button>
         </div>
       </div>

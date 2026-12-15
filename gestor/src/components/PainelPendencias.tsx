@@ -2,6 +2,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Card } from './financeiro/ui'
+import { plural } from '../lib/plural'
 
 export type ModuloPainel = 'cotacoes' | 'operacoes' | 'fiscal' | 'financeiro' | 'risco' | 'cadastros'
 
@@ -81,7 +82,7 @@ export default function PainelPendencias({
   const visiveis = todas || filtro ? doFiltro : doFiltro.slice(0, 4)
 
   return (
-    <Card titulo="O que fazer agora" acao={itens.length > 0 ? <span className="text-xs text-[color:var(--rbr-muted)]">{itens.length} pendente(s)</span> : undefined}>
+    <Card titulo="O que fazer agora" acao={itens.length > 0 ? <span className="text-xs text-[color:var(--rbr-muted)]">{plural(itens.length, 'pendente', 'pendentes')}</span> : undefined}>
       {itens.length === 0 ? (
         <div className="text-sm text-[color:var(--rbr-muted)]">Nenhum aviso automático nesta área. Confira os números da tela abaixo.</div>
       ) : (

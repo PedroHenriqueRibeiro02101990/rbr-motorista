@@ -8,6 +8,7 @@ import {
   AVISO_PRE_COTACAO, BASE_LABEL, STATUS_LABEL, derivarStatus, gerarPdfPre, numeroFmt, textoWhatsApp, validadeFim,
   type Item, type PreCotacao, type StatusItem,
 } from './tipos'
+import { plural } from '../../lib/plural'
 
 export default function DetalhePreCotacao({
   pre, itens, cliente, telefone, onFechar, onMudou, onEditar,
@@ -95,7 +96,7 @@ export default function DetalhePreCotacao({
               <div className="text-sm">
                 <div className="font-bold">{idx + 1}. {i.cidade_origem}/{i.uf_origem} → {i.cidade_destino}/{i.uf_destino}</div>
                 <div className="text-[color:var(--rbr-muted)]">
-                  {[i.tipo_veiculo, i.eixos ? `${i.eixos} eixos` : null].filter(Boolean).join(' · ') || 'veículo a definir'} · {i.viagens} viagem(ns) · <b className="text-[color:var(--rbr-navy-dark)]">{brl(i.preco_viagem)}</b> por viagem
+                  {[i.tipo_veiculo, i.eixos ? `${i.eixos} eixos` : null].filter(Boolean).join(' · ') || 'veículo a definir'} · {plural(Number(i.viagens), 'viagem', 'viagens')} · <b className="text-[color:var(--rbr-navy-dark)]">{brl(i.preco_viagem)}</b> por viagem
                 </div>
                 <div className="text-[11px] text-[color:var(--rbr-muted)]">
                   Mercadoria {i.valor_mercadoria != null ? <>{brl(i.valor_mercadoria)} <span className="px-1.5 py-0.5 rounded-full border" style={{ borderColor: 'var(--rbr-border)' }}>{i.valor_mercadoria_base ? BASE_LABEL[i.valor_mercadoria_base] : ''}</span></> : 'não informada'}
