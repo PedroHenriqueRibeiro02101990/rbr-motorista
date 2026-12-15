@@ -33,7 +33,7 @@ import { consultarCnpj, consultarCep, soDigitos, type DadosCnpj } from '@rbr/sha
 import { quandoFoiSalvo, removerRascunho, useRascunho } from '../lib/useRascunho'
 import { erroTipoCarga } from '../lib/cotacaoValidacao'
 import { tituloRota } from '../lib/tituloRota'
-import { PrecoCard, PassosCotacao, ValidadeCard, HistoricoCard, ProntoParaEnviarCard, RecebedorCard, AprovacaoPrecoCard, EnviarPropostaCard, QualidadePrecoCard, faixaDaMargem, type EventoLinha } from '../components/cotacao/PrecoVisual'
+import { PrecoCard, PassosCotacao, ValidadeCard, HistoricoCard, ProntoParaEnviarCard, RecebedorCard, AprovacaoPrecoCard, EnviarPropostaCard, QualidadePrecoCard, faixaDaMargem, MARGEM_VERDE_DE, type EventoLinha } from '../components/cotacao/PrecoVisual'
 import { avisoRemetenteDiferente, enderecoDoCliente, erroOrigemManual, origemAoTrocarCliente, origemDaCotacao, origemEfetiva, patchOrigem } from '../lib/origemCotacao'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
 import { mostrarToast } from '../lib/toast'
@@ -518,13 +518,14 @@ function statusBadgeBg(status: StatusCotacao): string {
   return 'var(--rbr-muted)'
 }
 
-function margemBadge(margem: number | null, min: number, max: number): { bg: string; color: string; label: string } {
+function margemBadge(margem: number | null, min: number): { bg: string; color: string; label: string } {
   if (margem == null) return { bg: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)', label: '—' }
-  const label = `${(margem * 100).toFixed(1)}%`
-  // Mesma tolerância do gatilho trg_fn_cotacao_valida_margem (arredondamento em centavos).
+  const label = `${(margem * 100).toFixed(1).replace('.', ',')}%`
+  // Padrão da RBR (decisão do Pedro 11/12/2026): verde a partir de 28,6% líquido (40% sobre o custo),
+  // amarelo entre o piso e isso, vermelho abaixo do piso. Mesma tolerância do gatilho trg_fn_cotacao_valida_margem.
   const tol = 0.0005
   if (margem < min - tol) return { bg: '#FBE9E9', color: 'var(--rbr-danger)', label }
-  if (margem > max + tol) return { bg: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)', label }
+  if (margem < MARGEM_VERDE_DE - tol) return { bg: 'var(--rbr-warning-bg)', color: '#7a5200', label }
   return { bg: '#E7F5EC', color: 'var(--rbr-positive)', label }
 }
 
@@ -567,7 +568,6 @@ export default function Cotacao() {
   const [pisoCoefsTodos, setPisoCoefsTodos] = useState<PisoCoeficiente[]>([])
 
   const [margemMin, setMargemMin] = useState(0.26)
-  const [margemMax, setMargemMax] = useState(0.4)
   const [pesoLimiarKg, setPesoLimiarKg] = useState<number | null>(null)
   // Teto de cobertura por embarque da apólice vigente (Operações → Dados de emissão).
   const [tetoSeguro, setTetoSeguro] = useState<number | null>(null)
@@ -802,7 +802,6 @@ export default function Cotacao() {
       const valor = typeof row.valor === 'number' ? row.valor : Number(row.valor)
       if (!Number.isFinite(valor)) continue
       if (row.chave === 'margem_cotacao_min') setMargemMin(valor)
-      else if (row.chave === 'margem_cotacao_max') setMargemMax(valor)
       else if (row.chave === 'peso_bruto_limiar_eixo2_kg') setPesoLimiarKg(valor)
       else if (row.chave === 'lucro_cotacao_padrao') setLucroPadrao(valor)
       else if (row.chave === 'aliquota_imposto_cotacao_padrao') setAliquotaPadrao(valor)
@@ -959,7 +958,7 @@ export default function Cotacao() {
   const repassarGiro = Math.min(Math.max(numOrNull(form?.giro_repasse_pct ?? '100') ?? 100, 0), 100) / 100
   const composicao = useMemo(() => (form ? calcularComposicao(form, lucroPadrao, itens, giroCtx) : null), [form, lucroPadrao, itens, giroCtx])
   const margemAjustada = composicao?.margem ?? null
-  const margem = margemBadge(margemAjustada, margemMin, margemMax)
+  const margem = margemBadge(margemAjustada, margemMin)
   const pisoReferencia = pisoInfo?.calculado ?? pisoSalvo
   const freteAbaixoDoPiso =
     composicao?.frete != null && pisoReferencia != null && composicao.frete < round2(pisoReferencia)
@@ -2604,7 +2603,7 @@ export default function Cotacao() {
                   <ProntoParaEnviarCard
                     itens={[
                       { titulo: 'Cliente e carga', detalhe: c.cliente_id ? (c.nf_chave_acesso ? 'Lido do XML' : 'Cliente escolhido') : 'Falta escolher o cliente', ok: !!c.cliente_id },
-                      { titulo: 'Preço dentro da faixa', detalhe: composicao?.margem != null ? (ehGestor ? `Margem ${(composicao.margem * 100).toFixed(1)}%` : `Qualidade do preço: ${qualidadeBadge(composicao.margem).label}`) : 'Sem preço calculado', ok: composicao?.margem != null && composicao.margem >= margemMin },
+                      { titulo: 'Preço dentro da faixa', detalhe: composicao?.margem != null ? (ehGestor ? `Lucro líquido ${(composicao.margem * 100).toFixed(1).replace('.', ',')}%` : `Qualidade do preço: ${qualidadeBadge(composicao.margem).label}`) : 'Sem preço calculado', ok: composicao?.margem != null && composicao.margem >= margemMin },
                       { titulo: 'Dados de quem recebe', detalhe: 'CNPJ, IE e endereço', ok: !!(c.nf_destinatario_cnpj && c.nf_destinatario_ie && c.nf_destinatario_endereco) },
                       { titulo: 'Contato de quem recebe', detalhe: 'Ainda não é guardado na cotação', ok: false },
                     ]}
@@ -4822,7 +4821,7 @@ export default function Cotacao() {
       <div className="flex flex-col gap-3">
         {!loading &&
           lista.map((c) => {
-            const margemC = ehGestor ? margemBadge(c.margem_ajustada, margemMin, margemMax) : qualidadeBadge(c.margem_ajustada)
+            const margemC = ehGestor ? margemBadge(c.margem_ajustada, margemMin) : qualidadeBadge(c.margem_ajustada)
             const temWhatsapp = Boolean(clienteWhatsappPorId.get(c.cliente_id ?? ''))
             const enviandoEsta = pendingWhatsAppId === c.id
             return (

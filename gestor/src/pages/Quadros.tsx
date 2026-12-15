@@ -145,7 +145,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13px] font-extrabold truncate">{c.cliente}{c.teste ? ' · teste' : ''}</span>
-                        {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Margem ${(c.margem * 100).toFixed(1)}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
+                        {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
                       </div>
                       <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
                       <div className="flex items-center justify-between mt-1.5">

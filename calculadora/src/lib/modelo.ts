@@ -97,7 +97,7 @@ export function linhasConta(e: Entrada, r: Resposta, o: OpcaoReferencia | null):
   if (r.custo != null) l.push(['Custo (piso + pedágio)', brl(r.custo)])
   if (o && o.valorFinal != null && o.imposto != null && o.lucro != null) {
     l.push(['Imposto', brl(o.imposto)], [`Referência de venda (lucro ${o.lucroPct}%)`, brl(o.valorFinal)], ['Lucro', brl(o.lucro)])
-    if (o.margem != null) l.push(['Margem sobre o preço', `${(o.margem * 100).toFixed(1).replace('.', ',')}%`])
+    if (o.margem != null) l.push(['Lucro líquido', `${(o.margem * 100).toFixed(1).replace('.', ',')}%`])
   }
   return l
 }

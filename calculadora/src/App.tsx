@@ -342,7 +342,8 @@ function Calculadora({ onSair, onSessaoExpirou }: { onSair?: () => void; onSessa
                 <>
                   <div className="pv"><small>R$</small>{parte(opcao.valorFinal)}</div>
                   <div className="pn">{opcao.texto.replace(' . ', ' · ')} · lucro {brl(opcao.lucro)} · referência, não é cotação</div>
-                  {opcao.abaixoDoMinimo && r.parametrosReferencia && <div className="pn alerta">Margem de {((opcao.margem ?? 0) * 100).toFixed(1).replace('.', ',')}% fica abaixo do mínimo de {Math.round(r.parametrosReferencia.margemMin * 100)}%.</div>}
+                  {!opcao.abaixoDoMinimo && opcao.margem != null && opcao.margem < 0.4 / 1.4 - 0.0005 && <div className="pn">Lucro líquido de {(opcao.margem * 100).toFixed(1).replace('.', ',')}%: acima do piso, mas abaixo do padrão da RBR (28,6%).</div>}
+                  {opcao.abaixoDoMinimo && r.parametrosReferencia && <div className="pn alerta">Lucro líquido de {((opcao.margem ?? 0) * 100).toFixed(1).replace('.', ',')}% fica abaixo do mínimo de {Math.round(r.parametrosReferencia.margemMin * 100)}%.</div>}
                   {opcao.erro && <div className="pn alerta">{opcao.erro}</div>}
                 </>
               ) : <div className="pn">{opcao?.erro ?? 'Sem referência para essa margem.'}</div>}

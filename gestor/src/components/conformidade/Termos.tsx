@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { Aviso, Botao, Campo, Card, Carregando, Modal, inputClass, inputStyle } from '../financeiro/ui'
 import { useConfirmacao } from '../Confirmacao'
+import { plural } from '../../lib/plural'
 
 // Tarefa 7: versões do termo/contrato (texto em tabela, com versão). Rascunho é editável; publicado não muda;
 // publicar arquiva a versão anterior e exige novo aceite no próximo acesso.
@@ -92,7 +93,7 @@ export default function Termos({
                       {t.publicado_em ? ` · ${new Date(t.publicado_em).toLocaleDateString('pt-BR')}` : ''}
                     </span>
                   </div>
-                  <div className="text-xs text-[color:var(--rbr-muted)]">{t.termos_contrato_clausulas.length} cláusula(s) com "Li e aceito" separado.</div>
+                  <div className="text-xs text-[color:var(--rbr-muted)]">{plural(t.termos_contrato_clausulas.length, 'cláusula', 'cláusulas')} com "Li e aceito" separado.</div>
                   {extraPorTermo?.(t, () => void carregar())}
                   <div className="flex gap-2 flex-wrap">
                     {t.status === 'rascunho' && (
