@@ -76,8 +76,12 @@ export default function App() {
   // Auditor (login de teste do Muse): vê o painel igual ao gestor, mas é só leitura. Quem garante é o banco
   // (current_papel() devolve gestor_rbr para ler; gatilho recusa qualquer gravação) e as Edge Functions
   // (emissão, CIOT, VPO, e-mail exigem pessoas.papel = 'gestor_rbr'). Aqui é só a tela.
-  const somenteLeitura = (auth.pessoa?.papel as string | undefined) === 'auditor'
-  const pessoa = auth.pessoa && somenteLeitura ? { ...auth.pessoa, papel: 'gestor_rbr' as typeof auth.pessoa.papel } : auth.pessoa
+  // Testador (login do Muse para o teste de ponta a ponta): idem, mas GRAVA — só registros de TESTE e fiscal em homologação
+  // (gatilhos a00/a01 no banco; Edge Functions conferem operacoes.eh_teste + homologacao). Repom/e-mail/WhatsApp/averbação seguem travados.
+  const papelReal = auth.pessoa?.papel as string | undefined
+  const somenteLeitura = papelReal === 'auditor'
+  const modoTeste = papelReal === 'testador'
+  const pessoa = auth.pessoa && (somenteLeitura || modoTeste) ? { ...auth.pessoa, papel: 'gestor_rbr' as typeof auth.pessoa.papel } : auth.pessoa
 
   // Papéis que entram no painel: o gestor (acesso total) e as funções da equipe. O que cada função enxerga quem decide é o banco (RLS).
   const PAPEIS_DO_PAINEL = ['gestor_rbr', 'comercial', 'operacao', 'fiscal', 'financeiro']
@@ -127,6 +131,11 @@ export default function App() {
         {somenteLeitura && (
           <div role="status" className="mb-3 rounded-[10px] px-4 py-2 text-[13px] font-bold" style={{ background: '#fff4d6', color: '#7a5a00', border: '1px solid #f0d58a' }}>
             Modo teste (somente leitura): nada é salvo, emitido ou enviado por este login.
+          </div>
+        )}
+        {modoTeste && (
+          <div role="status" className="mb-3 rounded-[10px] px-4 py-2 text-[13px] font-bold" style={{ background: '#fff4d6', color: '#7a5a00', border: '1px solid #f0d58a' }}>
+            Modo teste: grava só registros de TESTE · fiscal em homologação (sem valor fiscal) · Repom, e-mail, WhatsApp, averbação e pagamento ficam travados.
           </div>
         )}
         <Routes>

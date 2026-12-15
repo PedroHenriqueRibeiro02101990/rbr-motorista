@@ -96,7 +96,7 @@ Deno.serve(async (req) => {
     const { data: u } = await comoUsuario.auth.getUser();
     if (!u?.user) return json({ ok: false, erro: "Não autenticado." }, 401);
     const { data: p } = await admin.from("pessoas").select("papel").eq("auth_user_id", u.user.id).maybeSingle();
-    if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador") return json({ ok: false, erro: "Só gestor ou agenciador calcula a rota." }, 403);
+    if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador" && p?.papel !== "testador") return json({ ok: false, erro: "Só gestor ou agenciador calcula a rota." }, 403);
 
     // 2) trava de custo da Repom. Desligada (ou ausente), NÃO bloqueia o resto: km (OSRM) e piso ANTT saem normalmente e o
     //    pedágio volta como "informe à mão", sem chamar a Repom. Assim a Calculadora funciona mesmo com a Repom desligada.
