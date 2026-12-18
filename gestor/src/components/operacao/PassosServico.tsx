@@ -13,8 +13,9 @@ const POR_STATUS: Record<string, number> = {
   devolvida_pelo_fiscal: 2,
   aguardando_liberacao_gestor: 3,
   ordem_liberada: 3,
-  liberada_coleta: 3,
-  carregando: 3,
+  // Liberada para coleta: a Liberação já foi feita, a etapa atual é a Viagem.
+  liberada_coleta: 4,
+  carregando: 4,
   em_transito: 4,
   em_viagem: 4,
   finalizando: 4,
