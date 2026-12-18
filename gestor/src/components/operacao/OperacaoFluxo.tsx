@@ -176,7 +176,7 @@ export default function OperacaoFluxo({
     return () => {
       vivo = false
     }
-  }, [operacaoId])
+  }, [operacaoId, d?.ciotVpo?.ciot, d?.ciotVpo?.ciot_status])
   const [salvando, setSalvando] = useState(false)
   const [pedido, setPedido] = useState<PedidoConformidade>(null)
   const [fichaAberta, setFichaAberta] = useState(false)
@@ -217,6 +217,18 @@ export default function OperacaoFluxo({
       if (mudou) onChanged()
     })
   }, [recarregarMudou, onChanged])
+  // Assinatura do que as abas só-leitura (Histórico, Pré-voo) buscam sozinhas: quando muda, elas são remontadas e releem.
+  const sigConteudo = d
+    ? [
+        d.operacao.updated_at,
+        d.documentos.map((x) => `${x.id}:${x.status}:${x.atualizado_em ?? ''}`).join(','),
+        d.ciotVpo?.ciot_status,
+        d.ciotVpo?.vpo_idvpo,
+        d.averbacaoRcv?.averbacao_rcv_status,
+        d.veiculo?.updated_at,
+        d.motorista?.updated_at,
+      ].join('|')
+    : ''
   const operacaoAberta = !!d && !['cancelada', 'fechada'].includes(d.operacao.status as string)
   useDocumentosAoVivo(operacaoId, operacaoAberta, recarregarAoVivo, 15000)
 
@@ -536,7 +548,7 @@ export default function OperacaoFluxo({
           <ol className="flex flex-col list-none m-0 p-0" aria-label="Motorista e veículo">
             {daAba('motorista').map((e, i, l) => linha(e, i, l))}
           </ol>
-          <PreVoo operacaoId={o.id} tipo={o.tipo_documento_cliente === 'nfse' ? 'nfse' : 'todos'} onIr={onAba} />
+          <PreVoo key={sigConteudo} operacaoId={o.id} tipo={o.tipo_documento_cliente === 'nfse' ? 'nfse' : 'todos'} onIr={onAba} />
         </>
       )}
 
@@ -555,7 +567,7 @@ export default function OperacaoFluxo({
         </>
       )}
 
-      {aba === 'historico' && <HistoricoOperacao operacaoId={o.id} />}
+      {aba === 'historico' && <HistoricoOperacao key={sigConteudo} operacaoId={o.id} />}
 
       {ordemAberta && (
         <Modal titulo="Ordem de coleta" onFechar={() => setOrdemAberta(false)} largura="max-w-2xl">
