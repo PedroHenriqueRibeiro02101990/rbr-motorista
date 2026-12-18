@@ -48,7 +48,6 @@ import SeloProcessando from '../SeloProcessando'
 import { Modal } from '../financeiro/ui'
 import { useDocumentosAoVivo } from '../../lib/useDocumentosAoVivo'
 import { LinhaAverbacaoSompo } from './AverbacaoSompo'
-import { sompoProcessando } from '../../lib/averbacaoSompo'
 import {
   ciotAplicavel,
   docPor,
@@ -187,7 +186,7 @@ export default function OperacaoFluxo({
 
   // Assinatura do que o cabeçalho e a lista (fora desta tela) mostram da operação.
   const assinaturaOp = useRef<string | null>(null)
-  const recarregar = useCallback(async () => {
+  const recarregarMudou = useCallback(async (): Promise<boolean> => {
     try {
       const novo = await carregarDetalhe(operacaoId)
       setD(novo)
@@ -201,6 +200,9 @@ export default function OperacaoFluxo({
       return false
     }
   }, [operacaoId])
+  const recarregar = useCallback(async () => {
+    await recarregarMudou()
+  }, [recarregarMudou])
 
   useEffect(() => {
     assinaturaOp.current = null
@@ -211,10 +213,10 @@ export default function OperacaoFluxo({
   // então a releitura periódica é o que pega liberação, status e datas mudados por robô ou por outra pessoa.
   // Quando o status/datas mudam, avisa a tela de cima (lista, cabeçalho e esteira do topo), que não se atualizava sozinha.
   const recarregarAoVivo = useCallback(() => {
-    void recarregar().then((mudou) => {
+    void recarregarMudou().then((mudou) => {
       if (mudou) onChanged()
     })
-  }, [recarregar, onChanged])
+  }, [recarregarMudou, onChanged])
   const operacaoAberta = !!d && !['cancelada', 'fechada'].includes(d.operacao.status as string)
   useDocumentosAoVivo(operacaoId, operacaoAberta, recarregarAoVivo, 15000)
 
