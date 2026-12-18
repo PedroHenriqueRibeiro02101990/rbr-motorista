@@ -39,9 +39,10 @@ export default function DatasPrevistas({ d, salvando, executar }: { d: DetalheOp
           <input type="datetime-local" value={entrega} onChange={(e) => setEntrega(e.target.value)} className={inputClass} style={{ borderColor: 'var(--rbr-border)' }} />
         </label>
         <button type="button" disabled={salvando || !mudou || !!erro} onClick={() => void salvar()} className="text-xs font-bold px-3.5 py-2 rounded-lg disabled:opacity-50" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
-          Salvar datas
+          {mudou ? 'Salvar datas' : o.coleta_prevista ? '✓ Datas salvas' : 'Salvar datas'}
         </button>
       </div>
+      {!mudou && o.coleta_prevista && <div className="text-xs text-[color:var(--rbr-muted)]">Datas salvas. Mude uma delas para liberar o botão.</div>}
       {erro && mudou && <div className="text-xs" style={{ color: 'var(--rbr-danger)' }}>{erro}</div>}
       {!o.coleta_prevista && !mudou && <div className="text-xs text-[color:var(--rbr-muted)]">Sem datas previstas: o CIOT vai com início daqui a 15 minutos e fim em 24 horas.</div>}
     </div>
