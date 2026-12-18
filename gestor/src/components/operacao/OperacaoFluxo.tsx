@@ -185,24 +185,38 @@ export default function OperacaoFluxo({
   const [corrigindo, setCorrigindo] = useState(false)
   const [resumoAberto, setResumoAberto] = useState(false)
 
+  // Assinatura do que o cabeçalho e a lista (fora desta tela) mostram da operação.
+  const assinaturaOp = useRef<string | null>(null)
   const recarregar = useCallback(async () => {
     try {
-      setD(await carregarDetalhe(operacaoId))
+      const novo = await carregarDetalhe(operacaoId)
+      setD(novo)
+      const o = novo.operacao
+      const assinatura = `${o.status}|${o.liberada_em ?? ''}|${o.coleta_prevista ?? ''}|${o.entrega_prevista ?? ''}|${o.updated_at ?? ''}`
+      const mudouFora = assinaturaOp.current !== null && assinaturaOp.current !== assinatura
+      assinaturaOp.current = assinatura
+      return mudouFora
     } catch (e) {
       setErro(e instanceof Error ? e.message : 'Erro ao carregar a operação.')
+      return false
     }
   }, [operacaoId])
 
   useEffect(() => {
-    recarregar()
+    assinaturaOp.current = null
+    void recarregar()
   }, [recarregar])
 
-  // Status fiscal ao vivo (robô do banco + Realtime / releitura a cada 10 s enquanto algo processa).
-  useDocumentosAoVivo(
-    operacaoId,
-    !!d && (d.documentos.some(documentoProcessando) || sompoProcessando(docPor(d, 'mdfe'), d.averbacaoRcv)),
-    () => void recarregar(),
-  )
+  // Releitura automática (Realtime dos documentos + a cada 15 s com a tela visível). A tabela `operacoes` não tem Realtime,
+  // então a releitura periódica é o que pega liberação, status e datas mudados por robô ou por outra pessoa.
+  // Quando o status/datas mudam, avisa a tela de cima (lista, cabeçalho e esteira do topo), que não se atualizava sozinha.
+  const recarregarAoVivo = useCallback(() => {
+    void recarregar().then((mudou) => {
+      if (mudou) onChanged()
+    })
+  }, [recarregar, onChanged])
+  const operacaoAberta = !!d && !['cancelada', 'fechada'].includes(d.operacao.status as string)
+  useDocumentosAoVivo(operacaoId, operacaoAberta, recarregarAoVivo, 15000)
 
   async function executar(fn: () => Promise<void>, sucesso?: string) {
     setErro(null)
