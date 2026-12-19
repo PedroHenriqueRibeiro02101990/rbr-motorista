@@ -16,8 +16,8 @@ test('saem do menu: Serviços solto, Mais, Pré-cotação, Fila do dia, Jornada,
   assert.ok(montarMenu('gestor_rbr').every((g) => g.label !== 'Serviços' && g.label !== 'Mais'))
 })
 
-test('Funil e margem (antigo Serviços) só para o gestor', () => {
-  assert.ok(rotas('gestor_rbr').includes('/servicos'))
+test('Funil e margem (antigo Serviços) saiu do menu de todos', () => {
+  assert.ok(!rotas('gestor_rbr').includes('/servicos'))
   assert.ok(!rotas('comercial').includes('/servicos'))
 })
 

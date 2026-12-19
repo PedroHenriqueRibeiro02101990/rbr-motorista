@@ -15,12 +15,10 @@ const ATALHOS: Record<FuncaoInicio, { rotulo: string; para: string }[]> = {
   geral: [],
   comercial: [
     { rotulo: 'Cotação', para: '/cotacao' },
-    { rotulo: 'Pré-cotação', para: '/pre-cotacao' },
     { rotulo: 'Cadastros', para: '/cadastros' },
   ],
   operacao: [
     { rotulo: 'Operações', para: '/operacoes' },
-    { rotulo: 'Fila do dia', para: '/fila-do-dia' },
     { rotulo: 'Mapa', para: '/mapa' },
   ],
   fiscal: [

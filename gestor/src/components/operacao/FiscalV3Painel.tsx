@@ -238,16 +238,9 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" />
           </div>
           <div className="panel">
-            <h3>Ações</h3>
-            <div className="acts">
-              <button className="btn" disabled title="Em breve: a compra pelo NSPEDÁGIO ainda não está ligada em operação real">Simular</button>
-              <button className="btn" disabled title="Em breve">Consultar tag</button>
-              <button className="btn p full" disabled title="Em breve: hoje o vale é lançado manualmente">Comprar vale-pedágio</button>
-            </div>
-            <div className="prazo">Em operação real, o vale é comprado fora do sistema e lançado ao lado (IDVPO, valor e PDF). Simular, consultar tag e comprar ficam como <b>Em breve</b>.</div>
+            <div className="prazo">Em operação real, o vale é comprado fora do sistema e lançado ao lado (IDVPO, valor e PDF).</div>
             <h3>Resultado</h3>
             <div className={`res ${vpo.concluida ? 'okk' : ''}`}>{vpo.concluida ? <><b>Vale lançado.</b><dl className="kv" style={{ marginTop: 6 }}><dt>Nº do vale</dt><dd>{lv?.vpo_idvpo}</dd><dt>Valor</dt><dd>{reais(Number(lv?.vpo_valor))}</dd></dl></> : `Ainda sem lançamento. ${vpo.texto}.`}</div>
-            <div className="acts"><button className="btn sm" disabled>Baixar recibo (PDF)</button><button className="btn sm" disabled>Reemitir recibo</button><button className="btn sm full" disabled>Cancelar vale</button></div>
             <SubirPdfManual operacaoId={p.operacaoId} campo="vpo_pdf" titulo="Vale-pedágio feito fora do sistema" ajuda="Suba o PDF do vale-pedágio." existente={existente('vpo')} aoGravar={mudou} quem={p.quem} />
             <div className="foot"><button className="btn sm" onClick={baixarJson}>Baixar JSON</button><button className="btn sm" onClick={() => window.print()}>Salvar em PDF</button><small>Registro de passos: nenhum ainda</small></div>
           </div>
@@ -283,9 +276,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             </ul>
             <h3>Emitir</h3>
             <dl className="kv"><dt>Ambiente</dt><dd>{m.ciotHomologacao ? 'Homologação' : 'Produção'}</dd><dt>Caminhão</dt><dd>{dados.placa ?? '—'}</dd><dt>Frete</dt><dd>{reais(dados.frete)}</dd><dt>CIOT</dt><dd>{ciot.concluida ? ciot.texto.replace('CIOT ', '') : '—'}</dd></dl>
-            <button className="btn p" disabled title="Em breve: o CIOT da Repom é lançado manualmente ao lado">Emitir CIOT</button>
             <div className={`res ${ciot.concluida && !m.ciotHomologacao ? 'okk' : ''}`}>{ciot.concluida ? <><b>{m.ciotHomologacao ? 'CIOT de homologação lançado (sem validade fiscal).' : 'CIOT lançado.'}</b> {ciot.texto}</> : `Ainda não emitido. ${ciot.texto}. O CIOT da Repom é emitido no portal e lançado aqui.`}</div>
-            <div className="acts"><button className="btn sm" disabled>Baixar PDF</button><button className="btn sm" disabled>Consultar</button><button className="btn sm full" disabled>Cancelar CIOT</button></div>
             <CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" />
             <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
             <div className="foot"><button className="btn sm" onClick={baixarJson}>Baixar JSON</button><button className="btn sm" onClick={() => window.print()}>Salvar em PDF</button><small>Se a efrete estiver fora do ar, digite o CIOT à mão no bloco "CIOT" da operação.</small></div>
