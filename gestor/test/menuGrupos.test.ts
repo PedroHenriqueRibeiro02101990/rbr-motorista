@@ -29,13 +29,14 @@ test('cada função vê só os grupos dela', () => {
   assert.deepEqual(rotulos(null), ['Início'])
 })
 
-test('Prospecção, Robôs e Para ligar só aparecem quando o banco libera', () => {
-  assert.ok(!rotas('gestor_rbr').includes('/radar'))
-  const m = montarMenu('gestor_rbr', { radar: { visivel: true, emTeste: true }, central: { visivel: true, emTeste: false, fila: true } })
+test('Prospecção só aparece quando o banco libera, é o primeiro item do Comercial e Radar/Robôs/Para ligar saíram do menu', () => {
+  assert.ok(!rotas('gestor_rbr').includes('/prospeccao'))
+  const m = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true } })
   const com = m.find((g) => g.id === 'comercial')!.itens
-  assert.ok(com.some((i) => i.to === '/radar' && i.label === 'Prospecção (em teste)'))
-  assert.ok(com.some((i) => i.to === '/central' && i.label === 'Robôs'))
-  assert.ok(com.some((i) => i.to === '/fila-sdr' && i.label === 'Para ligar'))
+  assert.deepEqual(com[0], { to: '/prospeccao', label: 'Prospecção (em teste)' })
+  const c = montarMenu('comercial', { trabalho: { visivel: true, emTeste: false } }).find((g) => g.id === 'comercial')!.itens
+  assert.equal(c[0].label, 'Prospecção')
+  for (const fora of ['/radar', '/central', '/fila-sdr']) assert.ok(!com.some((i) => i.to === fora), fora)
 })
 
 test('os dois Quadros não acendem juntos', () => {

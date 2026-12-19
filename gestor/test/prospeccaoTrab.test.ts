@@ -1,0 +1,40 @@
+// node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, type ItemTrab } from '../src/lib/prospeccaoTrab.ts'
+
+test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
+  assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
+  assert.equal(telefoneNacional('1133334444'), '1133334444')
+  assert.equal(telefoneNacional('123'), '')
+  assert.equal(telefoneNacional(null), '')
+})
+
+test('formata e monta links; telefone ruim não vira link', () => {
+  assert.equal(formatarTelefone('11988887777'), '(11) 98888-7777')
+  assert.equal(formatarTelefone('1133334444'), '(11) 3333-4444')
+  assert.equal(linkLigar('11988887777'), 'tel:+5511988887777')
+  assert.equal(linkWhatsapp('(11) 98888-7777', 'Oi & tudo bem'), 'https://wa.me/5511988887777?text=Oi%20%26%20tudo%20bem')
+  assert.equal(linkWhatsapp('abc'), null)
+  assert.equal(linkEmail('compras@empresa.com.br'), 'mailto:compras@empresa.com.br')
+  assert.equal(linkEmail('sem arroba'), null)
+})
+
+test('menu: sem papel do banco não aparece; em teste leva o selo', () => {
+  assert.deepEqual(visibilidadeTrabalho(null), { visivel: false, emTeste: false })
+  assert.deepEqual(visibilidadeTrabalho({ papel: null, em_teste: true }), { visivel: false, emTeste: false })
+  assert.deepEqual(visibilidadeTrabalho({ papel: 'vendedor', em_teste: false }), { visivel: true, emTeste: false })
+  assert.deepEqual(visibilidadeTrabalho({ papel: 'gestor', em_teste: true }), { visivel: true, emTeste: true })
+})
+
+test('retorno vencido só vale para "ligar depois" com data passada', () => {
+  const base = { status: 'ligar_depois', retornar_em: '2026-12-19T12:00:00Z' } as ItemTrab
+  assert.equal(retornoVencido(base, new Date('2026-12-19T13:00:00Z')), true)
+  assert.equal(retornoVencido(base, new Date('2026-12-19T11:00:00Z')), false)
+  assert.equal(retornoVencido({ ...base, status: 'reservada' }, new Date('2026-12-20T00:00:00Z')), false)
+})
+
+test('"ligar depois" padrão é amanhã às 9h', () => {
+  const d = amanhaNove(new Date(2026, 11, 19, 15, 30))
+  assert.equal(d.getDate(), 20); assert.equal(d.getHours(), 9); assert.equal(d.getMinutes(), 0)
+})
