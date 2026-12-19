@@ -9,8 +9,8 @@ import ToastHost from './ToastHost'
 import AjudaFlutuante from '@rbr/shared/AjudaFlutuante'
 import { BiometriaToggle } from '@rbr/shared/biometria'
 import { montarMenu, itemAtivoDoGrupo, type GrupoMenu } from '../lib/menuGrupos'
-import { useRadarAcesso } from '../radar/useRadarAcesso'
-import { useCentralAcesso } from '../central/useCentralAcesso'
+import { useProspeccaoTrabAcesso } from '../lib/useProspeccaoTrabAcesso'
+import { visibilidadeTrabalho } from '../lib/prospeccaoTrab'
 import { minhaPessoaId, useAvisosNaoLidos } from '../lib/avisosNaoLidos'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
@@ -89,12 +89,11 @@ export default function AppShell({
   const avisos = useAvisosNaoLidos()
   const nav = useNavigate()
   const { pathname, search } = useLocation()
-  // Radar: com PROSPECCAO_UI_LIBERADA = nao só o usuário do Pedro vê; com sim, todo gestor_rbr.
-  const radar = useRadarAcesso(pessoa.papel)
-  // Central: só o administrador (Pedro), conferido no banco.
-  const central = useCentralAcesso(pessoa.papel)
+  // Prospecção: o banco diz quem vê (gestor e comercial; com a flag PROSPECCAO_TRAB_LIBERADA = nao, só o Pedro, em teste).
+  const { acesso: acessoTrab } = useProspeccaoTrabAcesso(pessoa.papel)
+  const trabalho = visibilidadeTrabalho(acessoTrab)
   // Menu novo: Início | Comercial | Operações | Fiscal | Financeiro | Cadastros, cada função vê só os grupos dela.
-  const grupos = montarMenu(pessoa.papel, { radar, central })
+  const grupos = montarMenu(pessoa.papel, { trabalho })
   // Grupo aberto à mão (clicou no título); o grupo da tela atual abre sozinho.
   const [grupoAberto, setGrupoAberto] = useState<string | null>(null)
 
