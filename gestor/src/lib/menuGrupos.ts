@@ -1,9 +1,8 @@
 import { podeVerNoMenu } from './menuPorPapel.ts'
 
 // Menu novo (decisões de 27/11): Início | Comercial | Operações | Fiscal | Financeiro | Cadastros.
-// Sai do menu: Serviços (vira "Funil e margem" dentro do Comercial, só gestor, até as peças boas irem para o lugar certo),
-// Mais, Pré-cotação, Fila do dia, Jornada, Alterações, Busca (fica só a barra de cima), Avisos (fica só o sino) e Metas.
-// As telas continuam existindo pelo endereço: nada some, só sai do menu.
+// Saíram do menu e do sistema: Serviços (a margem foi para o Relatório comercial), Mais, Pré-cotação, Fila do dia, Jornada,
+// Alterações e Metas (telas apagadas; os dados no banco continuam). Busca fica só na barra de cima e Avisos só no sino.
 export type ItemMenu = { to: string; label: string }
 export type GrupoMenu = { id: string; label: string; itens: ItemMenu[] }
 
@@ -15,7 +14,6 @@ export type ExtrasMenu = {
 const emTeste = (rotulo: string, teste: boolean) => (teste ? `${rotulo} (em teste)` : rotulo)
 
 export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu = {}): GrupoMenu[] {
-  const gestor = papel === 'gestor_rbr'
   const { radar, central } = extras
   const grupos: GrupoMenu[] = [
     { id: 'inicio', label: 'Início', itens: [{ to: '/', label: 'Início' }] },
@@ -26,7 +24,6 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
         { to: '/cotacao', label: 'Cotações' },
         { to: '/quadros?q=comercial', label: 'Quadro' },
         { to: '/meus-clientes', label: 'Clientes' },
-        ...(gestor ? [{ to: '/servicos', label: 'Funil e margem' }] : []),
         { to: '/relatorio-comercial', label: 'Relatório' },
         ...(radar?.visivel ? [{ to: '/radar', label: emTeste('Prospecção', radar.emTeste) }] : []),
         ...(central?.visivel ? [{ to: '/central', label: emTeste('Robôs', central.emTeste) }] : []),

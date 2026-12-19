@@ -5,8 +5,6 @@ import { TelaEntrada, TelaNovaSenha } from '@rbr/shared/AuthTelas'
 import { BiometriaGate } from '@rbr/shared/biometria'
 import Inicio from './pages/Inicio'
 import Cotacao from './pages/Cotacao'
-import FilaDoDia from './pages/FilaDoDia'
-import PreCotacao from './pages/PreCotacao'
 import NotasParceiros from './pages/NotasParceiros'
 import Conformidade from './pages/Conformidade'
 import Operacoes from './pages/Operacoes'
@@ -19,13 +17,9 @@ import DemoCiot from './pages/DemoCiot'
 import SaudeFiscal from './pages/SaudeFiscal'
 import Avisos from './pages/Avisos'
 import Busca from './pages/Busca'
-import Metas from './pages/Metas'
-import Servicos from './pages/Servicos'
 import Quadros from './pages/Quadros'
-import Jornada from './pages/Jornada'
 import Lote from './pages/Lote'
 import RelatorioComercial from './pages/RelatorioComercial'
-import Alteracoes from './pages/Alteracoes'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
 import LinkMotorista from './pages/LinkMotorista'
@@ -132,8 +126,6 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Inicio nome={pessoa.nome} papel={pessoa.papel} />} />
           <Route path="/cotacao" element={<Cotacao />} />
-          <Route path="/fila-do-dia" element={<FilaDoDia />} />
-          <Route path="/pre-cotacao" element={<PreCotacao />} />
           <Route path="/notas-parceiros" element={<NotasParceiros />} />
           <Route path="/conformidade" element={<Conformidade />} />
           <Route path="/operacoes" element={<Operacoes gestor={pessoa} />} />
@@ -144,13 +136,9 @@ export default function App() {
           <Route path="/saude-fiscal" element={<SaudeFiscal />} />
           <Route path="/avisos" element={<Avisos />} />
           <Route path="/busca" element={<Busca />} />
-          <Route path="/metas" element={<Metas />} />
-          <Route path="/servicos" element={<Servicos />} />
           <Route path="/quadros" element={<Quadros />} />
-          <Route path="/jornada" element={<Jornada />} />
           <Route path="/operacoes/lote/:cotacaoId" element={<Lote />} />
           <Route path="/relatorio-comercial" element={<RelatorioComercial />} />
-          <Route path="/alteracoes" element={<Alteracoes />} />
           <Route path="/meus-clientes" element={<MeusClientes />} />
           <Route path="/prospeccao" element={<Navigate to="/radar" replace />} />
           <Route path="/risco" element={<Risco />} />
