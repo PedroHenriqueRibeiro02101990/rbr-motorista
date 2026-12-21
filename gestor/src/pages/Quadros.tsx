@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { haQuanto } from '../components/inicio/util'
+import Cotacao from './Cotacao'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import { codigoCurto } from '../lib/painelOperacao'
@@ -10,6 +11,9 @@ import {
   COLUNAS_COMERCIAL,
   COLUNAS_OPERACAO,
   colunaComercial,
+  colunaDoTrabalho,
+  ETAPAS_ANTES_DA_COTACAO,
+  LEADS_ABERTOS,
   podeMoverComercial,
   posicaoOperacao,
   problemaAberto,
@@ -68,6 +72,28 @@ function Mais({ n }: { n: number }) {
 // ------------------------------------------------------------------ Comercial
 type CartaoCom = { id: string; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean }
 
+// Cartões que ainda não são cotação: empresa reservada na Prospecção ou lead aberto. Só leitura; o trabalho é feito na Prospecção.
+type CartaoAntes = { chave: string; coluna: ColunaComercial; titulo: string; linha: string; quem: string | null; atualizada: string; ir: string }
+const rotuloLead: Record<string, string> = { novo: 'Lead novo', em_contato: 'Em contato', qualificado: 'Qualificado' }
+
+async function carregarAntes(): Promise<CartaoAntes[]> {
+  const saida: CartaoAntes[] = []
+  // Funções novas ainda não estão nos tipos gerados do banco; se não existirem ou não houver permissão, as colunas ficam vazias.
+  const rpc = supabase.rpc as unknown as (f: string) => PromiseLike<{ data: unknown; error: unknown }>
+  const trab = await rpc('prospeccao_trab_quadro')
+  if (!trab.error && Array.isArray(trab.data)) {
+    for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; atualizado_em: string; responsavel_nome: string | null }[]) {
+      const coluna = colunaDoTrabalho(t.status)
+      if (coluna) saida.push({ chave: `p-${t.cnpj}`, coluna, titulo: t.empresa, linha: [t.municipio && `${t.municipio}/${t.uf ?? ''}`, t.nota != null && `nota ${t.nota}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: '/prospeccao' })
+    }
+  }
+  const { data: leads } = await supabase.from('leads').select('id, nome, empresa, origem, status, atualizado_em, origem_cidade, origem_uf').in('status', [...LEADS_ABERTOS]).order('atualizado_em', { ascending: false }).limit(100)
+  for (const l of (leads ?? []) as unknown as { id: string; nome: string | null; empresa: string | null; origem: string | null; status: string; atualizado_em: string; origem_cidade: string | null; origem_uf: string | null }[]) {
+    saida.push({ chave: `l-${l.id}`, coluna: 'conversa', titulo: l.empresa || l.nome || 'Lead', linha: [rotuloLead[l.status] ?? l.status, l.origem, l.origem_cidade && `${l.origem_cidade}/${l.origem_uf ?? ''}`].filter(Boolean).join(' · '), quem: null, atualizada: l.atualizado_em, ir: '/cotacao?nova=1' })
+  }
+  return saida
+}
+
 function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes: boolean; recarga: number }) {
   const nav = useNavigate()
   const [cards, setCards] = useState<CartaoCom[] | null>(null)
@@ -75,9 +101,11 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const [perder, setPerder] = useState<CartaoCom | null>(null)
   const [arrastando, setArrastando] = useState<string | null>(null)
   const [interno, setInterno] = useState(0)
+  const [antes, setAntes] = useState<CartaoAntes[]>([])
 
   useEffect(() => {
     let vivo = true
+    void carregarAntes().then((a) => { if (vivo) setAntes(a) }, () => undefined)
     void (async () => {
       const { data, error } = await supabase
         .from('cotacoes')
@@ -128,6 +156,27 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
       <div className="flex gap-3 overflow-x-auto pb-3 items-start">
         {COLUNAS_COMERCIAL.map((col) => {
           const doCol = visiveis.filter((c) => c.coluna === col.id)
+          if (ETAPAS_ANTES_DA_COTACAO.includes(col.id)) {
+            const cartoes = antes.filter((a) => a.coluna === col.id)
+            return (
+              <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length} dica={col.dica} alvo={false} onSoltar={() => undefined}>
+                {cartoes.slice(0, POR_COLUNA).map((a) => (
+                  <div key={a.chave} className={`bg-white rounded-xl px-3 py-2.5 ${SOMBRA}`}>
+                    <button type="button" onClick={() => nav(a.ir)} className="text-left w-full">
+                      <div className="text-[13px] font-extrabold truncate">{a.titulo}</div>
+                      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</div>
+                      <div className="flex items-center justify-between mt-1.5">
+                        <span className="text-[11px]" style={{ color: '#4a5275' }}>{a.quem ?? ''}</span>
+                        <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(a.atualizada)}</span>
+                      </div>
+                    </button>
+                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-bold rounded-lg py-1" style={{ background: '#fff4d6', color: '#7a5a00' }}>+ Nova cotação</button>}
+                  </div>
+                ))}
+                <Mais n={cartoes.length - POR_COLUNA} />
+              </Coluna>
+            )
+          }
           const alvo = !!arrastando && (col.id === 'ganha' || col.id === 'perdida')
           return (
             <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} alvo={alvo} onSoltar={(e) => mover(e.dataTransfer.getData('text/plain'), col.id)}>
@@ -348,6 +397,7 @@ export default function Quadros() {
     void supabase.rpc('current_papel').then(({ data }) => setPapel((data as unknown as string) ?? null))
   }, [])
   const padrao: Quadro = papel === 'operacao' || papel === 'fiscal' ? 'operacao' : 'comercial'
+  const lista = params.get('vista') === 'lista'
   const quadro: Quadro = params.get('q') === 'operacao' ? 'operacao' : params.get('q') === 'comercial' ? 'comercial' : padrao
   const atualizar = useCallback(() => setRecarga((n) => n + 1), [])
   // O cartão anda sozinho: o quadro se atualiza a cada minuto.
@@ -359,7 +409,7 @@ export default function Quadros() {
   return (
     <div className="flex flex-col gap-4 min-w-0">
       <div className="flex items-center justify-between gap-3 flex-wrap">
-        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Quadro {quadro === 'comercial' ? 'do Comercial' : 'da Operação'}</h1>
+        {!(quadro === 'comercial' && lista) ? <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">{quadro === 'comercial' ? 'Cotações' : 'Quadro da Operação'}</h1> : <span />}
         <div className="flex items-center gap-2 flex-wrap">
           <div className="flex p-1 rounded-xl" style={{ background: CINZA }} role="group" aria-label="Quadro">
             {(['comercial', 'operacao'] as const).map((q) => (
@@ -368,14 +418,23 @@ export default function Quadros() {
               </button>
             ))}
           </div>
+          {quadro === 'comercial' && (
+            <div className="flex p-1 rounded-xl" style={{ background: CINZA }} role="group" aria-label="Vista">
+              {([['colunas', 'Colunas'], ['lista', 'Lista']] as const).map(([v, r]) => (
+                <button key={v} type="button" onClick={() => setParams({ q: 'comercial', ...(v === 'lista' ? { vista: 'lista' } : {}) })} aria-pressed={(v === 'lista') === lista} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={(v === 'lista') === lista ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>{r}</button>
+              ))}
+            </div>
+          )}
+          {!(quadro === 'comercial' && lista) && (<>
           <label className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: '#4a5275' }}>
             <input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes
           </label>
           <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full" style={{ background: '#1c2559', color: '#fff' }}>+ Nova cotação</button>
           <button type="button" onClick={atualizar} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Atualizar</button>
+          </>)}
         </div>
       </div>
-      {quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
+      {quadro === 'comercial' && lista ? <Cotacao /> : quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
     </div>
   )
 }
