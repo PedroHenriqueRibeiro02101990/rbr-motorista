@@ -17,3 +17,11 @@ export function posicoesDoLote<T extends { id: string; sequencia?: number | null
   const ordenadas = [...ops].sort((a, b) => (a.sequencia ?? Infinity) - (b.sequencia ?? Infinity) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
   return new Map(ordenadas.map((o, i) => [o.id, i + 1]))
 }
+
+// Termo digitado na busca que é um número de serviço: "S-0412", "s0412", "0412", "412" ou "S-0412-2" (o sufixo é ignorado: acha a cotação).
+export function numeroDoTermo(termo: string): number | null {
+  const m = termo.trim().match(/^s?-?\s*0*(\d{1,6})(?:-\d{1,3})?$/i)
+  if (!m) return null
+  const n = Number(m[1])
+  return Number.isInteger(n) && n >= 1 ? n : null
+}

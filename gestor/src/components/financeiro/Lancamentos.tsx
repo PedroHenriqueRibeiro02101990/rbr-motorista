@@ -6,6 +6,7 @@ import { Aviso, Botao, Card, Carregando, Chips, Pill, Vazio, inputClass, inputSt
 import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './LancamentoModais'
 import { NovaFaturaModal } from './Faturas'
 import { OpcoesCategoria } from './CategoriaOpcoes'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 
 type Filtro = 'abertos' | 'vencidos' | 'semana' | 'mes' | 'previstos' | 'pagos' | 'cancelados' | 'todos'
 
@@ -77,13 +78,15 @@ export default function Lancamentos({
     carregar()
   }, [carregar, versao])
 
+  const numeroDe = useNumerosOperacoes((dados ?? []).flatMap((l) => (l.operacao_id ? [l.operacao_id] : [])))
+
   const filtrados = useMemo(() => {
     const t = busca.trim().toLowerCase()
     if (!t) return dados ?? []
     return (dados ?? []).filter((l) =>
-      [l.descricao, l.contraparte, l.numero_documento, l.categoria_nome, l.fatura_numero?.toString()].some((x) => x?.toLowerCase().includes(t)),
+      [l.descricao, l.contraparte, l.numero_documento, l.categoria_nome, l.fatura_numero?.toString(), l.operacao_id ? numeroDe(l.operacao_id) : null].some((x) => x?.toLowerCase().includes(t)),
     )
-  }, [dados, busca])
+  }, [dados, busca, numeroDe])
 
   const totais = useMemo(() => {
     let aberto = 0
@@ -231,7 +234,7 @@ export default function Lancamentos({
                       {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{l.dias_atraso} dia(s) de atraso</div>}
                     </td>
                     <td className="p-3 min-w-[140px]">
-                      <div className="font-semibold truncate max-w-[220px]">{l.contraparte ?? '—'}</div>
+                      <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>
                       <div className="text-[11px] text-[color:var(--rbr-muted)] md:hidden truncate max-w-[220px]">{l.descricao}</div>
                     </td>
                     <td className="p-3 hidden md:table-cell">

@@ -5,6 +5,7 @@ import { formatDateTime } from '@rbr/shared/format'
 import { Aviso, Botao, Carregando, Vazio } from '../components/financeiro/ui'
 import { minhaPessoaId } from '../lib/avisosNaoLidos'
 import { mensagemClara } from '../lib/mensagemClara'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 
 // F01/F02 · Central de avisos: o que o sistema avisou a esta pessoa (hoje: operação em finalização). O sino do menu conta os não lidos.
 
@@ -44,6 +45,7 @@ export default function Avisos() {
 
   const naoLidos = (itens ?? []).filter((i) => i.status_entrega !== 'confirmado_lido').length
   const [aba, setAba] = useState<'pendentes' | 'resolvidas'>('pendentes')
+  const numeroDe = useNumerosOperacoes((itens ?? []).flatMap((i) => (i.referencia_id ? [i.referencia_id] : [])))
   const lista = (itens ?? []).filter((i) => (i.status_entrega === 'confirmado_lido') === (aba === 'resolvidas'))
 
   return (
@@ -84,7 +86,7 @@ export default function Avisos() {
                   {ROTULO[i.tipo] ?? i.tipo}
                 </span>
                 <div className="min-w-0 flex-1 flex flex-col gap-1">
-                  <div className="text-[15px] font-extrabold text-[color:var(--rbr-navy-dark)]">{i.conteudo}</div>
+                  <div className="text-[15px] font-extrabold text-[color:var(--rbr-navy-dark)]">{i.referencia_id && <span className="font-mono mr-1.5">{numeroDe(i.referencia_id)}</span>}{i.conteudo}</div>
                   <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
                     {formatDateTime(i.criado_em)}
                   </div>

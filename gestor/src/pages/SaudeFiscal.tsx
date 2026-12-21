@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import { Aviso, Botao, Card, Carregando, Vazio, inputClass, inputStyle } from '../components/financeiro/ui'
-import { codigoCurto } from '../lib/painelOperacao'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mensagemClara } from '../lib/mensagemClara'
 
 // G09 · Saúde fiscal: o que o robô de conferência achou nas operações recentes (documento pendente, CT-e sem averbação,
@@ -69,6 +69,7 @@ export default function SaudeFiscal() {
     await lerDisjuntor()
   }
   const [achados, setAchados] = useState<Achado[] | null>(null)
+  const numeroDe = useNumerosOperacoes((achados ?? []).flatMap((x) => (x.operacao_id ? [x.operacao_id] : [])))
   const [erro, setErro] = useState<string | null>(null)
   const [verificando, setVerificando] = useState(false)
 
@@ -195,7 +196,7 @@ export default function SaudeFiscal() {
                     </div>
                     {a.operacao_id && (
                       <Link to={`/operacoes?op=${a.operacao_id}`} className="text-xs font-bold text-[color:var(--rbr-navy)] underline">
-                        Abrir operação {codigoCurto(a.operacao_id)}
+                        Abrir operação {numeroDe(a.operacao_id)}
                       </Link>
                     )}
                   </div>

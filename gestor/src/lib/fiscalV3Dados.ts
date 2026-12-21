@@ -2,6 +2,7 @@
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Item } from '../../../supabase/functions/_shared/lancamentoManual.ts'
 import { codigoCurto } from './painelOperacao.ts'
+import { numerosDasOperacoes } from './numeroServicoDb.ts'
 import { itensDaPrevia, ncmDaOperacao, type EstadoFiscal } from './fiscalV3Modelo.ts'
 
 export interface DocLinha {
@@ -52,12 +53,13 @@ export async function carregarDadosFiscais(operacaoId: string): Promise<DadosFis
   }
   if (op?.pessoa_alocada_id) { const { data: p } = await supabase.from('pessoas').select('nome').eq('id', op.pessoa_alocada_id).maybeSingle(); mot = p?.nome ?? null }
   const nfes = (n.data ?? []) as unknown as NfeLinha[]
+  const numeroServicoOp = (await numerosDasOperacoes([operacaoId]).catch(() => new Map<string, string>())).get(operacaoId)
   return {
     docs: (d.data ?? []) as unknown as DocLinha[], ciotVpo: (l.data ?? null) as DadosFiscais['ciotVpo'], nfes,
     ncm: ncmDaOperacao({ ncmOperacao: op?.ncm, ncmsNfes: nfes.map((x) => x.ncm), ncmsCotacao: ncmsCot }),
     placa, placaReboques, eixos: eixos || null, frete: c.data?.valor_total_contrato != null ? Number(c.data.valor_total_contrato) : null,
     adiantamento: c.data?.valor_adiantamento != null ? Number(c.data.valor_adiantamento) : null, piso, motoristaNome: mot,
-    codigo: codigoCurto(operacaoId), distanciaKm: dist, pesoKg: peso,
+    codigo: numeroServicoOp ?? codigoCurto(operacaoId), distanciaKm: dist, pesoKg: peso,
   }
 }
 

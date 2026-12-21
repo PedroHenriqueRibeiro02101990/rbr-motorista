@@ -2280,6 +2280,7 @@ export type Database = {
       }
       cotacoes: {
         Row: {
+          numero_servico: number
           eh_teste: boolean
           dados_antes_teste: Json | null
           agenciador_id: string | null
@@ -2375,6 +2376,7 @@ export type Database = {
           xml_danfe_url: string | null
         }
         Insert: {
+          numero_servico?: number
           eh_teste?: boolean
           dados_antes_teste?: Json | null
           agenciador_id?: string | null
@@ -2470,6 +2472,7 @@ export type Database = {
           xml_danfe_url?: string | null
         }
         Update: {
+          numero_servico?: number
           eh_teste?: boolean
           dados_antes_teste?: Json | null
           agenciador_id?: string | null
