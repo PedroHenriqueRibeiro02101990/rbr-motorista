@@ -657,6 +657,16 @@ export default function Cotacao() {
     const alvo = cotacoes.find((c) => c.id === cotacaoDaUrl)
     if (alvo) abrirEdicao(alvo)
   }, [cotacaoDaUrl, cotacoes])
+  // ?nova=1 (Quadro, Prospecção, Clientes) abre o formulário de nova cotação, uma vez; &cliente=<id> já vem com o cliente escolhido.
+  const novaDaUrl = params.get('nova') === '1'
+  const clienteDaUrl = params.get('cliente')
+  const abriuNovaDaUrl = useRef(false)
+  useEffect(() => {
+    if (!novaDaUrl || abriuNovaDaUrl.current || !cotacoes) return
+    abriuNovaDaUrl.current = true
+    abrirNovaCotacao()
+    if (clienteDaUrl) setForm((f) => (f ? { ...f, cliente_id: clienteDaUrl } : f))
+  }, [novaDaUrl, clienteDaUrl, cotacoes]) // eslint-disable-line react-hooks/exhaustive-deps
   const { confirmacao, rodar: rodarAcao, ocupado: ocupadoAcao } = useConfirmacao()
   const [tipoCotacao, setTipoCotacao] = useState<TipoCotacaoValor>('carga_unica')
   const [qtdVeiculos, setQtdVeiculos] = useState(2)

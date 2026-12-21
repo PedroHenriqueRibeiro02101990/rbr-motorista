@@ -125,7 +125,7 @@ export default function MeusClientes() {
                       Mandar mensagem
                     </button>
                   ) : (
-                    <button type="button" onClick={() => nav('/cotacao')} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] border" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
+                    <button type="button" onClick={() => nav(`/cotacao?nova=1&cliente=${l.c.id}`)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] border" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
                       Nova cotação
                     </button>
                   )}

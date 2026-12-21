@@ -339,6 +339,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
 
 // ------------------------------------------------------------------ Página
 export default function Quadros() {
+  const nav = useNavigate()
   const [params, setParams] = useSearchParams()
   const [papel, setPapel] = useState<string | null>(null)
   const [testes, setTestes] = useState(false)
@@ -370,6 +371,7 @@ export default function Quadros() {
           <label className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: '#4a5275' }}>
             <input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes
           </label>
+          <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full" style={{ background: '#1c2559', color: '#fff' }}>+ Nova cotação</button>
           <button type="button" onClick={atualizar} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Atualizar</button>
         </div>
       </div>
