@@ -47,13 +47,13 @@ const idade = (iso: string) => haQuanto(iso).replace(/^há /, '')
 // Cotação aberta sem mexer há 3 dias ou mais: o gestor cobra a equipe por aqui.
 const parado = (iso: string) => Date.now() - new Date(iso).getTime() >= 3 * 86_400_000
 
-function Coluna({ rotulo, n, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
+function Coluna({ rotulo, cor, n, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState(false)
   const fundo = perigo ? '#fdeceb' : trava ? 'repeating-linear-gradient(135deg, #eef0fa 0 10px, #e4e8f4 10px 20px)' : CINZA
   return (
     <div
       className="rounded-[14px] p-2 flex flex-col gap-2 min-h-[120px] flex-shrink-0 w-[230px]"
-      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: sobre && alvo ? '2px solid #1E2761' : undefined }}
+      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', boxShadow: cor ? `inset 0 4px 0 ${cor}` : undefined, paddingTop: cor ? 12 : undefined, outline: sobre && alvo ? '2px solid #1E2761' : undefined }}
       onDragOver={alvo ? (e) => { e.preventDefault(); setSobre(true) } : undefined}
       onDragLeave={alvo ? () => setSobre(false) : undefined}
       onDrop={alvo ? (e) => { setSobre(false); onSoltar?.(e) } : undefined}
@@ -63,6 +63,22 @@ function Coluna({ rotulo, n, trava, perigo, alvo, onSoltar, children }: { rotulo
         <span className="text-[11px] font-semibold text-white rounded-full px-2 ml-2" style={{ background: perigo ? '#b42318' : '#1E2761' }}>{n}</span>
       </h3>
       {children}
+    </div>
+  )
+}
+
+/** Faixa de números do topo: o que o gestor quer ver antes de olhar os cartões. */
+function Faixa({ itens }: { itens: { rotulo: string; valor: string; nota?: string; alerta?: boolean }[] }) {
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5" aria-label="Resumo do Quadro">
+      {itens.map((t) => (
+        <div key={t.rotulo} className="rounded-[16px] px-4 py-3 text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#12173D 0%,#1E2761 70%,#2b3680 100%)', boxShadow: '0 6px 18px rgba(18,23,61,.18)' }}>
+          <span aria-hidden className="absolute -right-6 -top-6 w-20 h-20 rounded-full" style={{ background: 'radial-gradient(circle,rgba(211,165,90,.35),transparent 70%)' }} />
+          <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: '#aab2dd' }}>{t.rotulo}</div>
+          <div className="text-[24px] leading-tight font-extrabold" style={{ color: t.alerta ? '#ffb4a8' : '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{t.valor}</div>
+          {t.nota && <div className="text-[11px]" style={{ color: '#c9cff0' }}>{t.nota}</div>}
+        </div>
+      ))}
     </div>
   )
 }
@@ -148,8 +164,17 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const aberto = visiveis.filter((c) => ['novo', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
   const ganhas = visiveis.filter((c) => c.coluna === 'ganha').length
   const decididas = ganhas + visiveis.filter((c) => c.coluna === 'perdida').length
+  const abertas = visiveis.filter((c) => ['novo', 'enviada', 'esperando'].includes(c.coluna))
+  const paradas = abertas.filter((c) => parado(c.atualizada)).length
+  const leads = antes.length
   return (
     <>
+      <Faixa itens={[
+        { rotulo: 'Em aberto', valor: formatMoney(aberto), nota: `${abertas.length} ${abertas.length === 1 ? 'cotação' : 'cotações'} no preço ou com o cliente` },
+        { rotulo: 'Leads para trabalhar', valor: String(leads), nota: 'Prospecção e Em conversa' },
+        { rotulo: 'Ganhamos (30 dias)', valor: decididas ? `${Math.round((ganhas / decididas) * 100)}%` : '—', nota: decididas ? `${ganhas} de ${decididas} decididas` : 'Ainda sem cotação decidida' },
+        { rotulo: 'Paradas há 3+ dias', valor: String(paradas), nota: paradas ? 'Vale uma ligação hoje' : 'Nada parado', alerta: paradas > 0 },
+      ]} />
       <div className="flex gap-2.5 overflow-x-auto pb-2 items-start rbr-sem-barra">
         {COLUNAS_COMERCIAL.map((col) => {
           const doCol = visiveis.filter((c) => c.coluna === col.id)
@@ -158,7 +183,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
             return (
               <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length} dica={col.dica} alvo={false} onSoltar={() => undefined}>
                 {cartoes.slice(0, POR_COLUNA).map((a) => (
-                  <div key={a.chave} className={`bg-white rounded-[10px] p-[9px] ${SOMBRA}`}>
+                  <div key={a.chave} className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(18,23,61,.14)]`}>
                     <button type="button" onClick={() => nav(a.ir)} className="text-left w-full">
                       <b className="block text-[13px] truncate">{a.titulo}</b>
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
@@ -186,7 +211,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     draggable={aberta}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(c.id) }}
                     onDragEnd={() => setArrastando(null)}
-                    className={`bg-white rounded-[10px] p-[9px] ${SOMBRA} ${aberta ? 'cursor-grab' : ''}`}
+                    className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(18,23,61,.14)] ${aberta ? 'cursor-grab' : ''}`}
                     style={FAIXA[c.coluna] ? { borderLeftColor: FAIXA[c.coluna] } : undefined}
                   >
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
@@ -213,7 +238,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
         })}
       </div>
       <p className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
-        Um fluxo só, do lead até virar operação. <b>{formatMoney(aberto)}</b> em aberto{decididas ? <> · ganhamos <b>{Math.round((ganhas / decididas) * 100)}%</b> das decididas nos últimos 30 dias</> : null}. Arraste o cartão para <b>Ganha</b> ou <b>Perdida</b>; o resto anda sozinho.
+        Um fluxo só, do lead até virar operação. Arraste o cartão para <b>Ganha</b> ou <b>Perdida</b>; o resto anda sozinho.
       </p>
       {perder && <JanelaPerdida cartao={perder} onFechar={() => setPerder(null)} onFeito={() => { setPerder(null); setInterno((n) => n + 1) }} />}
     </>
