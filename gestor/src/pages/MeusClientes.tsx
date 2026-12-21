@@ -54,95 +54,54 @@ export default function MeusClientes() {
   const q = busca.trim().toLowerCase()
   const lista = linhas.filter((l) => (filtro === 'todos' ? true : filtro === 'ativos' ? !l.reativar : filtro === 'reativar' ? l.reativar : l.novo) && (!q || `${l.c.razao_social ?? ''} ${l.c.nome_fantasia ?? ''}`.toLowerCase().includes(q)))
 
-  const chip = (id: Filtro, rotulo: string) => (
-    <button key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filtro === id ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>
+  const NAVY = '#1E2761', LINHA = '#e3e6f0'
+  const pill = (id: Filtro, rotulo: string) => (
+    <button key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="text-[13px] font-semibold px-3.5 py-2 rounded-full border whitespace-nowrap" style={filtro === id ? { background: NAVY, color: '#fff', borderColor: NAVY } : { background: '#fff', color: NAVY, borderColor: LINHA }}>
       {rotulo} · {cont(id)}
     </button>
   )
+  const ha = (l: (typeof linhas)[number]) => (l.ultima ? (l.dias === 0 ? 'Última cotação hoje' : `Última cotação há ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}`) : 'Ainda sem cotação')
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Meus clientes</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
-            {clis === null ? 'Carregando…' : (
-              <>
-                <b style={{ color: 'var(--rbr-navy-dark)' }}>{linhas.length} clientes na sua carteira.</b> {cont('reativar')} {cont('reativar') === 1 ? 'está sem cotação' : 'estão sem cotação'} há mais de 30 dias.
-              </>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar…" aria-label="Buscar clientes" className="text-[13px] bg-white border rounded-xl px-3 py-2.5 w-[180px]" style={{ borderColor: 'var(--rbr-border)' }} />
-          <Link to="/cadastros?aba=clientes" className="text-[13px] font-extrabold px-4 py-2.5 rounded-xl text-white" style={{ background: '#b8863b' }}>
-            + Novo cliente
-          </Link>
-        </div>
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center gap-2">
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente" aria-label="Buscar clientes" className="flex-1 min-w-0 text-[14px] bg-white border rounded-[10px] px-2.5 py-2" style={{ borderColor: LINHA }} />
+        <Link to="/cadastros?aba=clientes" className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white whitespace-nowrap" style={{ background: '#B8863B' }}>+ Novo cliente</Link>
       </div>
-      <div className="flex items-center gap-2 flex-wrap">
-        {chip('todos', 'Todos')}
-        {chip('ativos', 'Ativos')}
-        {chip('reativar', 'Para reativar')}
-        {chip('novos', 'Novos')}
+      <div className="flex items-center gap-1.5 overflow-x-auto rbr-sem-barra">
+        {pill('todos', 'Todos')}
+        {pill('ativos', 'Ativos')}
+        {pill('reativar', 'Para reativar')}
+        {pill('novos', 'Novos')}
       </div>
       {erro && <div className="text-xs text-[color:var(--rbr-danger)]">{erro}</div>}
-      <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--rbr-border)' }}>
-        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[10px] font-extrabold tracking-[0.08em] uppercase" style={{ background: '#f7f8fc', color: 'var(--rbr-muted)' }}>
-          <span className="flex-1">Cliente</span>
-          <span className="w-[120px] flex-shrink-0">Última cotação</span>
-          <span className="w-[110px] flex-shrink-0">No mês</span>
-          <span className="w-[150px] flex-shrink-0">Prazo de pagamento</span>
-          <span className="w-[150px] flex-shrink-0" />
-        </div>
+      <div className="bg-white border rounded-[14px] px-3" style={{ borderColor: LINHA, boxShadow: '0 1px 3px rgba(18,23,61,.08)' }}>
         {clis === null ? (
           <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
         ) : lista.length === 0 ? (
           <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Nenhum cliente nesta lista.</div>
         ) : (
           lista.map((l, i) => {
+            const nome = l.c.nome_fantasia ?? l.c.razao_social ?? 'Cliente'
             const zap = soDigitos(l.c.celular_whatsapp)
             return (
-              <div key={l.c.id} className="px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3" style={{ borderTop: i ? '1px solid #eef0f5' : undefined, background: l.reativar ? '#fffbef' : undefined }}>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-extrabold truncate">{l.c.nome_fantasia ?? l.c.razao_social ?? 'Cliente'}</div>
-                  <div className="text-[12px] truncate" style={{ color: l.reativar ? '#7a5200' : 'var(--rbr-muted)', fontWeight: l.reativar ? 700 : 400 }}>
-                    {l.reativar ? (l.dias != null ? `sem cotação há ${l.dias} dias` : 'nunca cotou') : [l.c.cidade, l.c.uf].filter(Boolean).join('/')}
-                  </div>
+              <div key={l.c.id} className="flex items-center gap-2.5 py-2.5" style={{ borderTop: i ? `1px solid ${LINHA}` : undefined }}>
+                <span className="w-[38px] h-[38px] rounded-full grid place-items-center flex-shrink-0 text-[14px] font-extrabold" style={{ background: NAVY, color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{nome[0]?.toUpperCase()}</span>
+                <div className="flex-1 min-w-0">
+                  <b className="block text-[14px] truncate">{nome}</b>
+                  <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{ha(l)}{l.noMes > 0 ? ` · ${formatMoney(l.noMes)} no mês` : ''}</small>
+                  {l.reativar && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>sem cotação há mais de 30 dias — reativar</span>}
                 </div>
-                <div className="md:w-[120px] flex-shrink-0 text-[13px]">{l.ultima ? (l.dias === 0 ? 'hoje' : l.dias! < 30 ? `há ${l.dias} ${l.dias === 1 ? 'dia' : 'dias'}` : new Date(l.ultima).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })) : '—'}</div>
-                <div className="md:w-[110px] flex-shrink-0 text-[14px] font-extrabold tabular-nums" style={{ color: l.noMes ? undefined : '#8a91ad' }}>
-                  {formatMoney(l.noMes)}
-                </div>
-                <div className="md:w-[150px] flex-shrink-0 text-[13px]">{l.c.condicoes_pagamento_prazo ?? '—'}</div>
-                <div className="md:w-[150px] flex-shrink-0 md:text-right">
-                  {l.reativar && zap ? (
-                    <a href={`https://wa.me/${zap.startsWith('55') ? zap : `55${zap}`}`} target="_blank" rel="noreferrer" className="inline-block text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white" style={{ background: '#1c2559' }}>
-                      Mandar mensagem
-                    </a>
-                  ) : l.reativar ? (
-                    <button type="button" disabled title="Cliente sem WhatsApp cadastrado" className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] opacity-50 cursor-not-allowed" style={{ background: '#1c2559', color: '#fff' }}>
-                      Mandar mensagem
-                    </button>
-                  ) : (
-                    <button type="button" onClick={() => nav(`/cotacao?nova=1&cliente=${l.c.id}`)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] border" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
-                      Nova cotação
-                    </button>
-                  )}
-                </div>
+                {l.reativar && zap && (
+                  <a href={`https://wa.me/${zap.startsWith('55') ? zap : `55${zap}`}`} target="_blank" rel="noreferrer" className="hidden sm:inline-block text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] border" style={{ borderColor: NAVY, color: NAVY }}>Mensagem</a>
+                )}
+                <button type="button" onClick={() => nav(`/cotacao?nova=1&cliente=${l.c.id}`)} className="text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] text-white whitespace-nowrap" style={{ background: '#B8863B' }}>Nova cotação</button>
               </div>
             )
           })
         )}
       </div>
-      <div className="grid gap-3 md:grid-cols-2 text-[12px]" style={{ color: '#4a5275' }}>
-        <div className="bg-white border rounded-2xl px-4 py-3" style={{ borderColor: 'var(--rbr-border)' }}>
-          <b style={{ color: 'var(--rbr-navy-dark)' }}>Só os seus clientes aparecem aqui.</b> Os de outros vendedores ficam escondidos pelo sistema. Se alguém precisar cotar para um cliente seu, o gestor faz a transferência.
-        </div>
-        <div className="bg-white border rounded-2xl px-4 py-3" style={{ borderColor: 'var(--rbr-border)' }}>
-          <b style={{ color: 'var(--rbr-navy-dark)' }}>Novo cliente.</b> O botão leva ao cadastro de clientes, onde você digita o CNPJ.
-        </div>
-      </div>
+      <p className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Cliente atual pula a Prospecção e já entra na cotação preenchida. Só os seus clientes aparecem aqui; se alguém precisar cotar para um cliente seu, o gestor faz a transferência.</p>
     </div>
   )
 }

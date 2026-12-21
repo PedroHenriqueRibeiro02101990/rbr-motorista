@@ -20,6 +20,7 @@ import Avisos from './pages/Avisos'
 import Busca from './pages/Busca'
 import Quadros from './pages/Quadros'
 import Lote from './pages/Lote'
+import Configuracoes from './pages/Configuracoes'
 import RelatorioComercial from './pages/RelatorioComercial'
 import ProspeccaoTrabalho from './pages/ProspeccaoTrabalho'
 import { useProspeccaoTrabAcesso } from './lib/useProspeccaoTrabAcesso'
@@ -144,6 +145,7 @@ export default function App() {
           <Route path="/operacoes/lote/:cotacaoId" element={<Lote />} />
           <Route path="/relatorio-comercial" element={<RelatorioComercial />} />
           <Route path="/meus-clientes" element={<MeusClientes />} />
+          <Route path="/configuracoes" element={pessoa.papel === 'gestor_rbr' ? <Configuracoes /> : <Navigate to="/" replace />} />
           <Route path="/prospeccao" element={<RotaProspeccao papel={pessoa.papel} />} />
           <Route path="/risco" element={<Risco />} />
           <Route path="/cadastros" element={<Cadastros />} />

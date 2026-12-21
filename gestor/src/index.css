@@ -48,3 +48,9 @@ h3,
   font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   font-weight: 800;
 }
+
+/* Visual do protótipo aprovado (19/12): fontes Archivo (títulos) e IBM Plex Sans (texto), fundo cinza RBR, abas sem barra de rolagem. */
+.rbr-proto { --rbr-canvas: #F5F6FA; font-family: 'IBM Plex Sans', system-ui, sans-serif; }
+.rbr-proto h1, .rbr-proto h2, .rbr-proto h3 { font-family: Archivo, sans-serif; }
+.rbr-sem-barra { scrollbar-width: none; }
+.rbr-sem-barra::-webkit-scrollbar { display: none; }

@@ -29,13 +29,14 @@ test('cada função vê só os grupos dela', () => {
   assert.deepEqual(rotulos(null), ['Início'])
 })
 
-test('Prospecção só aparece quando o banco libera, é o primeiro item do Comercial e Radar/Robôs/Para ligar saíram do menu', () => {
+test('Prospecção · Meu dia só aparece quando o banco libera, vem depois do Quadro e Radar/Robôs/Para ligar saíram do menu', () => {
   assert.ok(!rotas('gestor_rbr').includes('/prospeccao'))
   const m = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true } })
   const com = m.find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com[0], { to: '/prospeccao', label: 'Prospecção (em teste)' })
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção · Meu dia', 'Clientes'])
+  assert.equal(com[1].to, '/prospeccao')
   const c = montarMenu('comercial', { trabalho: { visivel: true, emTeste: false } }).find((g) => g.id === 'comercial')!.itens
-  assert.equal(c[0].label, 'Prospecção')
+  assert.equal(c[1].label, 'Prospecção · Meu dia')
   for (const fora of ['/radar', '/central', '/fila-sdr']) assert.ok(!com.some((i) => i.to === fora), fora)
 })
 
@@ -52,17 +53,18 @@ test('no Fiscal, Parâmetros ganha de Emitir quando o filtro está na barra', ()
   assert.equal(itemAtivoDoGrupo(fiscal, '/fiscal', '')?.label, 'Emitir')
 })
 
-test('Cotações e Quadro viraram um item só; só quem usa cotação o vê', () => {
+test('Cotações e Quadro são um item só (Quadro); o Relatório é botão dentro dele; só quem usa cotação o vê', () => {
   const com = montarMenu('gestor_rbr').find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com.map((i) => i.label), ['Cotações', 'Clientes', 'Relatório'])
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Clientes'])
   assert.equal(com[0].to, '/quadros?q=comercial')
-  assert.ok(montarMenu('comercial').find((g) => g.id === 'comercial')!.itens.some((i) => i.label === 'Cotações'))
+  assert.ok(montarMenu('comercial').find((g) => g.id === 'comercial')!.itens.some((i) => i.label === 'Quadro'))
   assert.ok(!montarMenu('operacao').some((g) => g.id === 'comercial'))
   assert.ok(!montarMenu('fiscal').some((g) => g.id === 'comercial'))
 })
 
-test('estando em /cotacao, o item Cotações acende', () => {
+test('estando em /cotacao ou no relatório, o item Quadro acende', () => {
   const com = montarMenu('gestor_rbr').find((g) => g.id === 'comercial')!
-  assert.equal(itemAtivoDoGrupo(com, '/cotacao', '?id=1')?.label, 'Cotações')
-  assert.equal(itemAtivoDoGrupo(com, '/quadros', '?q=comercial')?.label, 'Cotações')
+  assert.equal(itemAtivoDoGrupo(com, '/cotacao', '?id=1')?.label, 'Quadro')
+  assert.equal(itemAtivoDoGrupo(com, '/relatorio-comercial', '')?.label, 'Quadro')
+  assert.equal(itemAtivoDoGrupo(com, '/quadros', '?q=comercial')?.label, 'Quadro')
 })

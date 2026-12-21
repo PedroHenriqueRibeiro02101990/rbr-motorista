@@ -4,6 +4,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { haQuanto } from '../components/inicio/util'
 import Cotacao from './Cotacao'
+import RelatorioComercial from './RelatorioComercial'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import { numeroServico } from '../lib/numeroServico'
@@ -29,12 +30,14 @@ import {
 // na Operação (saída e baixa). Visual igual ao Funil de Serviços (colunas cinza, cartões brancos).
 
 type Quadro = 'comercial' | 'operacao'
-const CINZA = '#e9ecf4'
+const CINZA = '#eceef6'
 // Tabelas do link do motorista ainda não estão nos tipos gerados do banco (migration 20261202-0100).
 type Resp = { data: unknown; error: { message: string } | null }
 type Q = PromiseLike<Resp> & { in: (k: string, v: string[]) => Q; order: (c: string, o: { ascending: boolean }) => Q; limit: (n: number) => Q }
 const db = supabase as unknown as { from: (t: string) => { select: (c: string) => Q } }
-const SOMBRA = 'shadow-[0_1px_2px_rgba(28,37,89,0.08)]'
+// Cartão do protótipo: branco, borda fina e faixa dourada à esquerda (verde = ganha, vermelho = perdida).
+const SOMBRA = 'border border-[#e3e6f0] border-l-4 border-l-[#B8863B]'
+const FAIXA: Record<string, string> = { ganha: '#2a8a5a', perdida: '#b44' }
 const POR_COLUNA = 8
 
 function nomeCliente(c?: { razao_social: string | null; nome_fantasia: string | null } | null) {
@@ -42,25 +45,21 @@ function nomeCliente(c?: { razao_social: string | null; nome_fantasia: string | 
 }
 const idade = (iso: string) => haQuanto(iso).replace(/^há /, '')
 
-function Coluna({ rotulo, cor, n, dica, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor: string; n: number; dica: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
+function Coluna({ rotulo, n, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState(false)
   const fundo = perigo ? '#fdeceb' : trava ? 'repeating-linear-gradient(135deg, #eef0fa 0 10px, #e4e8f4 10px 20px)' : CINZA
   return (
     <div
-      className={`rounded-2xl p-2.5 flex flex-col gap-2 min-h-[220px] flex-shrink-0 ${trava ? 'w-[230px]' : 'w-[260px]'}`}
-      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: sobre && alvo ? '2px solid #1c2559' : undefined }}
+      className="rounded-[14px] p-2 flex flex-col gap-2 min-h-[120px] flex-shrink-0 w-[230px]"
+      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: sobre && alvo ? '2px solid #1E2761' : undefined }}
       onDragOver={alvo ? (e) => { e.preventDefault(); setSobre(true) } : undefined}
       onDragLeave={alvo ? () => setSobre(false) : undefined}
       onDrop={alvo ? (e) => { setSobre(false); onSoltar?.(e) } : undefined}
     >
-      <div className="flex items-center justify-between px-1.5 pt-1 text-[11px] font-extrabold uppercase tracking-wide" style={{ color: perigo ? '#b42318' : '#4a5275' }}>
-        <span className="flex items-center gap-2 min-w-0">
-          {trava ? <span aria-hidden>🔒</span> : <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: cor }} />}
-          <span className="truncate">{rotulo}</span>
-        </span>
-        <span>{n}</span>
-      </div>
-      <div className="text-[11px] px-1.5 -mt-1" style={{ color: '#8a91ad' }}>{dica}</div>
+      <h3 className="flex items-center justify-between px-1.5 pt-1 text-[13px] font-bold" style={{ color: perigo ? '#b42318' : '#1E2761' }}>
+        <span className="truncate">{trava ? '🔒 ' : ''}{rotulo}</span>
+        <span className="text-[11px] font-semibold text-white rounded-full px-2 ml-2" style={{ background: perigo ? '#b42318' : '#1E2761' }}>{n}</span>
+      </h3>
       {children}
     </div>
   )
@@ -80,8 +79,8 @@ const rotuloLead: Record<string, string> = { novo: 'Lead novo', em_contato: 'Em 
 async function carregarAntes(): Promise<CartaoAntes[]> {
   const saida: CartaoAntes[] = []
   // Funções novas ainda não estão nos tipos gerados do banco; se não existirem ou não houver permissão, as colunas ficam vazias.
-  const rpc = supabase.rpc as unknown as (f: string) => PromiseLike<{ data: unknown; error: unknown }>
-  const trab = await rpc('prospeccao_trab_quadro')
+  // (precisa chamar como método: solto de `supabase`, o rpc perde o `this` e falha sem avisar)
+  const trab = await (supabase as unknown as { rpc: (f: string) => PromiseLike<{ data: unknown; error: unknown }> }).rpc('prospeccao_trab_quadro')
   if (!trab.error && Array.isArray(trab.data)) {
     for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; atualizado_em: string; responsavel_nome: string | null }[]) {
       const coluna = colunaDoTrabalho(t.status)
@@ -144,17 +143,12 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   if (erro) return <div className="p-6 text-sm" style={{ color: '#b42318' }}>Não consegui carregar as cotações: {erro}</div>
   if (cards === null) return <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
 
-  const aberto = visiveis.filter((c) => ['cotando', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
+  const aberto = visiveis.filter((c) => ['novo', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
   const ganhas = visiveis.filter((c) => c.coluna === 'ganha').length
   const decididas = ganhas + visiveis.filter((c) => c.coluna === 'perdida').length
   return (
     <>
-      <div className="text-[13px]" style={{ color: '#4a5275' }}>
-        <b style={{ color: 'var(--rbr-navy-dark)' }}>{formatMoney(aberto)}</b> em aberto
-        {decididas ? <> · ganhamos <b style={{ color: 'var(--rbr-navy-dark)' }}>{Math.round((ganhas / decididas) * 100)}%</b> das decididas nos últimos 30 dias</> : null}
-        {' '}· arraste para <b>Ganha</b> ou <b>Perdida</b>; o resto anda sozinho.
-      </div>
-      <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+      <div className="flex gap-2.5 overflow-x-auto pb-2 items-start rbr-sem-barra">
         {COLUNAS_COMERCIAL.map((col) => {
           const doCol = visiveis.filter((c) => c.coluna === col.id)
           if (ETAPAS_ANTES_DA_COTACAO.includes(col.id)) {
@@ -162,16 +156,16 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
             return (
               <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length} dica={col.dica} alvo={false} onSoltar={() => undefined}>
                 {cartoes.slice(0, POR_COLUNA).map((a) => (
-                  <div key={a.chave} className={`bg-white rounded-xl px-3 py-2.5 ${SOMBRA}`}>
+                  <div key={a.chave} className={`bg-white rounded-[10px] p-[9px] ${SOMBRA}`}>
                     <button type="button" onClick={() => nav(a.ir)} className="text-left w-full">
-                      <div className="text-[13px] font-extrabold truncate">{a.titulo}</div>
-                      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</div>
-                      <div className="flex items-center justify-between mt-1.5">
+                      <b className="block text-[13px] truncate">{a.titulo}</b>
+                      <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
+                      <div className="flex items-center justify-between mt-1">
                         <span className="text-[11px]" style={{ color: '#4a5275' }}>{a.quem ?? ''}</span>
                         <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(a.atualizada)}</span>
                       </div>
                     </button>
-                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-bold rounded-lg py-1" style={{ background: '#fff4d6', color: '#7a5a00' }}>+ Nova cotação</button>}
+                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1 text-white" style={{ background: '#B8863B' }}>+ Nova cotação</button>}
                   </div>
                 ))}
                 <Mais n={cartoes.length - POR_COLUNA} />
@@ -190,24 +184,21 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     draggable={aberta}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(c.id) }}
                     onDragEnd={() => setArrastando(null)}
-                    className={`bg-white rounded-xl px-3 py-2.5 ${SOMBRA} ${aberta ? 'cursor-grab' : ''}`}
+                    className={`bg-white rounded-[10px] p-[9px] ${SOMBRA} ${aberta ? 'cursor-grab' : ''}`}
+                    style={FAIXA[c.coluna] ? { borderLeftColor: FAIXA[c.coluna] } : undefined}
                   >
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-extrabold truncate"><span className="font-mono text-[11px]" style={{ color: '#1c2559' }}>{numeroServico(c.numero)}</span> {c.cliente}{c.teste ? ' · teste' : ''}</span>
+                        <span className="text-[11px] font-bold" style={{ color: '#B8863B', fontFamily: 'Archivo, sans-serif' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
                         {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
                       </div>
-                      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
-                      <div className="flex items-center justify-between mt-1.5">
-                        <span className="text-[14px] font-extrabold tabular-nums">{c.valor > 0 ? formatMoney(c.valor) : 'sem preço'}</span>
-                        <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(c.atualizada)}</span>
-                      </div>
-                      {c.coluna === 'perdida' && <div className="text-[11px] mt-1" style={{ color: '#b42318' }}>{MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'Sem motivo'}</div>}
+                      <b className="block text-[13px] truncate">{c.cliente}</b>
+                      <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{c.coluna === 'perdida' ? `Perdida: ${MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'sem motivo'}` : c.coluna === 'ganha' ? 'Carga fechada · virou operação' : `${c.rota}${c.valor > 0 ? ` · ${formatMoney(c.valor)}` : ' · sem preço'}`}</small>
                     </button>
                     {aberta && (
                       <div className="flex gap-1.5 mt-2">
-                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-1 text-[11px] font-bold rounded-lg py-1" style={{ background: '#d6ecdf', color: '#1a6b3c' }}>Ganha</button>
-                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-bold rounded-lg py-1" style={{ background: '#fdeceb', color: '#b42318' }}>Perdida</button>
+                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ background: '#dff3e8', color: '#1f6e47' }}>Ganha</button>
+                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ background: '#fbe3e3', color: '#9a2a2a' }}>Perdida</button>
                       </div>
                     )}
                   </div>
@@ -218,6 +209,9 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
           )
         })}
       </div>
+      <p className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
+        Um fluxo só, do lead até virar operação. <b>{formatMoney(aberto)}</b> em aberto{decididas ? <> · ganhamos <b>{Math.round((ganhas / decididas) * 100)}%</b> das decididas nos últimos 30 dias</> : null}. Arraste o cartão para <b>Ganha</b> ou <b>Perdida</b>; o resto anda sozinho.
+      </p>
       {perder && <JanelaPerdida cartao={perder} onFechar={() => setPerder(null)} onFeito={() => { setPerder(null); setInterno((n) => n + 1) }} />}
     </>
   )
@@ -373,7 +367,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">{travados.map(cartao)}</div>
         </Coluna>
       )}
-      <div className="flex gap-3 overflow-x-auto pb-3 items-start">
+      <div className="flex gap-2.5 overflow-x-auto pb-2 items-start rbr-sem-barra">
         {COLUNAS_OPERACAO.map((col) => {
           const doCol = visiveis.filter((c) => c.pos.coluna === col.id)
           return (
@@ -408,36 +402,35 @@ export default function Quadros() {
     return () => window.clearInterval(t)
   }, [atualizar])
 
+  const [relatorio, setRelatorio] = useState(false)
+  const botao = 'text-[13px] font-semibold px-3.5 py-2 rounded-[10px]'
   return (
-    <div className="flex flex-col gap-4 min-w-0">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        {!(quadro === 'comercial' && lista) ? <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">{quadro === 'comercial' ? 'Cotações' : 'Quadro da Operação'}</h1> : <span />}
+    <div className="flex flex-col gap-3 min-w-0">
+      {quadro === 'operacao' && <h1 className="text-[22px] leading-tight text-[color:var(--rbr-navy-dark)]">Quadro da Operação</h1>}
+      {quadro === 'comercial' && (
         <div className="flex items-center gap-2 flex-wrap">
-          <div className="flex p-1 rounded-xl" style={{ background: CINZA }} role="group" aria-label="Quadro">
-            {(['comercial', 'operacao'] as const).map((q) => (
-              <button key={q} type="button" onClick={() => setParams({ q })} aria-pressed={quadro === q} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={quadro === q ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
-                {q === 'comercial' ? 'Comercial' : 'Operação'}
-              </button>
+          <button type="button" onClick={() => nav('/cotacao?nova=1')} className={`${botao} text-white`} style={{ background: '#B8863B' }}>+ Nova cotação</button>
+          <div className="inline-flex rounded-[10px] overflow-hidden bg-white border" style={{ borderColor: '#e3e6f0' }} role="group" aria-label="Vista">
+            {([['colunas', 'Colunas'], ['lista', 'Lista de cotações']] as const).map(([v, r]) => (
+              <button key={v} type="button" onClick={() => setParams({ q: 'comercial', ...(v === 'lista' ? { vista: 'lista' } : {}) })} aria-pressed={(v === 'lista') === lista} className="text-[12px] font-semibold px-3 py-2" style={(v === 'lista') === lista ? { background: '#1E2761', color: '#fff' } : { color: '#6b7090' }}>{r}</button>
             ))}
           </div>
-          {quadro === 'comercial' && (
-            <div className="flex p-1 rounded-xl" style={{ background: CINZA }} role="group" aria-label="Vista">
-              {([['colunas', 'Colunas'], ['lista', 'Lista']] as const).map(([v, r]) => (
-                <button key={v} type="button" onClick={() => setParams({ q: 'comercial', ...(v === 'lista' ? { vista: 'lista' } : {}) })} aria-pressed={(v === 'lista') === lista} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={(v === 'lista') === lista ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>{r}</button>
-              ))}
-            </div>
-          )}
-          {!(quadro === 'comercial' && lista) && (<>
-          <label className="flex items-center gap-1.5 text-[12px] font-semibold" style={{ color: '#4a5275' }}>
-            <input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes
-          </label>
-          <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full" style={{ background: '#1c2559', color: '#fff' }}>+ Nova cotação</button>
-          <button type="button" onClick={atualizar} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Atualizar</button>
-          </>)}
+          <span className="flex-1" />
+          <button type="button" onClick={() => setRelatorio(true)} className={`${botao} bg-white border`} style={{ borderColor: '#1E2761', color: '#1E2761' }}>📊 Relatório</button>
         </div>
-      </div>
+      )}
       {quadro === 'comercial' && lista ? <Cotacao /> : quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
+      {!(quadro === 'comercial' && lista) && (
+        <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
+          <label className="flex items-center gap-1.5"><input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes</label>
+          <button type="button" onClick={atualizar} className="underline">Atualizar</button>
+        </div>
+      )}
+      {relatorio && (
+        <PainelSobreposto titulo="Relatório do Comercial" onFechar={() => setRelatorio(false)} largura={760} rodape={false}>
+          <RelatorioComercial />
+        </PainelSobreposto>
+      )}
     </div>
   )
 }
-

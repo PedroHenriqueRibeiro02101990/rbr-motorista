@@ -10,8 +10,6 @@ export type ExtrasMenu = {
   trabalho?: { visivel: boolean; emTeste: boolean }
 }
 
-const emTeste = (rotulo: string, teste: boolean) => (teste ? `${rotulo} (em teste)` : rotulo)
-
 export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu = {}): GrupoMenu[] {
   const { trabalho } = extras
   const grupos: GrupoMenu[] = [
@@ -20,11 +18,11 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       id: 'comercial',
       label: 'Comercial',
       itens: [
-        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: emTeste('Prospecção', trabalho.emTeste) }] : []),
-        // Cotações e Quadro viraram uma tela só (alterna colunas e lista); /cotacao continua existindo para abrir uma cotação.
-        { to: '/quadros?q=comercial', label: 'Cotações', tambem: ['/cotacao'] },
+        // Protótipo aprovado (19/12): Quadro | Prospecção · Meu dia | Clientes. Cotações e Quadro são uma tela só (colunas ou lista);
+        // /cotacao continua existindo para abrir uma cotação. O Relatório é um botão dentro do Quadro.
+        { to: '/quadros?q=comercial', label: 'Quadro', tambem: ['/cotacao', '/relatorio-comercial'] },
+        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: 'Prospecção · Meu dia' }] : []),
         { to: '/meus-clientes', label: 'Clientes' },
-        { to: '/relatorio-comercial', label: 'Relatório' },
       ],
     },
     {
@@ -70,7 +68,7 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
     decididoFora.has(i.to) ||
     (podeVerNoMenu(papel, caminho(i.to)) &&
       (i.tambem ?? []).every((t) => podeVerNoMenu(papel, t)) &&
-      (i.label !== 'Quadro' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
+      (i.label !== 'Quadro' || g.id !== 'operacoes' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
   return grupos
     .map((g) => ({ ...g, itens: g.itens.filter((i) => pode(g, i)) }))
     .filter((g) => g.itens.length > 0)

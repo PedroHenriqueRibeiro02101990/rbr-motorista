@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SEGMENTOS_RADAR } from '../lib/radar'
 import {
   RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, retornoVencido, rotuloStatus,
@@ -7,33 +7,35 @@ import {
 } from '../lib/prospeccaoTrab'
 import { lerFila, lerResumo, liberar, pegar, registrar, virarLead, type Resumo } from '../lib/prospeccaoTrabDb'
 
-// Prospecção (trabalho do comercial): fila do dia pela nota, ligar / WhatsApp / e-mail, resultado e anotação, reserva por pessoa.
-// O banco decide tudo (papel, reserva, não contatar, horário); a tela só mostra. Controle (só gestor) fica na outra aba.
+// Prospecção · Meu dia (protótipo aprovado de 19/12): fila do dia pela nota, ficha com ligar / WhatsApp / e-mail, resultado e anotação,
+// reserva por pessoa. O banco decide tudo (papel, reserva, não contatar, horário); a tela só mostra.
+// O Controle (só gestor) saiu da página: fica na engrenagem de Configurações.
 const MSG_WA = 'Olá, tudo bem? Aqui é da RBR Cargo, transportadora de carga fechada (truck e carreta). Posso falar com quem cuida do transporte de cargas da empresa?'
+const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']
+const NAVY = '#1E2761', OURO = '#B8863B', LINHA = '#e3e6f0', MUDO = '#6b7090'
+const cartao = 'bg-white rounded-[14px] border p-3'
+const campo = 'border rounded-[10px] px-2.5 py-2 text-[14px] bg-white'
+const iniciais = (n: string) => n.split(/\s+/).filter((p) => p.length > 2).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || n.slice(0, 2).toUpperCase()
+const notaTxt = (n: number | null) => (n == null ? '—' : (n / 10).toFixed(1).replace('.', ','))
 
 export default function ProspeccaoTrabalho({ acesso }: { acesso: Acesso }) {
   const gestor = acesso.papel === 'gestor'
-  const [aba, setAba] = useState<'trabalho' | 'controle'>('trabalho')
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <h1 className="text-xl font-bold text-[color:var(--rbr-navy)] mr-2">Prospecção</h1>
-        {acesso.em_teste && <span className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: '#fff4d6', color: '#7a5a00' }}>Em teste: só o Pedro vê</span>}
-        {gestor && (
-          <span className="ml-auto flex gap-1.5">
-            {(['trabalho', 'controle'] as const).map((a) => (
-              <button key={a} type="button" onClick={() => setAba(a)} className="px-3 py-1.5 rounded-[10px] text-sm font-semibold"
-                style={{ background: aba === a ? '#1c2559' : '#eef0fa', color: aba === a ? '#fff' : '#1c2559' }}>{a === 'trabalho' ? 'Trabalho' : 'Controle'}</button>
-            ))}
-          </span>
-        )}
+  const [params] = useSearchParams()
+  if (gestor && params.get('aba') === 'controle') {
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <Link to="/configuracoes" className="text-[13px] font-semibold" style={{ color: NAVY }}>← Configurações</Link>
+          <h1 className="text-[18px] font-bold" style={{ color: NAVY }}>Controle da Prospecção</h1>
+        </div>
+        <Controle />
       </div>
-      {aba === 'trabalho' ? <Trabalho gestor={gestor} /> : <Controle />}
-    </div>
-  )
+    )
+  }
+  return <Trabalho gestor={gestor} emTeste={acesso.em_teste} />
 }
 
-function Trabalho({ gestor }: { gestor: boolean }) {
+function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
   const [fila, setFila] = useState<FilaTrab | null>(null)
   const [erro, setErro] = useState('')
   const [msg, setMsg] = useState('')
@@ -54,125 +56,138 @@ function Trabalho({ gestor }: { gestor: boolean }) {
     try {
       const r = await pegar(i.cnpj)
       if (!r.ok) setMsg(r.motivo === 'limite' ? 'Você já está com o máximo de empresas. Conclua ou devolva alguma.' : r.com ? `Essa empresa já está com ${r.com}.` : 'Essa empresa não está mais disponível.')
-      else { setMsg('Empresa reservada para você.'); setAberta(i.cnpj) }
+      else setMsg('Empresa reservada para você.')
     } catch (e) { setMsg(e instanceof Error ? e.message : 'Não deu certo.') }
+    setAberta(null)
     void ler()
   }
 
   const agora = new Date()
-  if (!fila && !erro) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
+  if (!fila && !erro) return <div className="text-sm" style={{ color: MUDO }}>Carregando…</div>
+  const minhas = fila?.minhas ?? []
+  const livres = fila?.livres ?? []
+  const linhas = [...minhas.map((i) => ({ i, minha: true })), ...livres.map((i) => ({ i, minha: false }))].sort((a, b) => (b.i.nota ?? -1) - (a.i.nota ?? -1))
+  const sel = linhas.find((l) => l.i.cnpj === aberta)
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-2.5">
       {erro && <div role="alert" className="rounded-[10px] px-4 py-3 text-sm" style={{ background: '#fdecec', color: '#8a1c1c' }}>{erro}</div>}
-      {fila && !fila.horario_ok && <div role="status" className="rounded-[10px] px-4 py-2 text-[13px] font-semibold" style={{ background: '#fff4d6', color: '#7a5a00' }}>Fora do horário de ligar (segunda a sexta, 9h às 18h). Dá para preparar a lista e mandar WhatsApp ou e-mail no horário comercial.</div>}
-      <div className="flex gap-2 flex-wrap items-end">
-        <label className="text-xs font-semibold flex flex-col gap-1">Estado
-          <input value={uf} maxLength={2} onChange={(e) => setUf(e.target.value.toUpperCase())} className="border rounded-[8px] px-2 py-1.5 w-16 text-sm" placeholder="SP" /></label>
-        <label className="text-xs font-semibold flex flex-col gap-1">Cidade
-          <input value={cidade} onChange={(e) => setCidade(e.target.value)} className="border rounded-[8px] px-2 py-1.5 w-40 text-sm" placeholder="Campinas" /></label>
-        <label className="text-xs font-semibold flex flex-col gap-1">Segmento
-          <select value={segmento} onChange={(e) => setSegmento(e.target.value)} className="border rounded-[8px] px-2 py-1.5 text-sm">
-            <option value="">Todos</option>
-            {SEGMENTOS_RADAR.map((s) => <option key={s.slug} value={s.base}>{s.label}</option>)}
-          </select></label>
-        {gestor && <label className="text-sm flex items-center gap-1.5 pb-1.5"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />Ver a fila de todos</label>}
-        {fila && <span className="ml-auto text-xs text-[color:var(--rbr-muted)] pb-2">Reservadas por você: {fila.reservas_abertas} de {fila.reservas_max}</span>}
+      {fila && !fila.horario_ok && <div role="status" className="rounded-[10px] px-4 py-2 text-[13px] font-semibold" style={{ background: '#fbefd6', color: '#8a5f14' }}>Fora do horário de ligar (segunda a sexta, 7h às 21h). Dá para preparar a lista e mandar WhatsApp ou e-mail.</div>}
+      <div className={cartao} style={{ borderColor: LINHA, boxShadow: '0 1px 3px rgba(18,23,61,.08)' }}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-[16px] font-bold" style={{ color: NAVY }}>Meu dia</h2>
+          {emTeste && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>em teste: só o Pedro vê</span>}
+          {fila && <span className="ml-auto text-[12px]" style={{ color: MUDO }}>Reservadas por você: {fila.reservas_abertas} de {fila.reservas_max}</span>}
+        </div>
+        <div className="flex gap-2 flex-wrap items-center mt-2">
+          <select value={uf} onChange={(e) => setUf(e.target.value)} className={campo} style={{ borderColor: LINHA }} aria-label="Estado">
+            <option value="">Estado: todos</option>
+            {UFS.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <input value={cidade} onChange={(e) => setCidade(e.target.value)} className={`${campo} w-[150px]`} style={{ borderColor: LINHA }} placeholder="Cidade: todas" aria-label="Cidade" />
+          <select value={segmento} onChange={(e) => setSegmento(e.target.value)} className={campo} style={{ borderColor: LINHA }} aria-label="Segmento">
+            <option value="">Segmento: todos</option>
+            {SEGMENTOS_RADAR.map((x) => <option key={x.slug} value={x.base}>{x.label}</option>)}
+          </select>
+          {gestor && <label className="text-[13px] flex items-center gap-1.5"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />Ver a fila de todos</label>}
+        </div>
+        <p className="text-[12px] mt-1.5" style={{ color: MUDO }}>Fila ordenada pela nota da empresa. Quem pega uma empresa fica com ela reservada.</p>
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-bold text-[color:var(--rbr-navy)]">{todos ? 'Reservadas (todos)' : 'Minha fila'} ({fila?.minhas.length ?? 0})</h2>
-        {fila?.minhas.length === 0 && <div className="text-sm text-[color:var(--rbr-muted)]">Nada reservado. Pegue empresas na lista abaixo.</div>}
-        {fila?.minhas.map((i) => (
-          <Cartao key={i.cnpj} i={i} agora={agora} aberto={aberta === i.cnpj} onAbrir={() => setAberta(aberta === i.cnpj ? null : i.cnpj)} onFeito={() => { setAberta(null); void ler() }} aviso={setMsg} podeEditar={!todos || !i.responsavel_nome} />
+      <div className={cartao} style={{ borderColor: LINHA, boxShadow: '0 1px 3px rgba(18,23,61,.08)', paddingTop: 2, paddingBottom: 2 }}>
+        {linhas.length === 0 && <div className="py-4 text-sm" style={{ color: MUDO }}>Nenhuma empresa com esses filtros.</div>}
+        {linhas.map(({ i, minha }, k) => (
+          <button key={i.cnpj} type="button" onClick={() => setAberta(i.cnpj)} className="w-full text-left flex items-center gap-2.5 py-2.5" style={{ borderTop: k ? `1px solid ${LINHA}` : undefined }}>
+            <span className="w-[38px] h-[38px] rounded-full grid place-items-center flex-shrink-0 text-[14px] font-extrabold" style={{ background: NAVY, color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{iniciais(i.empresa)}</span>
+            <span className="flex-1 min-w-0">
+              <b className="block text-[14px] truncate">{i.empresa}</b>
+              <small className="block truncate" style={{ color: MUDO }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento].filter(Boolean).join(' · ')}</small>
+              {minha && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>🔒 {i.responsavel_nome && todos ? `reservada para ${i.responsavel_nome}` : 'reservada para você'}</span>}
+              {minha && retornoVencido(i, agora) && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5 ml-1" style={{ background: '#fbe3e3', color: '#9a2a2a' }}>retorno vencido</span>}
+            </span>
+            <span className="text-[15px] font-extrabold flex-shrink-0" style={{ color: OURO, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
+          </button>
         ))}
-      </section>
-
-      <section className="flex flex-col gap-2">
-        <h2 className="text-sm font-bold text-[color:var(--rbr-navy)]">Sugeridas para hoje (maior nota primeiro)</h2>
-        {fila?.livres.length === 0 && <div className="text-sm text-[color:var(--rbr-muted)]">Nenhuma empresa livre com esses filtros.</div>}
-        {fila?.livres.map((i) => (
-          <div key={i.cnpj} className="rounded-[12px] border bg-white px-4 py-3 flex items-center gap-3 flex-wrap" style={{ borderColor: '#e1e5f2' }}>
-            <div className="min-w-0 flex-1">
-              <div className="font-semibold text-sm truncate">{i.empresa}</div>
-              <div className="text-xs text-[color:var(--rbr-muted)]">{[i.municipio && `${i.municipio}/${i.uf ?? ''}`, i.segmento, i.porte].filter(Boolean).join(' · ')}</div>
-            </div>
-            <span className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: '#eef0fa', color: '#1c2559' }}>Nota {i.nota ?? '—'}</span>
-            <button type="button" onClick={() => void pegarEmpresa(i)} className="px-3 py-1.5 rounded-[10px] text-sm font-bold text-white" style={{ background: '#1c2559' }}>Pegar</button>
-          </div>
-        ))}
-      </section>
-      {msg && <div role="status" className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[10px] text-sm font-semibold text-white" style={{ background: '#1c2559' }}>{msg}</div>}
+      </div>
+      {sel && <Ficha i={sel.i} minha={sel.minha} onFechar={() => setAberta(null)} onPegar={() => void pegarEmpresa(sel.i)} onFeito={() => { setAberta(null); void ler() }} aviso={setMsg} podeEditar={!todos || !sel.i.responsavel_nome} />}
+      {msg && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[10px] text-sm font-semibold text-white z-[60]" style={{ background: NAVY }}>{msg}</div>}
     </div>
   )
 }
 
-function Cartao({ i, agora, aberto, onAbrir, onFeito, aviso, podeEditar }: { i: ItemTrab; agora: Date; aberto: boolean; onAbrir: () => void; onFeito: () => void; aviso: (m: string) => void; podeEditar: boolean }) {
+type Escolha = Resultado | 'virou_lead'
+const ROTULO_RES: Record<string, string> = { atendeu: 'Atendeu', sem_resposta: 'Não atendeu', ligar_depois: 'Ligar depois', sem_interesse: 'Sem interesse', telefone_errado: 'Telefone errado', nao_contatar: 'Não contatar', virou_lead: 'Virou lead' }
+
+function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i: ItemTrab; minha: boolean; onFechar: () => void; onPegar: () => void; onFeito: () => void; aviso: (m: string) => void; podeEditar: boolean }) {
   const nav = useNavigate()
-  const [resultado, setResultado] = useState<Resultado>('atendeu')
+  const [resultado, setResultado] = useState<Escolha>('atendeu')
   const [nota, setNota] = useState('')
   const [quando, setQuando] = useState('')
   const [contato, setContato] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const tel = i.telefone ?? i.whatsapp
-  const venc = retornoVencido(i, agora)
   const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA), mail = linkEmail(i.email, 'Transporte de cargas - RBR Cargo')
+  const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
 
   async function rodar(fn: () => Promise<void>, ok: string) {
     setOcupado(true)
     try { await fn(); aviso(ok); onFeito() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
-  const salvar = () => rodar(() => registrar(i.cnpj, 'ligacao', resultado, nota, resultado === 'ligar_depois' ? (quando ? new Date(quando) : amanhaNove(new Date())) : undefined), 'Ligação registrada.')
-  const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
-  async function lead() {
-    setOcupado(true)
-    try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.'); nav('/cotacao?nova=1') } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+  async function salvar() {
+    if (resultado === 'virou_lead') {
+      setOcupado(true)
+      try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.'); nav('/cotacao?nova=1') } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+      return
+    }
+    const r = resultado
+    await rodar(() => registrar(i.cnpj, 'ligacao', r, nota, r === 'ligar_depois' ? (quando ? new Date(quando) : amanhaNove(new Date())) : undefined), 'Ligação registrada.')
   }
+  const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
+  const btn = 'rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-center'
 
   return (
-    <div className="rounded-[12px] border bg-white" style={{ borderColor: venc ? '#d9534f' : '#e1e5f2' }}>
-      <button type="button" onClick={onAbrir} className="w-full text-left px-4 py-3 flex items-center gap-3 flex-wrap">
-        <div className="min-w-0 flex-1">
-          <div className="font-semibold text-sm truncate">{i.empresa}</div>
-          <div className="text-xs text-[color:var(--rbr-muted)]">{[i.municipio && `${i.municipio}/${i.uf ?? ''}`, i.segmento, tel && formatarTelefone(tel), i.responsavel_nome && `com ${i.responsavel_nome}`].filter(Boolean).join(' · ')}</div>
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: 'rgba(18,23,61,.6)' }} onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}>
+      <div className="bg-white w-full max-w-[560px] max-h-[90vh] overflow-auto rounded-t-[18px] md:rounded-[18px] p-4" role="dialog" aria-label={i.empresa}>
+        <button type="button" onClick={onFechar} aria-label="Fechar" className="float-right w-8 h-8 rounded-full" style={{ background: '#F5F6FA' }}>✕</button>
+        <h2 className="text-[18px] font-bold" style={{ color: NAVY }}>{i.empresa}</h2>
+        <small style={{ color: MUDO }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento, `nota ${notaTxt(i.nota)}`].filter(Boolean).join(' · ')}{minha ? ` · ${rotuloStatus(i.status)}` : ''}</small>
+        <div className={`${cartao} my-2.5 text-[14px] flex flex-col gap-0.5`} style={{ borderColor: LINHA }}>
+          {tel && <div>📞 {formatarTelefone(tel)}</div>}
+          {i.whatsapp && <div>💬 {formatarTelefone(i.whatsapp)}</div>}
+          {i.email && <div>✉️ {i.email}</div>}
+          {site && <div>🌐 <a href={site} target="_blank" rel="noopener noreferrer" className="underline">{i.site}</a></div>}
+          {!tel && !i.email && !site && <div style={{ color: MUDO }}>{minha ? 'Sem contato cadastrado.' : 'Pegue a empresa para ver os contatos.'}</div>}
+          {minha && i.ultima_anotacao && <div className="mt-1 text-[13px]"><b>Última anotação:</b> {i.ultima_anotacao}</div>}
         </div>
-        {venc && <span className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: '#fdecec', color: '#8a1c1c' }}>Retorno vencido</span>}
-        <span className="text-xs font-bold px-2 py-1 rounded-full" style={{ background: '#eef0fa', color: '#1c2559' }}>{rotuloStatus(i.status)} · Nota {i.nota ?? '—'}</span>
-      </button>
-      {aberto && (
-        <div className="px-4 pb-4 flex flex-col gap-3 border-t" style={{ borderColor: '#eef0fa' }}>
-          {i.ultima_anotacao && <p className="text-sm pt-3"><b>Última anotação:</b> {i.ultima_anotacao}</p>}
-          <div className="flex gap-2 flex-wrap pt-2">
-            {ligar ? <a href={ligar} className="px-3 py-2 rounded-[10px] text-sm font-bold text-white" style={{ background: '#1c2559' }}>Ligar</a> : <span className="text-xs text-[color:var(--rbr-muted)] self-center">Sem telefone válido</span>}
-            {zap && <a href={zap} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#e4f6e9', color: '#14532d' }}>WhatsApp</a>}
-            {mail && <a href={mail} className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#eef0fa', color: '#1c2559' }}>E-mail</a>}
-            <Link to="/cotacao?nova=1" className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#fff4d6', color: '#7a5a00' }}>+ Nova cotação</Link>
-            {i.site && <a href={/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-[10px] text-sm font-semibold underline text-[color:var(--rbr-navy)]">Site</a>}
+        {!minha ? (
+          <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: OURO }}>Pegar esta empresa</button>
+        ) : (<>
+          <div className="grid grid-cols-3 gap-1.5 my-2.5">
+            {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: NAVY }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: NAVY }}>Ligar</span>}
+            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} text-white`} style={{ background: OURO }}>WhatsApp</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: OURO }}>WhatsApp</span>}
+            {mail ? <a href={mail} className={`${btn} border`} style={{ borderColor: NAVY, color: NAVY }}>E-mail</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: NAVY, color: NAVY }}>E-mail</span>}
           </div>
           {podeEditar ? (<>
-            <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={2} placeholder="Anotação (o que foi falado, quem atende, melhor horário)" className="border rounded-[8px] px-3 py-2 text-sm w-full" />
-            <div className="flex gap-2 flex-wrap items-end">
-              <label className="text-xs font-semibold flex flex-col gap-1">Resultado da ligação
-                <select value={resultado} onChange={(e) => setResultado(e.target.value as Resultado)} className="border rounded-[8px] px-2 py-1.5 text-sm">
-                  {RESULTADOS_LIGACAO.map((r) => <option key={r.valor} value={r.valor}>{r.rotulo}</option>)}
-                </select></label>
-              {resultado === 'ligar_depois' && <label className="text-xs font-semibold flex flex-col gap-1">Quando
-                <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className="border rounded-[8px] px-2 py-1.5 text-sm" /></label>}
-              <button type="button" disabled={ocupado} onClick={() => void salvar()} className="px-3 py-2 rounded-[10px] text-sm font-bold text-white disabled:opacity-50" style={{ background: '#1c2559' }}>Registrar ligação</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('whatsapp')()} className="px-3 py-2 rounded-[10px] text-sm font-semibold" style={{ background: '#eef0fa', color: '#1c2559' }}>Mandei WhatsApp</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('email')()} className="px-3 py-2 rounded-[10px] text-sm font-semibold" style={{ background: '#eef0fa', color: '#1c2559' }}>Mandei e-mail</button>
+            <b className="text-[13px]">Resultado</b>
+            <div className="flex gap-1.5 flex-wrap my-1.5">
+              {([...RESULTADOS_LIGACAO.map((r) => r.valor), 'virou_lead'] as Escolha[]).map((v) => (
+                <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: NAVY, color: '#fff', borderColor: NAVY } : { background: '#fff', color: NAVY, borderColor: NAVY }}>{ROTULO_RES[v]}</button>
+              ))}
             </div>
-            {resultado === 'nao_contatar' && <p className="text-xs text-[color:var(--rbr-muted)]">A empresa e os telefones dela saem da fila para sempre (LGPD).</p>}
-            {i.status === 'atendeu' && (
-              <div className="flex gap-2 flex-wrap items-end rounded-[10px] p-3" style={{ background: '#f4f9f4' }}>
-                <label className="text-xs font-semibold flex flex-col gap-1">Nome de quem conversou
-                  <input value={contato} onChange={(e) => setContato(e.target.value)} className="border rounded-[8px] px-2 py-1.5 text-sm" /></label>
-                <button type="button" disabled={ocupado} onClick={() => void lead()} className="px-3 py-2 rounded-[10px] text-sm font-bold text-white disabled:opacity-50" style={{ background: '#14532d' }}>Virou lead → cotação</button>
-              </div>
-            )}
-            <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="self-start text-xs underline text-[color:var(--rbr-muted)]">Devolver para a fila geral</button>
-          </>) : <p className="text-xs text-[color:var(--rbr-muted)]">Reserva de outra pessoa: só leitura.</p>}
-        </div>
-      )}
+            {resultado === 'ligar_depois' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Quando
+              <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className={campo} style={{ borderColor: LINHA }} /></label>}
+            {resultado === 'virou_lead' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Nome de quem conversou
+              <input value={contato} onChange={(e) => setContato(e.target.value)} className={campo} style={{ borderColor: LINHA }} /><span className="font-normal" style={{ color: MUDO }}>Só vira lead depois de uma conversa. Em seguida abre a cotação.</span></label>}
+            {resultado === 'nao_contatar' && <p className="text-[12px] mb-1.5" style={{ color: MUDO }}>A empresa e os telefones dela saem da fila para sempre (LGPD).</p>}
+            <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={3} placeholder="Anotação" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+            <div className="flex gap-2 flex-wrap items-center mt-2.5">
+              <button type="button" disabled={ocupado} onClick={() => void salvar()} className={`${btn} text-white disabled:opacity-50`} style={{ background: OURO }}>Salvar</button>
+              <button type="button" disabled={ocupado} onClick={() => void toque('whatsapp')()} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Mandei WhatsApp</button>
+              <button type="button" disabled={ocupado} onClick={() => void toque('email')()} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Mandei e-mail</button>
+              <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="text-[12px] underline ml-auto" style={{ color: MUDO }}>Devolver para a fila</button>
+            </div>
+          </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
+        </>)}
+      </div>
     </div>
   )
 }
