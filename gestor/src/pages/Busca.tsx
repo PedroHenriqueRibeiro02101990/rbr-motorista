@@ -4,15 +4,17 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { Aviso, Carregando } from '../components/financeiro/ui'
 import { mensagemClara } from '../lib/mensagemClara'
 import { MIN_BUSCA, ocultos, termoDeBusca, textoOcultos } from '../lib/busca'
+import { numeroDoTermo, numeroServico } from '../lib/numeroServico'
+import { numerosDasOperacoes } from '../lib/numeroServicoDb'
 
 // F04 · Busca global. Procura em clientes, cotações e operações usando as políticas da própria pessoa (só aparece o que a função dela
 // deixa ver). A contagem do que existe vem de busca_contagens (só números) e vira "N resultados ocultos pela sua função".
 // Esta versão casa o texto digitado com nome, CNPJ e cidades; a interpretação de frase livre por IA ainda não foi feita.
 
 type Cliente = { id: string; razao_social: string | null; nome_fantasia: string | null; cnpj: string | null }
-type Cotacao = { id: string; cidade_origem: string | null; cidade_destino: string | null; status: string | null; cliente_id: string | null }
+type Cotacao = { id: string; numero_servico: number | null; cidade_origem: string | null; cidade_destino: string | null; status: string | null; cliente_id: string | null }
 type Operacao = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null }
-type Resultado = { termo: string; clientes: Cliente[]; cotacoes: Cotacao[]; operacoes: Operacao[]; ocultosClientes: number; ocultosCotacoes: number }
+type Resultado = { numeros: Map<string, string>; termo: string; clientes: Cliente[]; cotacoes: Cotacao[]; operacoes: Operacao[]; ocultosClientes: number; ocultosCotacoes: number }
 
 type ChamaRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
 
@@ -38,9 +40,10 @@ export default function Busca() {
     try {
       const p = `%${termo}%`
       const rpc = supabase.rpc as unknown as ChamaRpc
+      const numeroBuscado = numeroDoTermo(termo)
       const [cli, cot, cont] = await Promise.all([
         supabase.from('clientes').select('id, razao_social, nome_fantasia, cnpj').or(`razao_social.ilike.${p},nome_fantasia.ilike.${p},cnpj.ilike.${p}`).limit(20),
-        supabase.from('cotacoes').select('id, cidade_origem, cidade_destino, status, cliente_id').or(`cidade_origem.ilike.${p},cidade_destino.ilike.${p}`).limit(20),
+        supabase.from('cotacoes').select('id, numero_servico, cidade_origem, cidade_destino, status, cliente_id').or(numeroBuscado != null ? `cidade_origem.ilike.${p},cidade_destino.ilike.${p},numero_servico.eq.${numeroBuscado}` : `cidade_origem.ilike.${p},cidade_destino.ilike.${p}`).limit(20),
         rpc.call(supabase, 'busca_contagens', { p_termo: termo }),
       ])
       if (cli.error || cot.error) throw cli.error ?? cot.error
@@ -56,7 +59,9 @@ export default function Busca() {
         if (error) throw error
         operacoes = (data ?? []) as Operacao[]
       }
+      const numeros = await numerosDasOperacoes(operacoes.map((o) => o.id)).catch(() => new Map<string, string>())
       setRes({
+        numeros,
         termo,
         clientes,
         cotacoes,
@@ -124,8 +129,8 @@ export default function Busca() {
           </div>
           {vazio && <div className="px-4 py-6 text-sm text-center" style={{ color: 'var(--rbr-muted)' }}>Nada encontrado para "{res.termo}".</div>}
           {res.clientes.map((c) => linha('Cliente', COR_CLI, c.nome_fantasia ?? c.razao_social ?? 'Cliente', c.cnpj ?? 'contrato, contatos e histórico', `/cadastros?aba=clientes&q=${encodeURIComponent(c.nome_fantasia ?? c.razao_social ?? '')}`, `c-${c.id}`))}
-          {res.cotacoes.map((c) => linha('Cotação', COR_COT, `${c.cidade_origem} → ${c.cidade_destino}`, c.status ?? '', '/cotacao', `k-${c.id}`))}
-          {res.operacoes.map((o) => linha('Operação', COR_OP, `Operação ${o.id.slice(0, 8)}`, o.status, `/operacoes?op=${o.id}`, `o-${o.id}`))}
+          {res.cotacoes.map((c) => linha('Cotação', COR_COT, `${numeroServico(c.numero_servico)} · ${c.cidade_origem} → ${c.cidade_destino}`, c.status ?? '', '/cotacao', `k-${c.id}`))}
+          {res.operacoes.map((o) => linha('Operação', COR_OP, `Operação ${res.numeros.get(o.id) ?? o.id.slice(0, 8)}`, o.status, `/operacoes?op=${o.id}`, `o-${o.id}`))}
           {textoOculto && (
             <div className="px-4 py-2.5 text-[12px] font-bold" style={{ background: '#fff4d9', color: '#7a5200' }}>
               {aviso(ocultosTotal)}

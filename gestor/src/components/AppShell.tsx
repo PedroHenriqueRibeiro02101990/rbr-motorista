@@ -12,6 +12,7 @@ import { montarMenu, itemAtivoDoGrupo, type GrupoMenu } from '../lib/menuGrupos'
 import { useProspeccaoTrabAcesso } from '../lib/useProspeccaoTrabAcesso'
 import { visibilidadeTrabalho } from '../lib/prospeccaoTrab'
 import { minhaPessoaId, useAvisosNaoLidos } from '../lib/avisosNaoLidos'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
 
@@ -21,6 +22,7 @@ type AvisoMini = { id: string; tipo: string; referencia_id: string | null; conte
 function PainelSino({ onFechar }: { onFechar: () => void }) {
   const [itens, setItens] = useState<AvisoMini[] | null>(null)
   const nav = useNavigate()
+  const numeroDe = useNumerosOperacoes((itens ?? []).flatMap((i) => (i.referencia_id ? [i.referencia_id] : [])))
   useEffect(() => {
     void minhaPessoaId().then((eu) =>
       eu
@@ -48,7 +50,7 @@ function PainelSino({ onFechar }: { onFechar: () => void }) {
       ) : (
         itens.map((i) => (
           <div key={i.id} className="px-4 py-3 flex flex-col gap-1" style={{ borderTop: '1px solid #eef0f5' }}>
-            <div className="text-[13px] font-extrabold">{i.conteudo}</div>
+            <div className="text-[13px] font-extrabold">{i.referencia_id && <span className="font-mono mr-1.5">{numeroDe(i.referencia_id)}</span>}{i.conteudo}</div>
             <div className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>{new Date(i.criado_em).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}</div>
             {i.referencia_id && (
               <button type="button" onClick={() => { onFechar(); nav('/operacoes?op=' + i.referencia_id) }} className="self-start text-[12px] font-extrabold px-3.5 py-1.5 rounded-[10px] text-white" style={{ background: '#1c2559' }}>

@@ -4,6 +4,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
 import { lerBoleto, formatarLinhaDigitavel } from '@rbr/shared/boleto'
 import { IconCopy } from '../../icons-local'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import {
   type Apoio,
   type Lancamento,
@@ -1114,6 +1115,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
   const [modal, setModal] = useState<'baixa' | 'editar' | 'cobrar' | 'apagar' | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [anexando, setAnexando] = useState(false)
+  const numeroDe = useNumerosOperacoes(l?.operacao_id ? [l.operacao_id] : [])
 
   async function carregar() {
     const [a, b, c, d] = await Promise.all([
@@ -1222,7 +1224,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
         )}
         {l.operacao_id && (
           <Link to={`/operacoes?op=${l.operacao_id}`} className="text-xs font-bold text-[color:var(--rbr-navy)] underline self-start">
-            Ver operação
+            Ver operação {numeroDe(l.operacao_id)}
           </Link>
         )}
 

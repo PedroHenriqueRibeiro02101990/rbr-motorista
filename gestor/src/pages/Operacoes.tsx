@@ -20,7 +20,8 @@ import { PainelSobreposto } from '../components/PainelSobreposto'
 import { ordenarFila } from '@rbr/shared/regrasOperacao'
 import NavegacaoServico from '../components/NavegacaoServico'
 import PassosServico, { FaixaResumo } from '../components/operacao/PassosServico'
-import { codigoCurto, resumoNfes, vizinhos } from '../lib/painelOperacao'
+import { resumoNfes, vizinhos } from '../lib/painelOperacao'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
 import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
@@ -625,6 +626,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const contagem = useMemo(() => contarFilas([...dadosFila.values()], ocultarTestes), [dadosFila, ocultarTestes])
 
   const opAberta = opDaUrl ? (operacoes ?? []).find((o) => o.id === opDaUrl) ?? null : null
+  const numeroDe = useNumerosOperacoes((operacoes ?? []).map((o) => o.id))
 
   const lista = useMemo(() => {
     const placaDe = new Map(veiculos.map((v) => [v.id, v.placa]))
@@ -635,7 +637,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       if (!passaFiltrosLista({ criadaEm: op.created_at, clienteId: op.cliente_id, motoristaId: op.pessoa_alocada_id }, filtrosLista)) return false
       if (!busca.trim()) return true
       const cot = op.cotacaoDetalhe
-      const texto = [op.clienteNome ?? '', cot?.cidade_origem ?? '', cot?.cidade_destino ?? '', cot?.uf_origem ?? '', cot?.uf_destino ?? '', op.id.slice(0, 8)]
+      const texto = [op.clienteNome ?? '', cot?.cidade_origem ?? '', cot?.cidade_destino ?? '', cot?.uf_origem ?? '', cot?.uf_destino ?? '', op.id.slice(0, 8), numeroDe(op.id)]
       const placa = op.veiculo_id ? placaDe.get(op.veiculo_id) : null
       return casaBusca(busca, { texto, placas: placa ? [placa] : [], nfes: nfesPorOp[op.id] ?? [] })
     })
@@ -659,7 +661,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       }
     }
     return saida
-  }, [operacoes, filtro, busca, extras, veiculos, dadosFila, fila, ocultarTestes, nfesPorOp, filtrosLista])
+  }, [operacoes, filtro, busca, extras, veiculos, dadosFila, fila, ocultarTestes, nfesPorOp, filtrosLista, numeroDe])
 
   const opcoesCliente = useMemo(() => {
     const m = new Map<string, string>()
@@ -906,6 +908,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
               >
                 <span className="min-w-0 flex-1">
                   <b className="block text-[15px] truncate text-[color:var(--rbr-navy-dark)]">
+                    <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(op.id)}</span>
                     {op.clienteNome ?? 'Cliente a confirmar'}
                     {ex?.grupo && ex.sequencia != null && (ex.total ?? 1) > 1 ? ` · viagem ${ex.sequencia} de ${ex.total}` : ''}
                   </b>
@@ -969,7 +972,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         const averbacao = averbacoes[op.id]
         return (
           <PainelSobreposto
-            titulo={codigoCurto(op.id)}
+            titulo={numeroDe(op.id)}
             cabecalho={
               <span className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full" style={{ background: badgeBackground(op.status) }}>
                 {STATUS_OPERACAO_LABEL[op.status]}
@@ -1473,7 +1476,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         <Modal titulo="Cancelar operação" onFechar={ocupadoCancel ? () => {} : () => setCancelando(null)} largura="max-w-md">
           <div className="flex flex-col gap-3">
             <div className="text-xs text-[color:var(--rbr-muted)]">
-              {cancelando.clienteNome ?? 'Cliente a confirmar'} · #{cancelando.id.slice(0, 8)}. A carga volta ao saldo da cotação.
+              {cancelando.clienteNome ?? 'Cliente a confirmar'} · {numeroDe(cancelando.id)}. A carga volta ao saldo da cotação.
             </div>
             <Campo label="Motivo (obrigatório)">
               <input

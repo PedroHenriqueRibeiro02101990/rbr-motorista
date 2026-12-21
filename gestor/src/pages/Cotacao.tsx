@@ -6,6 +6,7 @@ import type { ChangeEvent, CSSProperties, DragEvent } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import NavegacaoServico from '../components/NavegacaoServico'
+import { numeroServico } from '../lib/numeroServico'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database, Json } from '@rbr/shared/database.types'
 import { formatMoney, formatDateTime, STATUS_COTACAO_LABEL, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
@@ -2207,7 +2208,7 @@ export default function Cotacao() {
       }
       const valorTotalPdf = multiDestino ? (somaDestinos ?? 0) : (composicao?.valorFinal ?? 0)
       const dados: CotacaoPdfDados = {
-        numero: editingId.slice(0, 8).toUpperCase(),
+        numero: (() => { const n = cotacoes?.find((k) => k.id === editingId)?.numero_servico; return n ? numeroServico(n) : editingId.slice(0, 8).toUpperCase() })(),
         dataEmissao: new Date().toISOString(),
         clienteNome: cliente?.nome_fantasia || cliente?.razao_social || '-',
         clienteDocumento: cliente?.cnpj ? `CNPJ ${cliente.cnpj}` : cliente?.cpf ? `CPF ${cliente.cpf}` : null,
@@ -2416,6 +2417,7 @@ export default function Cotacao() {
         c.uf_origem ?? '',
         c.cidade_destino ?? '',
         c.uf_destino ?? '',
+        numeroServico(c.numero_servico),
         c.nf_remetente_razao_social ?? '',
         c.nf_destinatario_razao_social ?? '',
       ]
@@ -2501,7 +2503,7 @@ export default function Cotacao() {
           pagina
           titulo={
             <>
-              {editingId ? 'Editar cotação' : 'Nova cotação'}
+              {editingId ? `Editar cotação ${numeroServico(cotacoes?.find((k) => k.id === editingId)?.numero_servico)}` : 'Nova cotação'}
               {(form.cidade_origem || form.cidade_destino) && <span className="font-normal text-[color:var(--rbr-muted)]"> · {tituloRota({ ...form, tipo_cotacao: tipoCotacao })}</span>}
             </>
           }
@@ -4859,7 +4861,7 @@ export default function Cotacao() {
                     <IconChevronRight width={16} height={16} style={{ color: 'var(--rbr-muted)' }} />
                   </div>
                 </div>
-                <div className="text-[15px] font-bold mb-1">{tituloRota(c)}</div>
+                <div className="text-[15px] font-bold mb-1"><span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroServico(c.numero_servico)}</span>{tituloRota(c)}</div>
                 <div className="text-xs text-[color:var(--rbr-muted)]">
                   {c.clienteNome ?? 'Cliente a confirmar'} · criada em {formatDateTime(c.created_at)}
                 </div>

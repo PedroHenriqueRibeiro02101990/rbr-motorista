@@ -8,7 +8,7 @@ import { PainelSobreposto } from '../components/PainelSobreposto'
 import NavegacaoServico from '../components/NavegacaoServico'
 import PassosServico from '../components/operacao/PassosServico'
 import EsteiraEmissao, { DesfazerEPrazos, TrocaMotoristaVeiculo } from '../components/operacao/EsteiraEmissao'
-import { codigoCurto } from '../lib/painelOperacao'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mostrarToast, tituloOperacao } from '../lib/toast'
 import { mensagemClara } from '../lib/mensagemClara'
 import ParametrosFiscaisPanel from '../components/operacao/ParametrosFiscaisPanel'
@@ -680,6 +680,7 @@ export default function Fiscal() {
   }
 
   const lista = operacoes ?? []
+  const numeroDe = useNumerosOperacoes(lista.map((o) => o.id))
 
   // Fila do Fiscal (visual aprovado): classifica pelo status da operação e pelos documentos já carregados.
   type FilaFiscal = 'prontas' | 'emissao' | 'erro' | 'devolvidas' | 'concluidas'
@@ -1495,7 +1496,7 @@ export default function Fiscal() {
         <EventoFiscalModal
           operacaoId={evento.op.id}
           acao={evento.acao}
-          contexto={tituloOperacao({ codigo: codigoCurto(evento.op.id), cliente: evento.op.clienteNome, cidadeOrigem: evento.op.cidadeOrigem, ufOrigem: evento.op.ufOrigem, cidadeDestino: evento.op.cidadeDestino, ufDestino: evento.op.ufDestino })}
+          contexto={tituloOperacao({ codigo: numeroDe(evento.op.id), cliente: evento.op.clienteNome, cidadeOrigem: evento.op.cidadeOrigem, ufOrigem: evento.op.ufOrigem, cidadeDestino: evento.op.cidadeDestino, ufDestino: evento.op.ufDestino })}
           onFechar={() => setEvento(null)}
           onConcluido={() => carregarDocumentos([evento.op.id])}
         />
@@ -1503,7 +1504,7 @@ export default function Fiscal() {
       {cancelamento && (
         <CancelarDocumentoModal
           operacaoId={cancelamento.op.id}
-          contexto={tituloOperacao({ codigo: codigoCurto(cancelamento.op.id), cliente: cancelamento.op.clienteNome, cidadeOrigem: cancelamento.op.cidadeOrigem, ufOrigem: cancelamento.op.ufOrigem, cidadeDestino: cancelamento.op.cidadeDestino, ufDestino: cancelamento.op.ufDestino })}
+          contexto={tituloOperacao({ codigo: numeroDe(cancelamento.op.id), cliente: cancelamento.op.clienteNome, cidadeOrigem: cancelamento.op.cidadeOrigem, ufOrigem: cancelamento.op.ufOrigem, cidadeDestino: cancelamento.op.cidadeDestino, ufDestino: cancelamento.op.ufDestino })}
           tipo={cancelamento.tipo}
           ambiente={cancelamento.ambiente}
           chave={cancelamento.chave}
@@ -1555,7 +1556,7 @@ export default function Fiscal() {
           operacaoId={conferencia.op.id}
           tipo={conferencia.tipo}
           titulo={conferencia.tipo === 'cte' ? 'CT-e' : conferencia.tipo === 'mdfe' ? 'MDF-e' : 'NFS-e'}
-          contexto={tituloOperacao({ codigo: codigoCurto(conferencia.op.id), cliente: conferencia.op.clienteNome, cidadeOrigem: conferencia.op.cidadeOrigem, ufOrigem: conferencia.op.ufOrigem, cidadeDestino: conferencia.op.cidadeDestino, ufDestino: conferencia.op.ufDestino })}
+          contexto={tituloOperacao({ codigo: numeroDe(conferencia.op.id), cliente: conferencia.op.clienteNome, cidadeOrigem: conferencia.op.cidadeOrigem, ufOrigem: conferencia.op.ufOrigem, cidadeDestino: conferencia.op.cidadeDestino, ufDestino: conferencia.op.ufDestino })}
           emitindo={emAndamento.has(`${conferencia.op.id}:${conferencia.tipo}`)}
           onCancelar={() => setConferencia(null)}
           onConfirmar={async () => {
@@ -1597,7 +1598,7 @@ export default function Fiscal() {
               <div key={o.id} className="px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3" style={{ borderTop: i ? '1px solid #eef0f5' : undefined, background: problema ? '#fff7f6' : undefined }}>
                 <div className="min-w-0 flex-1">
                   <div className="text-[15px] font-extrabold truncate">
-                    {o.clienteNome ?? 'Cliente a confirmar'} <span className="font-mono text-[11px] font-normal text-[color:var(--rbr-muted)]">{codigoCurto(o.id)}</span>
+                    {o.clienteNome ?? 'Cliente a confirmar'} <span className="font-mono text-[11px] font-normal text-[color:var(--rbr-muted)]">{numeroDe(o.id)}</span>
                     {o.eh_teste && <span className="ml-2 text-[10px] font-bold uppercase" style={{ color: 'var(--rbr-danger)' }}>teste</span>}
                   </div>
                   <div className="text-[12px] truncate" style={{ color: 'var(--rbr-muted)' }}>
@@ -1652,7 +1653,7 @@ export default function Fiscal() {
 
       {!loading && opAberta && (
         <PainelSobreposto
-          titulo={codigoCurto(opAberta.id)}
+          titulo={numeroDe(opAberta.id)}
           cabecalho={
             <>
             <span className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full" style={{ background: 'var(--rbr-navy)' }}>

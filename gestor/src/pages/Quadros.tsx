@@ -5,7 +5,8 @@ import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { haQuanto } from '../components/inicio/util'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 import { PainelSobreposto } from '../components/PainelSobreposto'
-import { codigoCurto } from '../lib/painelOperacao'
+import { numeroServico } from '../lib/numeroServico'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import {
   COLUNAS_COMERCIAL,
   COLUNAS_OPERACAO,
@@ -66,7 +67,7 @@ function Mais({ n }: { n: number }) {
 }
 
 // ------------------------------------------------------------------ Comercial
-type CartaoCom = { id: string; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean }
+type CartaoCom = { id: string; numero: number | null; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean }
 
 function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes: boolean; recarga: number }) {
   const nav = useNavigate()
@@ -81,13 +82,13 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
     void (async () => {
       const { data, error } = await supabase
         .from('cotacoes')
-        .select('id, status, cidade_origem, cidade_destino, origem, valor_total, margem_ajustada, cliente_id, eh_teste, updated_at, perdida_em, cancelada_em, motivo_perda')
+        .select('id, numero_servico, status, cidade_origem, cidade_destino, origem, valor_total, margem_ajustada, cliente_id, eh_teste, updated_at, perdida_em, cancelada_em, motivo_perda')
         .in('status', ['rascunho', 'enviada', 'convertida', 'perdida'])
         .is('cancelada_em', null)
         .order('updated_at', { ascending: false })
         .limit(400)
       if (error) { if (vivo) setErro(error.message); return }
-      const cots = (data ?? []) as unknown as { id: string; status: string; cidade_origem: string | null; cidade_destino: string | null; origem: string | null; valor_total: number | null; margem_ajustada: number | null; cliente_id: string | null; eh_teste: boolean; updated_at: string; perdida_em: string | null; cancelada_em: string | null; motivo_perda: string | null }[]
+      const cots = (data ?? []) as unknown as { id: string; numero_servico: number | null; status: string; cidade_origem: string | null; cidade_destino: string | null; origem: string | null; valor_total: number | null; margem_ajustada: number | null; cliente_id: string | null; eh_teste: boolean; updated_at: string; perdida_em: string | null; cancelada_em: string | null; motivo_perda: string | null }[]
       const ids = [...new Set(cots.map((k) => k.cliente_id).filter((x): x is string => !!x))]
       const clis = ids.length ? ((await supabase.from('clientes').select('id, razao_social, nome_fantasia').in('id', ids)).data ?? []) : []
       const nome = new Map(clis.map((k) => [k.id, nomeCliente(k)]))
@@ -96,7 +97,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
       for (const k of cots) {
         const coluna = colunaComercial(k, agora)
         if (!coluna) continue
-        saida.push({ id: k.id, coluna, cliente: nome.get(k.cliente_id ?? '') ?? 'Cliente', rota: `${k.cidade_origem ?? k.origem ?? '—'} → ${k.cidade_destino ?? '—'}`, valor: Number(k.valor_total ?? 0), margem: k.margem_ajustada, atualizada: k.updated_at, motivo: k.motivo_perda, teste: k.eh_teste })
+        saida.push({ id: k.id, numero: k.numero_servico, coluna, cliente: nome.get(k.cliente_id ?? '') ?? 'Cliente', rota: `${k.cidade_origem ?? k.origem ?? '—'} → ${k.cidade_destino ?? '—'}`, valor: Number(k.valor_total ?? 0), margem: k.margem_ajustada, atualizada: k.updated_at, motivo: k.motivo_perda, teste: k.eh_teste })
       }
       if (vivo) { setCards(saida); setErro(null) }
     })()
@@ -144,7 +145,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                   >
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13px] font-extrabold truncate">{c.cliente}{c.teste ? ' · teste' : ''}</span>
+                        <span className="text-[13px] font-extrabold truncate"><span className="font-mono text-[11px]" style={{ color: '#1c2559' }}>{numeroServico(c.numero)}</span> {c.cliente}{c.teste ? ' · teste' : ''}</span>
                         {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
                       </div>
                       <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
@@ -222,6 +223,7 @@ const COR_DONO: Record<string, { bg: string; fg: string }> = {
 function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number }) {
   const nav = useNavigate()
   const [cards, setCards] = useState<CartaoOp[] | null>(null)
+  const numeroDe = useNumerosOperacoes((cards ?? []).map((c) => c.id))
   const [erro, setErro] = useState<string | null>(null)
 
   useEffect(() => {
@@ -283,7 +285,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
   const cartao = (c: CartaoOp) => (
     <button key={c.id} type="button" onClick={() => nav(`/operacoes?op=${c.id}`)} className={`text-left bg-white rounded-xl px-3 py-2.5 ${SOMBRA}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: '#1c2559' }}>{codigoCurto(c.id).toUpperCase()}{c.teste ? ' · teste' : ''}</span>
+        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: '#1c2559' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
         <span className="flex gap-0.5" title={`Fiscal de saída: ${c.pos.fiscalConcluidas} de 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < c.pos.fiscalConcluidas ? '#1a9b57' : '#cfd5e6' }} />)}
         </span>
