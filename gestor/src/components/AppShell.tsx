@@ -264,14 +264,14 @@ export default function AppShell({
         <main className={`flex-1 w-full px-4 py-5 md:px-7 md:pt-1.5 md:pb-6 ${(pessoa.papel as string) === 'comercial' ? 'pb-24 md:pb-6' : ''}`}>{children}</main>
       </div>
 
-      {/* Celular do vendedor: barra de baixo com Início, Quadro, Clientes e Cotações (Serviços saiu do menu) */}
+      {/* Celular do vendedor: barra de baixo com Início, Prospecção, Cotações (com o Quadro) e Clientes */}
       {(pessoa.papel as string) === 'comercial' && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t grid grid-cols-4 text-[12px] font-bold" style={{ borderColor: 'var(--rbr-border)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t grid grid-flow-col auto-cols-fr text-[12px] font-bold" style={{ borderColor: 'var(--rbr-border)', paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>
           {[
             ['/', 'Início', true],
-            ['/quadros?q=comercial', 'Quadro', false],
+            ...(trabalho.visivel ? [['/prospeccao', 'Prospecção', false]] : []),
+            ['/quadros?q=comercial', 'Cotações', false],
             ['/meus-clientes', 'Clientes', false],
-            ['/cotacao', 'Cotações', false],
           ].map(([to, rotulo, end]) => (
             <NavLink key={to as string} to={to as string} end={end as boolean} className="py-3 text-center" style={({ isActive }) => ({ color: isActive ? '#1c2559' : '#8a91ad' })}>
               {rotulo as string}

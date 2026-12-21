@@ -3,7 +3,7 @@ import { podeVerNoMenu } from './menuPorPapel.ts'
 // Menu novo (decisões de 27/11): Início | Comercial | Operações | Fiscal | Financeiro | Cadastros.
 // Saíram do menu e do sistema: Serviços (a margem foi para o Relatório comercial), Mais, Pré-cotação, Fila do dia, Jornada,
 // Alterações e Metas (telas apagadas; os dados no banco continuam). Busca fica só na barra de cima e Avisos só no sino.
-export type ItemMenu = { to: string; label: string }
+export type ItemMenu = { to: string; label: string; tambem?: string[] }
 export type GrupoMenu = { id: string; label: string; itens: ItemMenu[] }
 
 export type ExtrasMenu = {
@@ -21,8 +21,8 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       label: 'Comercial',
       itens: [
         ...(trabalho?.visivel ? [{ to: '/prospeccao', label: emTeste('Prospecção', trabalho.emTeste) }] : []),
-        { to: '/cotacao', label: 'Cotações' },
-        { to: '/quadros?q=comercial', label: 'Quadro' },
+        // Cotações e Quadro viraram uma tela só (alterna colunas e lista); /cotacao continua existindo para abrir uma cotação.
+        { to: '/quadros?q=comercial', label: 'Cotações', tambem: ['/cotacao'] },
         { to: '/meus-clientes', label: 'Clientes' },
         { to: '/relatorio-comercial', label: 'Relatório' },
       ],
@@ -67,7 +67,10 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
   const decididoFora = new Set(['/prospeccao'])
   // O Quadro de cada grupo só aparece para quem usa a tela principal do grupo (comercial não ganha o Quadro da Operação).
   const pode = (g: GrupoMenu, i: ItemMenu) =>
-    decididoFora.has(i.to) || (podeVerNoMenu(papel, caminho(i.to)) && (caminho(i.to) !== '/quadros' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
+    decididoFora.has(i.to) ||
+    (podeVerNoMenu(papel, caminho(i.to)) &&
+      (i.tambem ?? []).every((t) => podeVerNoMenu(papel, t)) &&
+      (i.label !== 'Quadro' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
   return grupos
     .map((g) => ({ ...g, itens: g.itens.filter((i) => pode(g, i)) }))
     .filter((g) => g.itens.length > 0)
@@ -93,7 +96,7 @@ export function itemAtivo(to: string, pathname: string, search: string): boolean
 
 // Qual item do grupo acende: o mais específico (com filtro) ganha do genérico (/fiscal vs /fiscal?parametros=1).
 export function itemAtivoDoGrupo(g: GrupoMenu, pathname: string, search: string): ItemMenu | null {
-  const ativos = g.itens.filter((i) => itemAtivo(i.to, pathname, search))
+  const ativos = g.itens.filter((i) => itemAtivo(i.to, pathname, search) || (i.tambem ?? []).some((t) => itemAtivo(t, pathname, search)))
   if (ativos.length === 0) return null
   return ativos.sort((a, b) => b.to.length - a.to.length)[0]
 }

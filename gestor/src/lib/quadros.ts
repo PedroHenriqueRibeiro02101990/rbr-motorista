@@ -6,12 +6,14 @@ import { modeloFiscal, type DocFiscal, type EstadoFiscal } from './fiscalV3Model
 import { traduzirErroRepom } from '../../../supabase/functions/_shared/repomEndurecido.ts'
 
 // ---------------------------------------------------------------- Comercial
-export type ColunaComercial = 'novo' | 'cotando' | 'enviada' | 'esperando' | 'ganha' | 'perdida'
+export type ColunaComercial = 'prospeccao' | 'conversa' | 'novo' | 'cotando' | 'enviada' | 'esperando' | 'ganha' | 'perdida'
 export const COLUNAS_COMERCIAL: { id: ColunaComercial; rotulo: string; cor: string; dica: string }[] = [
-  { id: 'novo', rotulo: 'Novo pedido', cor: '#8a93a6', dica: 'Pedido registrado, ainda sem preço' },
+  { id: 'prospeccao', rotulo: 'Prospecção', cor: '#6b7bd6', dica: 'Empresa reservada, ainda sem conversa' },
+  { id: 'conversa', rotulo: 'Em conversa', cor: '#2f9aa8', dica: 'Já conversou: falta criar a cotação' },
+  { id: 'novo', rotulo: 'Criar cotação', cor: '#8a93a6', dica: 'Pedido registrado, ainda sem preço' },
   { id: 'cotando', rotulo: 'Cotando', cor: '#e0a21c', dica: 'Preço sendo montado' },
-  { id: 'enviada', rotulo: 'Proposta enviada', cor: '#1c2559', dica: 'Enviada há menos de 2 dias' },
-  { id: 'esperando', rotulo: 'Esperando cliente', cor: '#b0601a', dica: 'Enviada há 2 dias ou mais, sem resposta' },
+  { id: 'enviada', rotulo: 'Cotação enviada', cor: '#1c2559', dica: 'Enviada há menos de 2 dias' },
+  { id: 'esperando', rotulo: 'Negociação', cor: '#b0601a', dica: 'Enviada há 2 dias ou mais, sem resposta' },
   { id: 'ganha', rotulo: 'Ganha', cor: '#1a9b57', dica: 'Virou operação (últimos 30 dias)' },
   { id: 'perdida', rotulo: 'Perdida', cor: '#d64545', dica: 'Com motivo (últimos 30 dias)' },
 ]
@@ -33,6 +35,15 @@ export function colunaComercial(c: CotQuadro, agora = new Date()): ColunaComerci
   if (c.status === 'rascunho') return Number(c.valor_total ?? 0) > 0 ? 'cotando' : 'novo'
   return null
 }
+
+/** Cartões de Prospecção e Em conversa (empresa reservada ou lead) não são cotação: o cartão anda pelo trabalho da Prospecção. */
+export const ETAPAS_ANTES_DA_COTACAO: readonly ColunaComercial[] = ['prospeccao', 'conversa']
+export type StatusTrabalho = 'reservada' | 'ligar_depois' | 'atendeu'
+/** Reserva sem conversa fica em Prospecção; depois de "atendeu" vai para Em conversa. */
+export const colunaDoTrabalho = (status: string): ColunaComercial | null =>
+  status === 'reservada' || status === 'ligar_depois' ? 'prospeccao' : status === 'atendeu' ? 'conversa' : null
+/** Lead aberto (ainda sem cotação em andamento) fica em Em conversa. */
+export const LEADS_ABERTOS = ['novo', 'em_contato', 'qualificado'] as const
 
 /** Só duas mudanças no Comercial são de pessoa: ganha e perdida. O resto anda sozinho. */
 export function podeMoverComercial(de: ColunaComercial, para: ColunaComercial): boolean {
