@@ -1,4 +1,4 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '@rbr/shared/useAuth'
 import AppShell from './components/AppShell'
 import { TelaEntrada, TelaNovaSenha } from '@rbr/shared/AuthTelas'
@@ -41,6 +41,11 @@ const DEMO_RADAR = import.meta.env.VITE_DEMO_RADAR === 'true'
 // Comercial. Gestor e as outras funções continuam pelo gestor.rbrcargo.com.br.
 const EH_VENDAS = window.location.hostname.startsWith('vendas.') || import.meta.env.VITE_MODO_VENDAS === 'true'
 if (EH_VENDAS) document.title = 'RBR Cargo · Vendas'
+
+// Prévia sem login (VITE_DEMO): rotas em memória, porque a página roda dentro de um quadro isolado sem endereço próprio.
+const Roteador = ({ children }: { children: React.ReactNode }) => import.meta.env.VITE_DEMO === 'true'
+  ? <MemoryRouter initialEntries={['/quadros?q=comercial']}>{children}</MemoryRouter>
+  : <BrowserRouter>{children}</BrowserRouter>
 
 export default function App() {
   const auth = useAuth()
@@ -114,7 +119,7 @@ export default function App() {
 
   return (
     <BiometriaGate userId={auth.session.user.id} onUsarSenha={auth.signOut}>
-    <BrowserRouter>
+    <Roteador>
       <Routes>
         {/* Radar (prospecção ativa): tela própria, com menu lateral próprio; quem pode ver é decidido dentro dele (flag + usuário do Pedro). */}
         <Route path="/radar/*" element={<RadarApp papel={pessoa.papel} pessoaId={pessoa.id} />} />
@@ -154,7 +159,7 @@ export default function App() {
       </AppShell>
         } />
       </Routes>
-    </BrowserRouter>
+    </Roteador>
     </BiometriaGate>
   )
 }

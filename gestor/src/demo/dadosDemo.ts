@@ -1,0 +1,55 @@
+// @ts-nocheck
+// Dados INVENTADOS da prévia sem login (VITE_DEMO=true). Nenhuma chamada vai ao banco real; empresas, pessoas e valores são fictícios.
+// Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
+export const USER = '11111111-1111-4111-8111-111111111111'
+const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
+const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o, cidade_destino: d, origem: null, valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
+export const FX = {
+  parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
+  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }],
+  clientes: [
+    { id: 'c1', razao_social: 'Logik Transportes', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
+    { id: 'c2', razao_social: 'Radiomex', nome_fantasia: null, cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
+    { id: 'c3', razao_social: 'Consórcio Manancial', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: null, condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 120) },
+    { id: 'c4', razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
+  ],
+  cotacoes: [
+    cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte', 'Caçapava', 18400, { updated_at: h(10), created_at: h(24 * 12) }),
+    cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte', 'Contagem', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8) }),
+    cot('k3', 425, 'rascunho', 'c4', 'São Paulo', 'Londrina', 0, { created_at: h(24 * 63) }),
+    cot('k4', 412, 'convertida', 'c2', 'Belo Horizonte', 'São Paulo', 22000, { created_at: h(24 * 41) }),
+    cot('k5', 409, 'perdida', 'c4', 'Campinas', 'Curitiba', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
+  ],
+  leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Agro Sul Grãos', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
+}
+const item = (cnpj, empresa, mun, uf, seg, nota, extra = {}) => ({ cnpj, empresa, razao_social: empresa, municipio: mun, uf, segmento: seg, porte: 'Médio', nota, classe: null, telefone: '4330000000', whatsapp: '43900000000', email: 'contato@exemplo.com.br', site: 'www.exemplo.com.br', veiculo: null, status: 'livre', ...extra })
+let modoConv = 'ia' // 'ia' = sugestão da IA pronta; 'modelo' = IA desligada; 'fila' = pedido na fila
+const MSGS = [
+  { quando: h(30), direcao: 'nos', canal: 'ligacao', de: null, texto: 'Atendeu: Carla (compras). Pediu para mandar e-mail.' },
+  { quando: h(29), direcao: 'nos', canal: 'email', de: null, texto: 'Oi Carla, tudo bem?\n\nSou da RBR Cargo. A gente atende indústria da região com caminhoneiros parceiros credenciados e homologados.' },
+  { quando: h(2), direcao: 'eles', canal: 'email', de: 'Carla Menezes <compras@agrosul.ind.br>', texto: 'Oi, temos uma carga de grãos para Santos semana que vem, conseguem cotar? São uns 30 mil kg, carreta graneleira.' },
+]
+export const RPC = {
+  prospeccao_trab_conversa: () => ({
+    mensagens: [...MSGS].reverse(),
+    sugestao: modoConv === 'ia' ? { id: 's1', status: 'ok', criado_em: h(1), motivo: 'Pediu cotação: pede só o que falta, no máximo 2 perguntas.', texto: 'Fechou, Carla!\n\nPara já te devolver a cotação certinha, me confirma só:\n1) Endereço de coleta em Londrina e porto de entrega em Santos;\n2) Valor aproximado da mercadoria e o CNPJ.\n\nSe preferir, me chama no WhatsApp.' }
+      : modoConv === 'fila' ? { id: 's2', status: 'pendente', criado_em: h(0), motivo: null, texto: null } : null,
+  }),
+  prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
+  current_papel: () => 'gestor_rbr',
+  prospeccao_eh_pedro: () => true,
+  prospeccao_trab_acesso: () => ({ papel: 'gestor', em_teste: true }),
+  prospeccao_trab_quadro: () => [
+    { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
+    { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
+    { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
+  ],
+  prospeccao_trab_resumo: () => ({ dias: 7, base: { total: 66652, livres_agora: 61890, nao_contatar: 112 }, funil: { virou_lead: 3 },
+    por_pessoa: [{ pessoa_id: 'a', nome: 'Pedro', ligacoes: 31, whatsapp: 12, emails: 9, atendeu: 11, sem_interesse: 6, reservas_abertas: 14, leads: 2 }, { pessoa_id: 'b', nome: 'José Carlos', ligacoes: 24, whatsapp: 8, emails: 14, atendeu: 7, sem_interesse: 4, reservas_abertas: 9, leads: 1 }] }),
+  prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
+  prospeccao_trab_fila: () => ({
+    horario_ok: true, reservas_abertas: 2, reservas_max: 30,
+    minhas: [item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }), item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'reservada' })],
+    livres: [item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74)],
+  }),
+}
