@@ -17,7 +17,7 @@ const FX = {
   ],
   cotacoes: [
     cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte', 'Caçapava', 18400, { updated_at: h(10), created_at: h(24 * 12) }),
-    cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte', 'Contagem', 42000, { updated_at: h(80), created_at: h(24 * 8) }),
+    cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte', 'Contagem', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8) }),
     cot('k3', 425, 'rascunho', 'c4', 'São Paulo', 'Londrina', 0, { created_at: h(24 * 63) }),
     cot('k4', 412, 'convertida', 'c2', 'Belo Horizonte', 'São Paulo', 22000, { created_at: h(24 * 41) }),
     cot('k5', 409, 'perdida', 'c4', 'Campinas', 'Curitiba', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
@@ -33,6 +33,7 @@ const RPC = {
     { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
     { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
   ],
+  prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
   prospeccao_trab_fila: () => ({
     horario_ok: true, reservas_abertas: 2, reservas_max: 30,
     minhas: [item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }), item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'reservada' })],
@@ -82,8 +83,18 @@ async function rodar(browser, nome, vp, rotas) {
     ['5-clientes', '/meus-clientes'],
     ['6-relatorio', '/quadros?q=comercial', async (p) => { await p.getByText('📊 Relatório').click(); await p.waitForTimeout(800) }],
     ['7-config', '/configuracoes'],
+    ['8-lead-cotacao', '/prospeccao', async (p) => {
+      await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(300)
+      await p.getByRole('button', { name: 'Virou lead' }).click()
+      await p.getByLabel('Nome de quem conversou').fill('Marcos (compras)')
+      await p.getByPlaceholder('Anotação').fill('Quer cotar 2 cargas por semana de Londrina para SP')
+      await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(2500)
+      const t = p.locator('textarea').filter({ hasText: 'Lead da Prospecção' }).first()
+      if (await t.count()) await t.scrollIntoViewIfNeeded()
+    }],
   ]
   await rodar(browser, 'mobile', { width: 390, height: 800 }, rotas)
   await rodar(browser, 'desktop', { width: 1100, height: 760 }, rotas)
+  await rodar(browser, 'largo', { width: 1800, height: 700 }, [['1-quadro', '/quadros?q=comercial']])
   await browser.close()
 })()
