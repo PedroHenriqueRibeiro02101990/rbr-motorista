@@ -20,6 +20,8 @@ import Busca from './pages/Busca'
 import Quadros from './pages/Quadros'
 import Lote from './pages/Lote'
 import RelatorioComercial from './pages/RelatorioComercial'
+import ProspeccaoTrabalho from './pages/ProspeccaoTrabalho'
+import { useProspeccaoTrabAcesso } from './lib/useProspeccaoTrabAcesso'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
 import LinkMotorista from './pages/LinkMotorista'
@@ -140,7 +142,7 @@ export default function App() {
           <Route path="/operacoes/lote/:cotacaoId" element={<Lote />} />
           <Route path="/relatorio-comercial" element={<RelatorioComercial />} />
           <Route path="/meus-clientes" element={<MeusClientes />} />
-          <Route path="/prospeccao" element={<Navigate to="/radar" replace />} />
+          <Route path="/prospeccao" element={<RotaProspeccao papel={pessoa.papel} />} />
           <Route path="/risco" element={<Risco />} />
           <Route path="/cadastros" element={<Cadastros />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -151,4 +153,12 @@ export default function App() {
     </BrowserRouter>
     </BiometriaGate>
   )
+}
+
+// Prospecção (trabalho do comercial): o banco diz se esta pessoa pode ver; sem permissão volta para o início.
+function RotaProspeccao({ papel }: { papel: string | null | undefined }) {
+  const { acesso, carregando } = useProspeccaoTrabAcesso(papel)
+  if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
+  if (!acesso?.papel) return <Navigate to="/" replace />
+  return <ProspeccaoTrabalho acesso={acesso} />
 }

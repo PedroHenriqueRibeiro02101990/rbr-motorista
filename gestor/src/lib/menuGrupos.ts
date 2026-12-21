@@ -7,27 +7,24 @@ export type ItemMenu = { to: string; label: string }
 export type GrupoMenu = { id: string; label: string; itens: ItemMenu[] }
 
 export type ExtrasMenu = {
-  radar?: { visivel: boolean; emTeste: boolean }
-  central?: { visivel: boolean; emTeste: boolean; fila: boolean }
+  trabalho?: { visivel: boolean; emTeste: boolean }
 }
 
 const emTeste = (rotulo: string, teste: boolean) => (teste ? `${rotulo} (em teste)` : rotulo)
 
 export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu = {}): GrupoMenu[] {
-  const { radar, central } = extras
+  const { trabalho } = extras
   const grupos: GrupoMenu[] = [
     { id: 'inicio', label: 'Início', itens: [{ to: '/', label: 'Início' }] },
     {
       id: 'comercial',
       label: 'Comercial',
       itens: [
+        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: emTeste('Prospecção', trabalho.emTeste) }] : []),
         { to: '/cotacao', label: 'Cotações' },
         { to: '/quadros?q=comercial', label: 'Quadro' },
         { to: '/meus-clientes', label: 'Clientes' },
         { to: '/relatorio-comercial', label: 'Relatório' },
-        ...(radar?.visivel ? [{ to: '/radar', label: emTeste('Prospecção', radar.emTeste) }] : []),
-        ...(central?.visivel ? [{ to: '/central', label: emTeste('Robôs', central.emTeste) }] : []),
-        ...(central?.fila ? [{ to: '/fila-sdr', label: emTeste('Para ligar', central.emTeste) }] : []),
       ],
     },
     {
@@ -66,8 +63,8 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       ],
     },
   ]
-  // Radar, Central e Fila do SDR já são decididos pelo banco (extras); o resto segue o menu por papel.
-  const decididoFora = new Set(['/radar', '/central', '/fila-sdr'])
+  // A Prospecção é decidida pelo banco (extras); Radar, Robôs e Para ligar agora ficam dentro dela, na aba Controle (só gestor).
+  const decididoFora = new Set(['/prospeccao'])
   // O Quadro de cada grupo só aparece para quem usa a tela principal do grupo (comercial não ganha o Quadro da Operação).
   const pode = (g: GrupoMenu, i: ItemMenu) =>
     decididoFora.has(i.to) || (podeVerNoMenu(papel, caminho(i.to)) && (caminho(i.to) !== '/quadros' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
