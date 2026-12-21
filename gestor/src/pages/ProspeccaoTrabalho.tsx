@@ -125,7 +125,7 @@ function Cartao({ i, agora, aberto, onAbrir, onFeito, aviso, podeEditar }: { i: 
   const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
   async function lead() {
     setOcupado(true)
-    try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.'); nav('/cotacao') } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+    try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.'); nav('/cotacao?nova=1') } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
 
   return (
@@ -145,6 +145,7 @@ function Cartao({ i, agora, aberto, onAbrir, onFeito, aviso, podeEditar }: { i: 
             {ligar ? <a href={ligar} className="px-3 py-2 rounded-[10px] text-sm font-bold text-white" style={{ background: '#1c2559' }}>Ligar</a> : <span className="text-xs text-[color:var(--rbr-muted)] self-center">Sem telefone válido</span>}
             {zap && <a href={zap} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#e4f6e9', color: '#14532d' }}>WhatsApp</a>}
             {mail && <a href={mail} className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#eef0fa', color: '#1c2559' }}>E-mail</a>}
+            <Link to="/cotacao?nova=1" className="px-3 py-2 rounded-[10px] text-sm font-bold" style={{ background: '#fff4d6', color: '#7a5a00' }}>+ Nova cotação</Link>
             {i.site && <a href={/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`} target="_blank" rel="noopener noreferrer" className="px-3 py-2 rounded-[10px] text-sm font-semibold underline text-[color:var(--rbr-navy)]">Site</a>}
           </div>
           {podeEditar ? (<>
