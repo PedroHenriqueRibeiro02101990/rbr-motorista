@@ -661,13 +661,14 @@ export default function Cotacao() {
   // ?nova=1 (Quadro, Prospecção, Clientes) abre o formulário de nova cotação, uma vez; &cliente=<id> já vem com o cliente escolhido.
   const novaDaUrl = params.get('nova') === '1'
   const clienteDaUrl = params.get('cliente')
+  const obsDaUrl = params.get('obs') // texto vindo de um lead da Prospecção (empresa, CNPJ, contato, anotação)
   const abriuNovaDaUrl = useRef(false)
   useEffect(() => {
     if (!novaDaUrl || abriuNovaDaUrl.current || !cotacoes) return
     abriuNovaDaUrl.current = true
     abrirNovaCotacao()
-    if (clienteDaUrl) setForm((f) => (f ? { ...f, cliente_id: clienteDaUrl } : f))
-  }, [novaDaUrl, clienteDaUrl, cotacoes]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (clienteDaUrl || obsDaUrl) setForm((f) => (f ? { ...f, ...(clienteDaUrl ? { cliente_id: clienteDaUrl } : {}), ...(obsDaUrl ? { observacoes: obsDaUrl.slice(0, 1000) } : {}) } : f))
+  }, [novaDaUrl, clienteDaUrl, obsDaUrl, cotacoes]) // eslint-disable-line react-hooks/exhaustive-deps
   const { confirmacao, rodar: rodarAcao, ocupado: ocupadoAcao } = useConfirmacao()
   const [tipoCotacao, setTipoCotacao] = useState<TipoCotacaoValor>('carga_unica')
   const [qtdVeiculos, setQtdVeiculos] = useState(2)

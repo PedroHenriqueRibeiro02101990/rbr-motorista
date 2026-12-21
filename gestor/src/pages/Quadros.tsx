@@ -44,6 +44,8 @@ function nomeCliente(c?: { razao_social: string | null; nome_fantasia: string | 
   return c?.nome_fantasia || c?.razao_social || 'Cliente'
 }
 const idade = (iso: string) => haQuanto(iso).replace(/^há /, '')
+// Cotação aberta sem mexer há 3 dias ou mais: o gestor cobra a equipe por aqui.
+const parado = (iso: string) => Date.now() - new Date(iso).getTime() >= 3 * 86_400_000
 
 function Coluna({ rotulo, n, trava, perigo, alvo, onSoltar, children }: { rotulo: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState(false)
@@ -190,9 +192,10 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-bold" style={{ color: '#B8863B', fontFamily: 'Archivo, sans-serif' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
-                        {gestor && c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={`Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
+                        {c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={gestor ? `Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%` : `Margem ${f.nome}`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
                       </div>
                       <b className="block text-[13px] truncate">{c.cliente}</b>
+                      {aberta && parado(c.atualizada) && <span className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>parada há {idade(c.atualizada)}</span>}
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{c.coluna === 'perdida' ? `Perdida: ${MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'sem motivo'}` : c.coluna === 'ganha' ? 'Carga fechada · virou operação' : `${c.rota}${c.valor > 0 ? ` · ${formatMoney(c.valor)}` : ' · sem preço'}`}</small>
                     </button>
                     {aberta && (

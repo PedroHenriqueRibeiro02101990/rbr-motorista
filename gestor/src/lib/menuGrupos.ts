@@ -18,11 +18,12 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       id: 'comercial',
       label: 'Comercial',
       itens: [
-        // Protótipo aprovado (19/12): Quadro | Prospecção · Meu dia | Clientes. Cotações e Quadro são uma tela só (colunas ou lista);
-        // /cotacao continua existindo para abrir uma cotação. O Relatório é um botão dentro do Quadro.
-        { to: '/quadros?q=comercial', label: 'Quadro', tambem: ['/cotacao', '/relatorio-comercial'] },
+        // Decisão do Pedro (21/12): Comercial = Quadro, Cotações, Relatório (mais Prospecção · Meu dia quando liberada).
+        // Cliente não é mais item do menu: fica só em Cadastros e aparece na cotação e no Quadro.
+        { to: '/quadros?q=comercial', label: 'Quadro', tambem: ['/cotacao'] },
         ...(trabalho?.visivel ? [{ to: '/prospeccao', label: 'Prospecção · Meu dia' }] : []),
-        { to: '/meus-clientes', label: 'Clientes' },
+        { to: '/quadros?q=comercial&vista=lista', label: 'Cotações', tambem: ['/cotacao'] },
+        { to: '/relatorio-comercial', label: 'Relatório' },
       ],
     },
     {

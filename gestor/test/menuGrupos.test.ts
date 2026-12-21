@@ -33,7 +33,7 @@ test('Prospecção · Meu dia só aparece quando o banco libera, vem depois do Q
   assert.ok(!rotas('gestor_rbr').includes('/prospeccao'))
   const m = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true } })
   const com = m.find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção · Meu dia', 'Clientes'])
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção · Meu dia', 'Cotações', 'Relatório'])
   assert.equal(com[1].to, '/prospeccao')
   const c = montarMenu('comercial', { trabalho: { visivel: true, emTeste: false } }).find((g) => g.id === 'comercial')!.itens
   assert.equal(c[1].label, 'Prospecção · Meu dia')
@@ -53,18 +53,20 @@ test('no Fiscal, Parâmetros ganha de Emitir quando o filtro está na barra', ()
   assert.equal(itemAtivoDoGrupo(fiscal, '/fiscal', '')?.label, 'Emitir')
 })
 
-test('Cotações e Quadro são um item só (Quadro); o Relatório é botão dentro dele; só quem usa cotação o vê', () => {
+test('Comercial = Quadro, Cotações, Relatório (Clientes saiu do menu); só quem usa cotação o vê', () => {
   const com = montarMenu('gestor_rbr').find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Clientes'])
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Cotações', 'Relatório'])
   assert.equal(com[0].to, '/quadros?q=comercial')
+  assert.ok(!com.some((i) => i.to === '/meus-clientes'))
   assert.ok(montarMenu('comercial').find((g) => g.id === 'comercial')!.itens.some((i) => i.label === 'Quadro'))
   assert.ok(!montarMenu('operacao').some((g) => g.id === 'comercial'))
   assert.ok(!montarMenu('fiscal').some((g) => g.id === 'comercial'))
 })
 
-test('estando em /cotacao ou no relatório, o item Quadro acende', () => {
+test('Quadro e Cotações acendem separados; /cotacao acende Cotações', () => {
   const com = montarMenu('gestor_rbr').find((g) => g.id === 'comercial')!
-  assert.equal(itemAtivoDoGrupo(com, '/cotacao', '?id=1')?.label, 'Quadro')
-  assert.equal(itemAtivoDoGrupo(com, '/relatorio-comercial', '')?.label, 'Quadro')
+  assert.equal(itemAtivoDoGrupo(com, '/cotacao', '?id=1')?.label, 'Cotações')
+  assert.equal(itemAtivoDoGrupo(com, '/quadros', '?q=comercial&vista=lista')?.label, 'Cotações')
+  assert.equal(itemAtivoDoGrupo(com, '/relatorio-comercial', '')?.label, 'Relatório')
   assert.equal(itemAtivoDoGrupo(com, '/quadros', '?q=comercial')?.label, 'Quadro')
 })

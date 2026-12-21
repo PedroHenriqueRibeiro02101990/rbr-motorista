@@ -135,7 +135,9 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   async function salvar() {
     if (resultado === 'virou_lead') {
       setOcupado(true)
-      try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.'); nav('/cotacao?nova=1') } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+      try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.')
+        const obs = [`Lead da Prospecção: ${i.empresa} (CNPJ ${i.cnpj})`, contato && `Contato: ${contato}`, tel && `Telefone: ${formatarTelefone(tel)}`, i.email && `E-mail: ${i.email}`, nota && `Conversa: ${nota}`].filter(Boolean).join('. ')
+        nav(`/cotacao?nova=1&obs=${encodeURIComponent(obs)}`) } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
       return
     }
     const r = resultado
