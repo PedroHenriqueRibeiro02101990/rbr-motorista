@@ -36,3 +36,16 @@ export async function lerResumo(dias: number): Promise<Resumo> {
   const { data, error } = await db.rpc('prospeccao_trab_resumo', { p_dias: dias }); falha(error)
   return data as Resumo
 }
+
+/** Conversa + sugestão. Se a função ainda não foi aplicada no banco, devolve vazio (a ficha usa o modelo, sem erro na tela). */
+export async function lerConversa(cnpj: string): Promise<import('./prospeccaoTrab').Conversa> {
+  const { data, error } = await db.rpc('prospeccao_trab_conversa', { p_cnpj: cnpj })
+  if (error || !data) return { mensagens: [], sugestao: null }
+  return data as import('./prospeccaoTrab').Conversa
+}
+export async function pedirSugestao(cnpj: string, tipo: 'resposta' | 'primeiro_contato', instrucao?: string): Promise<void> {
+  falha((await db.rpc('prospeccao_trab_pedir_sugestao', { p_cnpj: cnpj, p_tipo: tipo, p_instrucao: instrucao || null })).error)
+}
+export async function dispensarSugestao(id: string): Promise<void> {
+  falha((await db.rpc('prospeccao_trab_sugestao_dispensar', { p_id: id })).error)
+}

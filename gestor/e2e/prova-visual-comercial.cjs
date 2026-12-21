@@ -25,7 +25,19 @@ const FX = {
   leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Agro Sul Grãos', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
 }
 const item = (cnpj, empresa, mun, uf, seg, nota, extra = {}) => ({ cnpj, empresa, razao_social: empresa, municipio: mun, uf, segmento: seg, porte: 'Médio', nota, classe: null, telefone: '4330000000', whatsapp: '43900000000', email: 'contato@exemplo.com.br', site: 'www.exemplo.com.br', veiculo: null, status: 'livre', ...extra })
+let modoConv = 'ia' // 'ia' = sugestão da IA pronta; 'modelo' = IA desligada; 'fila' = pedido na fila
+const MSGS = [
+  { quando: h(30), direcao: 'nos', canal: 'ligacao', de: null, texto: 'Atendeu: Carla (compras). Pediu para mandar e-mail.' },
+  { quando: h(29), direcao: 'nos', canal: 'email', de: null, texto: 'Oi Carla, tudo bem?\n\nSou da RBR Cargo. A gente atende indústria da região com caminhoneiros parceiros credenciados e homologados.' },
+  { quando: h(2), direcao: 'eles', canal: 'email', de: 'Carla Menezes <compras@agrosul.ind.br>', texto: 'Oi, temos uma carga de grãos para Santos semana que vem, conseguem cotar? São uns 30 mil kg, carreta graneleira.' },
+]
 const RPC = {
+  prospeccao_trab_conversa: () => ({
+    mensagens: [...MSGS].reverse(),
+    sugestao: modoConv === 'ia' ? { id: 's1', status: 'ok', criado_em: h(1), motivo: 'Pediu cotação: pede só o que falta, no máximo 2 perguntas.', texto: 'Fechou, Carla!\n\nPara já te devolver a cotação certinha, me confirma só:\n1) Endereço de coleta em Londrina e porto de entrega em Santos;\n2) Valor aproximado da mercadoria e o CNPJ.\n\nSe preferir, me chama no WhatsApp.' }
+      : modoConv === 'fila' ? { id: 's2', status: 'pendente', criado_em: h(0), motivo: null, texto: null } : null,
+  }),
+  prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
   current_papel: () => 'gestor_rbr',
   prospeccao_trab_acesso: () => ({ papel: 'gestor', em_teste: true }),
   prospeccao_trab_quadro: () => [
@@ -80,6 +92,10 @@ async function rodar(browser, nome, vp, rotas) {
     ['2-lista', '/quadros?q=comercial&vista=lista'],
     ['3-meudia', '/prospeccao'],
     ['4-ficha', '/prospeccao', async (p) => { await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(300) }],
+    ['4a-ficha-ia', '/prospeccao', async (p) => { modoConv = 'ia'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) }],
+    ['4b-ficha-editar', '/prospeccao', async (p) => { modoConv = 'ia'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Usar e editar' }).click(); await p.waitForTimeout(300); await p.getByLabel('Assunto').scrollIntoViewIfNeeded() }],
+    ['4c-ficha-modelo', '/prospeccao', async (p) => { modoConv = 'modelo'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) }],
+    ['4d-ficha-na-fila', '/prospeccao', async (p) => { modoConv = 'modelo'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Outra versão' }).click(); await p.waitForTimeout(700); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded() }],
     ['5-clientes', '/meus-clientes'],
     ['6-relatorio', '/quadros?q=comercial', async (p) => { await p.getByText('📊 Relatório').click(); await p.waitForTimeout(800) }],
     ['7-config', '/configuracoes'],

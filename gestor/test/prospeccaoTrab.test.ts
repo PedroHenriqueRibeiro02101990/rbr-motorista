@@ -38,3 +38,20 @@ test('"ligar depois" padrão é amanhã às 9h', () => {
   const d = amanhaNove(new Date(2026, 11, 19, 15, 30))
   assert.equal(d.getDate(), 20); assert.equal(d.getHours(), 9); assert.equal(d.getMinutes(), 0)
 })
+
+import { rascunhoModelo, resumoConversa, MODELOS_TEXTO } from '../src/lib/prospeccaoTrab.ts'
+test('rascunhoModelo: sem resposta é primeiro contato; pedido de cotação pede dados; resposta simples agradece', () => {
+  assert.equal(rascunhoModelo([]).assunto, MODELOS_TEXTO.primeiro.assunto)
+  assert.equal(rascunhoModelo([{ quando: '2026-12-20T10:00:00Z', direcao: 'nos', canal: 'ligacao', de: null, texto: 'ligou' }]).assunto, MODELOS_TEXTO.primeiro.assunto)
+  assert.equal(rascunhoModelo([{ quando: '2026-12-21T10:00:00Z', direcao: 'eles', canal: 'email', de: 'a@b.com', texto: 'Conseguem cotar uma carga para Curitiba?' }]).assunto, MODELOS_TEXTO.cotacao.assunto)
+  assert.equal(rascunhoModelo([{ quando: '2026-12-21T10:00:00Z', direcao: 'eles', canal: 'email', de: 'a@b.com', texto: 'Obrigado, por ora não.' }]).assunto, MODELOS_TEXTO.agradecer.assunto)
+})
+test('resumoConversa junta só o que eles disseram, cortado', () => {
+  const m = [{ quando: '2', direcao: 'eles' as const, canal: 'email', de: null, texto: 'Carga  para\nCuritiba' }, { quando: '1', direcao: 'nos' as const, canal: 'email', de: null, texto: 'oi' }]
+  assert.equal(resumoConversa(m), 'Carga para Curitiba')
+  assert.ok(resumoConversa([{ ...m[0], texto: 'x'.repeat(900) }]).length <= 400)
+})
+test('linkEmail com corpo', () => {
+  assert.equal(linkEmail('a@b.com', 'Oi', 'Texto 1'), 'mailto:a@b.com?subject=Oi&body=Texto%201')
+  assert.equal(linkEmail('inválido', 'Oi'), null)
+})

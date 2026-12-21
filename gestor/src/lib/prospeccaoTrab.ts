@@ -44,9 +44,11 @@ export const linkWhatsapp = (s: string | null | undefined, texto?: string) => {
   const d = telefoneNacional(s)
   return d ? `https://wa.me/55${d}${texto ? `?text=${encodeURIComponent(texto)}` : ''}` : null
 }
-export const linkEmail = (e: string | null | undefined, assunto?: string) => {
+export const linkEmail = (e: string | null | undefined, assunto?: string, corpo?: string) => {
   const v = (e ?? '').trim()
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? `mailto:${v}${assunto ? `?subject=${encodeURIComponent(assunto)}` : ''}` : null
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) return null
+  const q = [assunto && `subject=${encodeURIComponent(assunto)}`, corpo && `body=${encodeURIComponent(corpo)}`].filter(Boolean).join('&')
+  return `mailto:${v}${q ? `?${q}` : ''}`
 }
 
 export function rotuloStatus(s: ItemTrab['status']): string {
@@ -62,4 +64,35 @@ export const visibilidadeTrabalho = (a: Acesso | null) => ({ visivel: !!a?.papel
 /** Data/hora padrão para "ligar depois": amanhã às 9h (hora local de quem usa). */
 export function amanhaNove(agora: Date): Date {
   const d = new Date(agora); d.setDate(d.getDate() + 1); d.setHours(9, 0, 0, 0); return d
+}
+
+/** Conversa da empresa (toques registrados + e-mails da caixa), mais nova primeiro, e a sugestão de texto mais recente. */
+export type MsgConversa = { quando: string; direcao: 'nos' | 'eles'; canal: string; de: string | null; texto: string }
+export type SugestaoIA = { id: string; status: 'pendente' | 'lendo' | 'ok' | 'erro'; texto: string | null; motivo: string | null; criado_em: string }
+export type Conversa = { mensagens: MsgConversa[]; sugestao: SugestaoIA | null }
+
+export const MODELOS_TEXTO = {
+  primeiro: { assunto: 'Carga fechada saindo de SP', corpo: 'Oi, tudo bem?\n\nSou da RBR Cargo. Atendemos indústria da região com caminhoneiros parceiros credenciados e homologados.\n\nSe fizer sentido, queria entrar na lista de cotação de vocês.' },
+  cotacao: { assunto: 'Dados para a cotação', corpo: 'Fechou!\n\nPara cotar certinho, me passa: origem, destino, tipo de carga e peso, veículo, valor da mercadoria e CNPJ.\n\nSe preferir, me chama no WhatsApp.' },
+  agradecer: { assunto: 'Obrigado pelo retorno', corpo: 'Combinado, obrigado pelo retorno! Fico à disposição.' },
+} as const
+
+const PEDE_COTACAO = /cota[cç][aã]o|cotar|or[cç]amento|frete|pre[cç]o|valor|quanto/i
+
+/**
+ * Rascunho de modelo (SEM IA) para a ficha nunca ficar vazia: sem resposta do cliente é o primeiro contato;
+ * se a última mensagem for do cliente e falar de cotação/preço, pede os dados; senão agradece. Quem escreve de verdade é a IA, quando ligada.
+ */
+export function rascunhoModelo(msgs: MsgConversa[]): { assunto: string; corpo: string; motivo: string } {
+  const ultima = msgs[0]
+  if (!msgs.some((m) => m.direcao === 'eles')) return { ...MODELOS_TEXTO.primeiro, motivo: 'Primeiro contato: ainda não houve resposta deles.' }
+  if (ultima?.direcao === 'eles' && PEDE_COTACAO.test(ultima.texto)) return { ...MODELOS_TEXTO.cotacao, motivo: 'Pediram cotação: peça só o que falta, no máximo 2 perguntas.' }
+  if (ultima?.direcao === 'eles') return { ...MODELOS_TEXTO.agradecer, motivo: 'Responderam: agradeça e deixe a porta aberta.' }
+  return { ...MODELOS_TEXTO.primeiro, motivo: 'Nós falamos por último: retome o contato.' }
+}
+
+/** Texto da conversa para a observação da cotação: só o que eles disseram por último, curto. */
+export function resumoConversa(msgs: MsgConversa[], max = 400): string {
+  const eles = msgs.filter((m) => m.direcao === 'eles').slice(0, 2).map((m) => m.texto.replace(/\s+/g, ' ').trim()).filter(Boolean)
+  return eles.join(' | ').slice(0, max)
 }

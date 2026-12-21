@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { SEGMENTOS_RADAR } from '../lib/radar'
 import {
-  RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, retornoVencido, rotuloStatus,
-  type Acesso, type FilaTrab, type ItemTrab, type Resultado,
+  RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, resumoConversa, retornoVencido, rotuloStatus,
+  type Acesso, type Conversa, type FilaTrab, type ItemTrab, type Resultado,
 } from '../lib/prospeccaoTrab'
-import { lerFila, lerResumo, liberar, pegar, registrar, virarLead, type Resumo } from '../lib/prospeccaoTrabDb'
+import { dispensarSugestao, lerConversa, lerFila, lerResumo, liberar, pedirSugestao, pegar, registrar, virarLead, type Resumo } from '../lib/prospeccaoTrabDb'
 
 // Prospecção · Meu dia (protótipo aprovado de 19/12): fila do dia pela nota, ficha com ligar / WhatsApp / e-mail, resultado e anotação,
 // reserva por pessoa. O banco decide tudo (papel, reserva, não contatar, horário); a tela só mostra.
@@ -124,6 +124,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   const [quando, setQuando] = useState('')
   const [contato, setContato] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [conversa, setConversa] = useState<Conversa>({ mensagens: [], sugestao: null })
   const tel = i.telefone ?? i.whatsapp
   const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA), mail = linkEmail(i.email, 'Transporte de cargas - RBR Cargo')
   const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
@@ -136,7 +137,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
     if (resultado === 'virou_lead') {
       setOcupado(true)
       try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.')
-        const obs = [`Lead da Prospecção: ${i.empresa} (CNPJ ${i.cnpj})`, contato && `Contato: ${contato}`, tel && `Telefone: ${formatarTelefone(tel)}`, i.email && `E-mail: ${i.email}`, nota && `Conversa: ${nota}`].filter(Boolean).join('. ')
+        const obs = [`Lead da Prospecção: ${i.empresa} (CNPJ ${i.cnpj})`, contato && `Contato: ${contato}`, tel && `Telefone: ${formatarTelefone(tel)}`, i.email && `E-mail: ${i.email}`, (nota || resumoConversa(conversa.mensagens)) && `Conversa: ${[nota, resumoConversa(conversa.mensagens)].filter(Boolean).join(' | ')}`].filter(Boolean).join('. ')
         nav(`/cotacao?nova=1&obs=${encodeURIComponent(obs)}`) } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
       return
     }
@@ -163,6 +164,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
         {!minha ? (
           <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: OURO }}>Pegar esta empresa</button>
         ) : (<>
+          <ConversaSugestao i={i} podeEditar={podeEditar} aviso={aviso} onConversa={setConversa} />
           <div className="grid grid-cols-3 gap-1.5 my-2.5">
             {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: NAVY }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: NAVY }}>Ligar</span>}
             {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} text-white`} style={{ background: OURO }}>WhatsApp</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: OURO }}>WhatsApp</span>}
@@ -190,6 +192,94 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
           </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
         </>)}
       </div>
+    </div>
+  )
+}
+
+const fmtQuando = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
+
+/** Conversa da empresa + quadro "Sugestão do agente" (igual ao aprovado na Caixa de e-mail do Radar). Sem IA ligada mostra um modelo, marcado como modelo. */
+function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; podeEditar: boolean; aviso: (m: string) => void; onConversa: (c: Conversa) => void }) {
+  const [c, setC] = useState<Conversa | null>(null)
+  const [edit, setEdit] = useState<{ assunto: string; corpo: string } | null>(null)
+  const [dispensou, setDispensou] = useState(false)
+  const [ocupado, setOcupado] = useState(false)
+  const carregar = useCallback(() => { void lerConversa(i.cnpj).then((x) => { setC(x); onConversa(x) }) }, [i.cnpj, onConversa])
+  useEffect(() => { carregar() }, [carregar])
+  if (!c) return <div className="text-[12px] my-2" style={{ color: MUDO }}>Carregando a conversa…</div>
+
+  const modelo = rascunhoModelo(c.mensagens)
+  const s = c.sugestao
+  const ia = s?.status === 'ok' && s.texto ? s : null
+  const fila = s && (s.status === 'pendente' || s.status === 'lendo')
+  const texto = ia ? ia.texto! : modelo.corpo
+  const porque = ia ? (ia.motivo ?? 'Sugestão da IA.') : modelo.motivo
+  const tipo = c.mensagens.some((m) => m.direcao === 'eles') ? 'resposta' : 'primeiro_contato'
+  const btn = 'rounded-[10px] px-3 py-2 text-[13px] font-semibold'
+  const mail = edit ? linkEmail(i.email, edit.assunto, edit.corpo) : null
+  const zap = edit ? linkWhatsapp(i.whatsapp ?? i.telefone, edit.corpo) : null
+
+  async function outra() {
+    setOcupado(true)
+    try { await pedirSugestao(i.cnpj, tipo); aviso('Pedido feito. A IA responde quando o Agente do PC estiver ligado.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+  }
+  async function dispensar() {
+    setDispensou(true)
+    if (ia) { try { await dispensarSugestao(ia.id) } catch { /* só esconde */ } }
+  }
+  async function registrarEnvio(canal: 'email' | 'whatsapp') {
+    if (!edit) return
+    setOcupado(true)
+    try { await registrar(i.cnpj, canal, 'enviado', edit.corpo.slice(0, 1000)); aviso(canal === 'email' ? 'E-mail registrado.' : 'WhatsApp registrado.'); setEdit(null); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+  }
+
+  return (
+    <div className="my-2.5 flex flex-col gap-2">
+      {c.mensagens.length > 0 && (
+        <div className="flex flex-col gap-1.5" aria-label="Conversa">
+          {c.mensagens.slice(0, 4).reverse().map((m, k) => (
+            <div key={k} className="rounded-[12px] border px-3 py-2 text-[13px]" style={m.direcao === 'nos' ? { background: '#F5F6FA', borderColor: LINHA, marginRight: 24 } : { background: '#fff', borderColor: LINHA, marginLeft: 24 }}>
+              <div className="flex justify-between gap-2 text-[11px] font-semibold" style={{ color: MUDO }}><span>{m.direcao === 'nos' ? 'RBR' : (m.de ?? i.empresa).replace(/<.*>/, '').trim()} · {m.canal === 'email' ? 'e-mail' : m.canal === 'ligacao' ? 'ligação' : m.canal}</span><span>{fmtQuando(m.quando)}</span></div>
+              <div className="whitespace-pre-wrap mt-0.5">{m.texto}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      {podeEditar && !dispensou && !edit && (
+        <div className="rounded-[14px] border p-3" style={{ borderColor: '#D3A55A', background: 'linear-gradient(180deg,#f8efdc,#fffaf1)' }}>
+          <div className="flex items-start gap-2.5">
+            <span className="w-8 h-8 rounded-full flex-shrink-0 grid place-items-center text-white text-[14px]" style={{ background: `conic-gradient(${OURO},${NAVY},${OURO})` }} aria-hidden>✦</span>
+            <div className="min-w-0">
+              <b className="block text-[14px]" style={{ color: NAVY }}>Sugestão do agente{ia ? '' : ' · modelo'}</b>
+              <small className="block" style={{ color: MUDO }}>{porque}</small>
+            </div>
+          </div>
+          <pre className="whitespace-pre-wrap text-[13px] my-2" style={{ fontFamily: 'inherit' }}>{texto}</pre>
+          {!ia && <p className="text-[11px] mb-2" style={{ color: MUDO }}>{fila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : 'A IA ainda não está ligada: este é o texto-modelo.'}</p>}
+          <div className="flex gap-1.5 flex-wrap">
+            <button type="button" onClick={() => setEdit({ assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: NAVY }}>Usar e editar</button>
+            <button type="button" disabled={ocupado || !!fila} onClick={() => void outra()} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: NAVY }}>{fila ? 'Na fila…' : 'Outra versão'}</button>
+            <button type="button" onClick={() => void dispensar()} className="text-[12px] underline px-2" style={{ color: MUDO }}>Dispensar</button>
+          </div>
+        </div>
+      )}
+      {edit && (
+        <div className="rounded-[14px] border p-3 flex flex-col gap-2" style={{ borderColor: LINHA }}>
+          <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={7} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          <div className="flex gap-1.5 flex-wrap">
+            {mail ? <a href={mail} className={`${btn} text-white`} style={{ background: NAVY }}>Abrir no e-mail</a> : <span className={`${btn} text-white opacity-50`} style={{ background: NAVY }}>Sem e-mail</span>}
+            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} text-white`} style={{ background: OURO }}>Abrir no WhatsApp</a> : <span className={`${btn} text-white opacity-50`} style={{ background: OURO }}>Sem WhatsApp</span>}
+            <button type="button" onClick={() => void navigator.clipboard?.writeText(edit.corpo).then(() => aviso('Texto copiado.'), () => aviso('Não consegui copiar.'))} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Copiar</button>
+          </div>
+          <div className="flex gap-1.5 flex-wrap items-center text-[12px]" style={{ color: MUDO }}>
+            Depois de mandar:
+            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('email')} className="underline font-semibold" style={{ color: NAVY }}>registrar e-mail</button>
+            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('whatsapp')} className="underline font-semibold" style={{ color: NAVY }}>registrar WhatsApp</button>
+            <button type="button" onClick={() => setEdit(null)} className="underline ml-auto">Voltar</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
