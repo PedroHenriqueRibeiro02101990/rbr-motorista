@@ -34,6 +34,7 @@ import LiberarCaminhaoInfo from './LiberarCaminhaoInfo'
 import CartoesOperacao from './CartoesOperacao'
 import CondutorTitular from './CondutorTitular'
 import PacoteRepom from './PacoteRepom'
+import EmitirRepom from './EmitirRepom'
 import DivergenciasDocumentos from './DivergenciasDocumentos'
 import AvisoEnderecoNf from './AvisoEnderecoNf'
 import PacoteMotorista from './PacoteMotorista'
@@ -1421,6 +1422,7 @@ function EtapaCiot({ d, salvando, executar, onMudou }: { d: DetalheOperacao; sal
       )}
       {ciotAplicavel(d) && <CiotEfrete operacaoId={d.operacao.id} ehTeste={d.operacao.eh_teste === true} docs={d.documentos} placa={d.veiculo?.placa} onMudou={onMudou} />}
       {d.operacao.eh_teste === true && <CartaoVpo operacaoId={d.operacao.id} ehTeste placa={d.veiculo?.placa} />}
+      {ciotAplicavel(d) && <EmitirRepom d={d} onMudou={onMudou} />}
       {ciotAplicavel(d) && <CiotOperacao d={d} salvando={salvando} executar={executar} />}
       {vpoAplicavel(d) && (
         <div className="text-xs">

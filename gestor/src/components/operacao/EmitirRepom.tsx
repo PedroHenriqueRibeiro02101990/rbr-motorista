@@ -1,0 +1,149 @@
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { supabase } from '@rbr/shared/supabaseClient'
+import type { DetalheOperacao } from '../../lib/operacaoDetalhe'
+import { dadosDeDetalhe, interpretarRecusa, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
+
+// Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
+// REPOM_API_LIBERADA, o teto de valor, a confirmação com nome e hora e o limite diário são aplicados lá, não aqui.
+
+type Resp = { roteiro?: number; percurso?: number; filial?: string; ok?: boolean; erro?: string; registro?: RegistroRepom; previa?: PreviaRepom; previa_hash?: string; ambiente?: string; maximo?: number; tags?: unknown }
+
+async function chamar(funcao: 'repom-frete' | 'repom-vpo', corpo: Record<string, unknown>): Promise<{ status: number | null; corpo: Resp }> {
+  const { data, error } = await supabase.functions.invoke<Resp>(funcao, { body: corpo })
+  if (!error) return { status: 200, corpo: data ?? {} }
+  const ctx = (error as { context?: Response }).context
+  const json = ctx ? ((await ctx.json().catch(() => null)) as Resp | null) : null
+  return { status: ctx?.status ?? null, corpo: json ?? { erro: 'Não consegui falar com o servidor agora. Tente de novo em instantes.' } }
+}
+
+type Estado = { registro: RegistroRepom | null; ocupado: string | null; erro: string | null; info: string | null; maximo?: number }
+const INICIAL: Estado = { registro: null, ocupado: null, erro: null, info: null }
+
+export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudou?: () => void }) {
+  const opId = d.operacao.id
+  const [usuario, setUsuario] = useState('Gestor RBR')
+  useEffect(() => {
+    void supabase.auth.getUser().then(({ data }) => { const e = data.user?.email; if (e) setUsuario(e.split('@')[0]) })
+  }, [])
+  const [resolvido, setResolvido] = useState<ResolvidoRepom>(RESOLVIDO_VAZIO)
+  const [ciot, setCiot] = useState<Estado>(INICIAL)
+  const [vpo, setVpo] = useState<Estado>(INICIAL)
+  const [desligada, setDesligada] = useState(true)
+  const [ambiente, setAmbiente] = useState<string | null>(null)
+
+  const contrato = useMemo(() => montarContrato(d, resolvido), [d, resolvido])
+  const vale = useMemo(() => montarVale(d, resolvido, usuario), [d, resolvido, usuario])
+
+  const marcar = useCallback((r: { status: number | null; corpo: Resp }) => {
+    const rec = interpretarRecusa(r.status, r.corpo.erro)
+    if (rec.desligada) setDesligada(true)
+    else if (r.corpo.ok) setDesligada(false)
+    if (r.corpo.ambiente) setAmbiente(r.corpo.ambiente)
+    return rec
+  }, [])
+
+  // Lê o que já existe (nunca emite). Com a trava ligada a função responde 503 e o cartão mostra "desligada".
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      const [c, v] = await Promise.all([chamar('repom-frete', { acao: 'consultar_contrato', operacao_id: opId }), chamar('repom-vpo', { acao: 'consultar', operacao_id: opId })])
+      if (!vivo) return
+      marcar(c)
+      marcar(v)
+      if (c.corpo.registro) setCiot((s) => ({ ...s, registro: c.corpo.registro! }))
+      if (v.corpo.registro) setVpo((s) => ({ ...s, registro: v.corpo.registro! }))
+    })()
+    return () => { vivo = false }
+  }, [opId, marcar])
+
+  // Roteiro, percurso e filial vêm da Repom sozinhos (rota que a cotação já cadastrou ou rota automática). Só lê/cadastra rota:
+  // sem custo e sem documento; depende da trava de roteirização, não da trava de emissão.
+  const ibgeO = d.cotacao?.ibge_origem ?? ''
+  const ibgeD = d.cotacao?.ibge_destino ?? ''
+  useEffect(() => {
+    let vivo = true
+    setResolvido(RESOLVIDO_VAZIO)
+    void (async () => {
+      const [f, v] = await Promise.all([chamar('repom-frete', { acao: 'rota', ibge_origem: ibgeO, ibge_destino: ibgeD }), chamar('repom-vpo', { acao: 'rota', ibge_origem: ibgeO, ibge_destino: ibgeD })])
+      if (!vivo) return
+      const dele = (r: { status: number | null; corpo: Resp }) => (r.corpo.ok && r.corpo.roteiro != null && r.corpo.percurso != null ? r : { erro: interpretarRecusa(r.status, r.corpo.erro).texto })
+      const rf = dele(f)
+      const rv = dele(v)
+      setResolvido({
+        frete: 'erro' in rf ? rf : { roteiro: rf.corpo.roteiro!, percurso: rf.corpo.percurso!, filial: String(rf.corpo.filial ?? '') },
+        vale: 'erro' in rv ? rv : { roteiro: rv.corpo.roteiro!, percurso: rv.corpo.percurso! },
+      })
+    })()
+    return () => { vivo = false }
+  }, [ibgeO, ibgeD])
+
+  function bloco(tipo: 'ciot' | 'vpo'): PropsBloco {
+    const est = tipo === 'ciot' ? ciot : vpo
+    const set = tipo === 'ciot' ? setCiot : setVpo
+    const montado = tipo === 'ciot' ? contrato : vale
+    const funcao = tipo === 'ciot' ? 'repom-frete' : 'repom-vpo'
+    const corpoBase = () => (tipo === 'ciot' ? { operacao_id: opId, contrato: (contrato.pedido as { contrato: unknown }).contrato, valor: (contrato.pedido as { valor: number }).valor } : { operacao_id: opId, ...(vale.pedido as Record<string, unknown>) })
+    const acaoPrevia = tipo === 'ciot' ? 'previa_contrato' : 'previa'
+    const acaoEmitir = tipo === 'ciot' ? 'emitir_contrato' : 'emitir'
+    const acaoConsultar = tipo === 'ciot' ? 'consultar_contrato' : 'consultar'
+    const acaoCancelar = tipo === 'ciot' ? 'cancelar_contrato' : 'cancelar'
+    const rodar = async (nome: string, fn: () => Promise<boolean>) => {
+      set((s) => ({ ...s, ocupado: nome, erro: null, info: null }))
+      try { return await fn() } finally { set((s) => ({ ...s, ocupado: null })) }
+    }
+    return {
+      tipo, registro: est.registro, faltas: montado.faltas, ocupado: est.ocupado, erro: est.erro, info: est.info, maximo: est.maximo,
+      valor: montado.pedido ? (montado.pedido as { valor: number }).valor : null,
+      async onPrevia() {
+        let saida: { previa: PreviaRepom; hash: string } | null = null
+        await rodar('previa', async () => {
+          const r = await chamar(funcao, { acao: acaoPrevia, ...corpoBase() })
+          const rec = marcar(r)
+          if (!r.corpo.ok || !r.corpo.previa || !r.corpo.previa_hash) { set((s) => ({ ...s, erro: rec.texto })); return false }
+          set((s) => ({ ...s, maximo: r.corpo.maximo }))
+          saida = { previa: r.corpo.previa, hash: r.corpo.previa_hash }
+          return true
+        })
+        return saida
+      },
+      onEmitir: (nome, hash) => rodar('emitir', async () => {
+        const r = await chamar(funcao, { acao: acaoEmitir, ...corpoBase(), confirmacao: { nome, em: new Date().toISOString(), previa_hash: hash } })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto, registro: r.corpo.registro ?? s.registro })); return false }
+        set((s) => ({ ...s, registro: r.corpo.registro ?? s.registro, info: r.corpo.registro?.estado === 'emitido' ? 'Emitido na Repom.' : 'Enviado à Repom. Use “Consultar” para ver quando ela terminar.' }))
+        onMudou?.()
+        return true
+      }),
+      onConsultar: () => void rodar('consultar', async () => {
+        const r = await chamar(funcao, { acao: acaoConsultar, operacao_id: opId })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return false }
+        set((s) => ({ ...s, registro: r.corpo.registro ?? s.registro, info: 'Consultado agora na Repom.' }))
+        onMudou?.()
+        return true
+      }),
+      onTag: tipo === 'vpo' ? async () => {
+        const placa = d.veiculo?.placa ?? ''
+        const r = await chamar('repom-vpo', { acao: 'tag', operacao_id: opId, placa })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return null }
+        const n = Array.isArray(r.corpo.tags) ? r.corpo.tags.length : null
+        return n === 0 ? `placa ${placa}: nenhuma tag encontrada na Repom.` : `placa ${placa}: consulta feita na Repom${n ? ` (${n} tag)` : ''}.`
+      } : undefined,
+      onCancelar: (nome) => rodar('cancelar', async () => {
+        const r = await chamar(funcao, { acao: acaoCancelar, operacao_id: opId, usuario: nome, confirmacao: { nome, em: new Date().toISOString() } })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return false }
+        set((s) => ({ ...s, registro: r.corpo.registro ?? s.registro, info: 'Cancelado na Repom.' }))
+        onMudou?.()
+        return true
+      }),
+    }
+  }
+
+  const dados = useMemo(() => dadosDeDetalhe(d), [d])
+  const sn = serieNumeroDaChave(d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso)
+  const extra = useMemo(() => ({ tipoCarga: tipoCargaAntt(d.cotacao?.tipo_carga) != null ? `${d.cotacao?.tipo_carga} (código ${tipoCargaAntt(d.cotacao?.tipo_carga)})` : null, cte: sn ? `série ${sn.serie} · nº ${sn.numero}` : null }), [d, sn])
+  return <PainelRepom dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
+}

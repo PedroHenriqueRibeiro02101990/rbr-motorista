@@ -5,6 +5,8 @@ import { executarComEstado, identificadorContratoDe, processoCodigoDe, sha256Hex
 import { decidirApi, type ConfirmacaoHumana } from './repomTrava.ts'
 import { lerErroRepom } from './repomClient.ts'
 import { normalizarPlaca, validarPedidoVale, type ClienteRepomVpr, type PedidoVale } from './repomVprClient.ts'
+import { chaveCanonicaRota, codigoRoteiroDe, ufDoIbge } from './repomClient.ts'
+import { sha256Hex as sha256Chave } from './repomPedagio.ts'
 import { situacaoProcessamento, validarContratoFrete, type ClienteRepomFrete, type PedidoContratoFrete } from './repomFreteClient.ts'
 
 export interface DepsFluxo {
@@ -15,6 +17,10 @@ export interface DepsFluxo {
   /** limite diário global de chamadas reais: mensagem de recusa (429) ou null */
   antesDeChamar(): Promise<string | null>
   agora?: number
+  /** REPOM_ROTEIRIZACAO_LIBERADA: a busca de roteiro/percurso (sem custo, sem documento) depende só desta trava, não da API de emissão. */
+  roteirizacaoLiberada?: boolean
+  /** REPOM_FRETE_FILIAL (Vault): código da filial da RBR na Repom (BranchCode do 9520). */
+  filial?: string | null
 }
 
 export type SaidaFluxo = { status: number; corpo: Record<string, unknown> }
@@ -53,7 +59,9 @@ export function previaDoVale(p: PedidoVale, valor: number, rotaDescricao?: strin
 // ---------- repom-vpo ----------
 
 export interface EntradaVpo {
-  acao: 'tag' | 'previa' | 'emitir' | 'cancelar' | 'consultar'
+  acao: 'tag' | 'previa' | 'emitir' | 'cancelar' | 'consultar' | 'rota'
+  ibge_origem?: string
+  ibge_destino?: string
   operacao_id?: string
   placa?: string
   pedido?: Omit<PedidoVale, 'processoCodigoCliente'>
@@ -72,7 +80,25 @@ function conferirVale(vpr: ClienteRepomVpr) {
   }
 }
 
+/** Roteiro e percurso do vale (conta 9501) a partir dos dois IBGE: usa a rota que a cotação já cadastrou (mesmo código derivado) ou cadastra. Só lê/cadastra rota: sem custo e sem documento. */
+export async function rotaDoVale(e: { ibge_origem?: string; ibge_destino?: string }, vpr: ClienteRepomVpr, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (!deps.roteirizacaoLiberada) return recusa(503, 'Roteirização Repom desligada')
+  const uo = ufDoIbge(e.ibge_origem)
+  const ud = ufDoIbge(e.ibge_destino)
+  if (!e.ibge_origem || !e.ibge_destino || !uo || !ud) return recusa(422, 'A cotação não tem o código IBGE de origem e destino.')
+  const pedido = { origem: { ibge: e.ibge_origem, uf: uo }, destino: { ibge: e.ibge_destino, uf: ud }, idaVolta: false }
+  const codigo = codigoRoteiroDe(await sha256Chave(chaveCanonicaRota(pedido)))
+  const lim = await deps.antesDeChamar()
+  if (lim) return recusa(429, lim, { limite: true })
+  const achada = await vpr.consultarRota(codigo)
+  if (achada.ok && achada.dados) return { status: 200, corpo: { ok: true, roteiro: Number(achada.dados.codigoRoteiro), percurso: Number(achada.dados.codigoPercurso), origem: 'ja_cadastrada', ambiente: deps.ambiente } }
+  const nova = await vpr.criarRota({ ...pedido, codigoRoteiroCliente: codigo })
+  if (!nova.ok) return recusa(nova.http === 0 ? 422 : 502, nova.erro)
+  return { status: 200, corpo: { ok: true, roteiro: Number(nova.dados.codigoRoteiroRepom), percurso: Number(nova.dados.codigoPercursoRepom), origem: 'cadastrada_agora', ambiente: deps.ambiente } }
+}
+
 export async function fluxoVpo(e: EntradaVpo, vpr: ClienteRepomVpr, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (e.acao === 'rota') return rotaDoVale(e, vpr, deps)
   const api = decidirApi(deps.apiLiberada)
   if (!api.permitido) return recusa(api.status, api.erro)
 
@@ -147,7 +173,7 @@ export type AcaoFrete =
   | 'previa_contrato' | 'emitir_contrato' | 'consultar_contrato' | 'cancelar_contrato' | 'interromper_contrato'
   | 'autorizar_pagamento' | 'quitar' | 'consultar_pagamento' | 'cancelar_autorizacao' | 'cancelar_quitacao'
   | 'ciot_retificar' | 'ciot_cancelar' | 'ciot_encerrar'
-  | 'cadastro' | 'validar' | 'consultar_saldo' | 'verificar_token' | 'diagnosticar_token'
+  | 'cadastro' | 'validar' | 'consultar_saldo' | 'verificar_token' | 'diagnosticar_token' | 'rota'
 
 export interface EntradaFrete {
   acao: AcaoFrete
@@ -163,6 +189,8 @@ export interface EntradaFrete {
   bloquear?: boolean
   motivo?: string
   dados?: Record<string, unknown> // pagamento, quitação, ciot
+  ibge_origem?: string
+  ibge_destino?: string
 }
 
 const idRegistro = (r: RegistroOperacaoRepom) => r.codigo_contrato
@@ -187,7 +215,29 @@ function conferirContrato(frete: ClienteRepomFrete) {
   }
 }
 
+/** Roteiro, percurso e filial do contrato (conta 9520): rota automática da Repom (em produção é 100% automática) com a filial do Vault. */
+export async function rotaDoContrato(e: { ibge_origem?: string; ibge_destino?: string }, frete: ClienteRepomFrete, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (!deps.roteirizacaoLiberada) return recusa(503, 'Roteirização Repom desligada')
+  const filial = String(deps.filial ?? '').trim()
+  if (!filial) return recusa(422, 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).')
+  const o = String(e.ibge_origem ?? '').replace(/\D/g, '')
+  const d = String(e.ibge_destino ?? '').replace(/\D/g, '')
+  if (o.length !== 7 || d.length !== 7) return recusa(422, 'A cotação não tem o código IBGE de origem e destino.')
+  const lim = await deps.antesDeChamar()
+  if (lim) return recusa(429, lim, { limite: true })
+  const identificador = codigoRoteiroDe(await sha256Chave(chaveCanonicaRota({ origem: { ibge: o, uf: ufDoIbge(o) ?? '' }, destino: { ibge: d, uf: ufDoIbge(d) ?? '' }, idaVolta: false })))
+  const r = await frete.rotaAutomatica({ filial, ibgeOrigem: o, ibgeDestino: d, idaVolta: false, identificador })
+  if (!r.ok) return recusa(r.http === 0 ? 422 : 502, r.erro ?? 'A Repom não devolveu a rota.')
+  const x = (r.dados ?? {}) as Record<string, unknown>
+  const dados = ((x.Data as Record<string, unknown> | undefined) ?? x) as Record<string, unknown>
+  const roteiro = Number(dados.RouteCode)
+  const percurso = Number(dados.TraceCodeRepom)
+  if (!Number.isFinite(roteiro) || !Number.isFinite(percurso)) return recusa(502, 'A Repom não devolveu roteiro e percurso (em homologação a rota precisa de aprovação do analista).')
+  return { status: 200, corpo: { ok: true, roteiro, percurso, filial, ambiente: deps.ambiente } }
+}
+
 export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (e.acao === 'rota') return rotaDoContrato(e, frete, deps)
   const api = decidirApi(deps.apiLiberada)
   if (!api.permitido) return recusa(api.status, api.erro)
   const limitar = async () => {

@@ -59,7 +59,7 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
 
       const corpo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const acao = String(corpo.acao ?? "");
-      const [lib, amb, valMax, limite] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO")]);
+      const [lib, amb, valMax, limite, rotLib, filial] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO"), segredo("REPOM_ROTEIRIZACAO_LIBERADA"), segredo("REPOM_FRETE_FILIAL")]);
       const ambiente = ambienteRepom(amb);
 
       // linha de registro desta chamada (a prévia não vai à Repom e não é registrada)
@@ -84,7 +84,7 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
       };
 
       const saida = await executar(corpo, {
-        deps: { repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar },
+        deps: { repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar, roteirizacaoLiberada: travaLiberada(rotLib), filial },
         ambiente,
         segredo,
         userId: data.user.id,
