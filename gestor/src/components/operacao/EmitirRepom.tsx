@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { DetalheOperacao } from '../../lib/operacaoDetalhe'
-import { ENTRADAS_VAZIAS, interpretarRecusa, montarContrato, montarVale, type EntradasManuais, type RegistroRepom } from '../../lib/repomEmissao'
-import CartaoRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
+import { dadosDeDetalhe, interpretarRecusa, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
 // Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
 // REPOM_API_LIBERADA, o teto de valor, a confirmação com nome e hora e o limite diário são aplicados lá, não aqui.
 
-type Resp = { ok?: boolean; erro?: string; registro?: RegistroRepom; previa?: PreviaRepom; previa_hash?: string; ambiente?: string; maximo?: number }
+type Resp = { roteiro?: number; percurso?: number; filial?: string; ok?: boolean; erro?: string; registro?: RegistroRepom; previa?: PreviaRepom; previa_hash?: string; ambiente?: string; maximo?: number; tags?: unknown }
 
 async function chamar(funcao: 'repom-frete' | 'repom-vpo', corpo: Record<string, unknown>): Promise<{ status: number | null; corpo: Resp }> {
   const { data, error } = await supabase.functions.invoke<Resp>(funcao, { body: corpo })
@@ -26,14 +26,14 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
   useEffect(() => {
     void supabase.auth.getUser().then(({ data }) => { const e = data.user?.email; if (e) setUsuario(e.split('@')[0]) })
   }, [])
-  const [manual, setManual] = useState<EntradasManuais>(ENTRADAS_VAZIAS)
+  const [resolvido, setResolvido] = useState<ResolvidoRepom>(RESOLVIDO_VAZIO)
   const [ciot, setCiot] = useState<Estado>(INICIAL)
   const [vpo, setVpo] = useState<Estado>(INICIAL)
   const [desligada, setDesligada] = useState(true)
   const [ambiente, setAmbiente] = useState<string | null>(null)
 
-  const contrato = useMemo(() => montarContrato(d, manual), [d, manual])
-  const vale = useMemo(() => montarVale(d, manual, usuario), [d, manual, usuario])
+  const contrato = useMemo(() => montarContrato(d, resolvido), [d, resolvido])
+  const vale = useMemo(() => montarVale(d, resolvido, usuario), [d, resolvido, usuario])
 
   const marcar = useCallback((r: { status: number | null; corpo: Resp }) => {
     const rec = interpretarRecusa(r.status, r.corpo.erro)
@@ -56,6 +56,27 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
     })()
     return () => { vivo = false }
   }, [opId, marcar])
+
+  // Roteiro, percurso e filial vêm da Repom sozinhos (rota que a cotação já cadastrou ou rota automática). Só lê/cadastra rota:
+  // sem custo e sem documento; depende da trava de roteirização, não da trava de emissão.
+  const ibgeO = d.cotacao?.ibge_origem ?? ''
+  const ibgeD = d.cotacao?.ibge_destino ?? ''
+  useEffect(() => {
+    let vivo = true
+    setResolvido(RESOLVIDO_VAZIO)
+    void (async () => {
+      const [f, v] = await Promise.all([chamar('repom-frete', { acao: 'rota', ibge_origem: ibgeO, ibge_destino: ibgeD }), chamar('repom-vpo', { acao: 'rota', ibge_origem: ibgeO, ibge_destino: ibgeD })])
+      if (!vivo) return
+      const dele = (r: { status: number | null; corpo: Resp }) => (r.corpo.ok && r.corpo.roteiro != null && r.corpo.percurso != null ? r : { erro: interpretarRecusa(r.status, r.corpo.erro).texto })
+      const rf = dele(f)
+      const rv = dele(v)
+      setResolvido({
+        frete: 'erro' in rf ? rf : { roteiro: rf.corpo.roteiro!, percurso: rf.corpo.percurso!, filial: String(rf.corpo.filial ?? '') },
+        vale: 'erro' in rv ? rv : { roteiro: rv.corpo.roteiro!, percurso: rv.corpo.percurso! },
+      })
+    })()
+    return () => { vivo = false }
+  }, [ibgeO, ibgeD])
 
   function bloco(tipo: 'ciot' | 'vpo'): PropsBloco {
     const est = tipo === 'ciot' ? ciot : vpo
@@ -102,6 +123,14 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
         onMudou?.()
         return true
       }),
+      onTag: tipo === 'vpo' ? async () => {
+        const placa = d.veiculo?.placa ?? ''
+        const r = await chamar('repom-vpo', { acao: 'tag', operacao_id: opId, placa })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return null }
+        const n = Array.isArray(r.corpo.tags) ? r.corpo.tags.length : null
+        return n === 0 ? `placa ${placa}: nenhuma tag encontrada na Repom.` : `placa ${placa}: consulta feita na Repom${n ? ` (${n} tag)` : ''}.`
+      } : undefined,
       onCancelar: (nome) => rodar('cancelar', async () => {
         const r = await chamar(funcao, { acao: acaoCancelar, operacao_id: opId, usuario: nome, confirmacao: { nome, em: new Date().toISOString() } })
         const rec = marcar(r)
@@ -113,5 +142,8 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
     }
   }
 
-  return <CartaoRepom desligada={desligada} ambiente={ambiente} manual={manual} onManual={setManual} ciot={bloco('ciot')} vpo={bloco('vpo')} />
+  const dados = useMemo(() => dadosDeDetalhe(d), [d])
+  const sn = serieNumeroDaChave(d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso)
+  const extra = useMemo(() => ({ tipoCarga: tipoCargaAntt(d.cotacao?.tipo_carga) != null ? `${d.cotacao?.tipo_carga} (código ${tipoCargaAntt(d.cotacao?.tipo_carga)})` : null, cte: sn ? `série ${sn.serie} · nº ${sn.numero}` : null }), [d, sn])
+  return <PainelRepom dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
 }

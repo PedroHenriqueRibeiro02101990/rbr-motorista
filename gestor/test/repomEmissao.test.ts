@@ -1,13 +1,13 @@
 // node --test gestor/test/repomEmissao.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ENTRADAS_VAZIAS, interpretarRecusa, montarContrato, montarVale } from '../src/lib/repomEmissao.ts'
+import { RESOLVIDO_VAZIO, interpretarRecusa, montarContrato, montarVale, serieNumeroDaChave, tipoCargaAntt, type ResolvidoRepom } from '../src/lib/repomEmissao.ts'
 import type { DetalheOperacao } from '../src/lib/operacaoDetalhe.ts'
 
 const chave = '35261269115969000104570010000012341000012343'
 const d = {
   operacao: { id: 'op-1', sequencia: 412, peso_bruto: 24500, valor_declarado_nfe: 90000, ncm: '3923', entrega_prevista: '2026-12-30T12:00:00Z' },
-  cotacao: { pedagio: 320.5, ncms_produtos: ['3923'], nf_chave_acesso: chave, rota_descricao: 'SP → RJ', cidade_origem: 'SP', cidade_destino: 'RJ' },
+  cotacao: { pedagio: 320.5, tipo_carga: 'Carga geral', ncms_produtos: ['3923'], nf_chave_acesso: chave, rota_descricao: 'SP → RJ', cidade_origem: 'SP', cidade_destino: 'RJ' },
   cliente: { cnpj: '11222333000181', razao_social: 'Cliente Ltda' },
   veiculo: { placa: 'ABC1D23', quantidade_eixos: 3 },
   reboques: [{ placa: 'DEF4G56', quantidade_eixos: 3 }],
@@ -17,12 +17,25 @@ const d = {
   documentos: [{ tipo: 'cte', chave_acesso: chave, numero_documento: '1234' }],
   empresa: { cnpj: '69.115.969/0001-04' },
 } as unknown as DetalheOperacao
-const m = { ...ENTRADAS_VAZIAS, roteiro: '148993', percurso: '4', filial: '1', tipoCargaAntt: '5', valeRoteiro: '148993', valePercurso: '4' }
+const m: ResolvidoRepom = { frete: { roteiro: 148993, percurso: 4, filial: '1' }, vale: { roteiro: 148993, percurso: 4 } }
 
-test('sem roteiro, filial e tipo de carga o CIOT não monta e diz o que falta', () => {
-  const r = montarContrato(d, ENTRADAS_VAZIAS)
+test('sem a resposta da Repom o contrato não monta e diz de onde puxar', () => {
+  const r = montarContrato(d, RESOLVIDO_VAZIO)
   assert.equal(r.pedido, null)
-  assert.deepEqual(r.faltas.map((x) => x.id).sort(), ['filial', 'rota', 'tipo'])
+  assert.deepEqual(r.faltas.map((x) => x.id), ['rota'])
+  assert.equal(r.faltas[0]!.onde, 'repom')
+})
+
+test('filial que falta no Vault aparece com a mensagem exata do servidor', () => {
+  const r = montarContrato(d, { frete: { erro: 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).' }, vale: null })
+  assert.match(r.faltas[0]!.texto, /REPOM_FRETE_FILIAL/)
+})
+
+test('tipo de carga ANTT e série/número saem da cotação e da chave, sem digitar', () => {
+  assert.equal(tipoCargaAntt('Carga Geral'), 5)
+  assert.equal(tipoCargaAntt('Carga geral'), 5)
+  assert.equal(tipoCargaAntt('xyz'), null)
+  assert.deepEqual(serieNumeroDaChave(chave), { serie: '1', numero: '1234' })
 })
 
 test('contrato completo: viagem digital, adiantamento limitado ao frete, CT-e e NF-e', () => {
@@ -32,6 +45,8 @@ test('contrato completo: viagem digital, adiantamento limitado ao frete, CT-e e 
   assert.equal(c.cardNumber, 0)
   assert.equal(c.advanceMoneyValue, 1830)
   assert.equal(c.documentos.length, 2)
+  assert.equal(c.anttCodeType, 5)
+  assert.equal(c.branchCode, '1')
   assert.deepEqual(c.placas, ['ABC1D23', 'DEF4G56'])
   assert.equal(r.pedido!.valor, 6100)
 })
@@ -47,7 +62,7 @@ test('vale: soma de eixos só da carreta, valor do pedágio da cotação e rotei
 })
 
 test('vale sem roteiro e sem pedágio falta os dois', () => {
-  const r = montarVale({ ...d, cotacao: { ...d.cotacao, pedagio: null } } as DetalheOperacao, ENTRADAS_VAZIAS, 'Pedro')
+  const r = montarVale({ ...d, cotacao: { ...d.cotacao, pedagio: null } } as DetalheOperacao, RESOLVIDO_VAZIO, 'Pedro')
   assert.deepEqual(r.faltas.map((x) => x.id).sort(), ['rota', 'valor'])
 })
 
