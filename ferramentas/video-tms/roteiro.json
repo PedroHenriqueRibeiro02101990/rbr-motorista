@@ -1,9 +1,9 @@
 [
  "Este é o novo sistema da RBR Cargo. Vou mostrar o caminho de uma carga, da prospecção até a entrega. No Início, você vê o dia: quantas cargas estão na rua, onde cada uma está, e as próximas coletas e entregas.",
- "Tudo começa na nova área de Prospecção, que por enquanto está em teste com o Pedro. Em Meu dia, o sistema mostra a empresa da vez, com a nota dela e o horário de retorno. Você liga, marca como foi, e o próximo lead abre sozinho.",
+ "Tudo começa na nova área de Prospecção, que por enquanto está em teste com o Pedro. Em Meu dia, o sistema mostra a empresa da vez, com a nota dela e o horário de retorno. Você liga, marca como foi, e a próxima empresa abre sozinha.",
  "No Radar, você vê no mapa as empresas livres perto de São Paulo, filtra por segmento e por distância, e escolhe quais vai trabalhar. As escolhidas ficam em Minhas empresas, com a etapa e o próximo passo de cada uma.",
  "Quando a empresa tem carga, vira cotação, no Quadro. Cada negociação é um cartão que anda da Prospecção, passando por Em conversa, Enviada e Negociação, até Fechada ou Perdida.",
- "Fechou? O motorista entra pelo cadastro, que começa pelo arquivo. Ele recebe um link, fotografa os documentos, assina com o dedo e autoriza. O sistema lê e preenche, e você só confere.",
+ "Fechou? O motorista entra pelo cadastro, que começa pelo arquivo. Ele recebe um link, fotografa os documentos, assina com o dedo e autoriza. O sistema faz a leitura e preenche, e você só confere.",
  "A carga fechada vai para a Operação, e o cartão anda sozinho pela esteira, com os documentos e o link do motorista.",
  "O motorista não precisa instalar nada. Ele recebe um link único da viagem, antes de carregar, que vale até a foto do canhoto. A tela mostra quando o link foi enviado e se ele já abriu. E cada toque dele, chegou para carregar, caminhão carregado, parada na estrada, atualiza a viagem sozinho.",
  "No meio da esteira, o Fiscal entra para emitir os documentos da viagem, e devolve a carga para a Operação seguir.",
