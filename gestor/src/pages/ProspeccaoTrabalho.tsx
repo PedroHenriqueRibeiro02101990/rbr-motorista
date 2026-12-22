@@ -154,6 +154,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   const [contato, setContato] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [escrever, setEscrever] = useState(0)
+  const [abriuZap, setAbriuZap] = useState(false) // o WhatsApp abre fora: na volta a ficha pergunta se mandou
   const [conversa, setConversa] = useState<Conversa>({ mensagens: [], sugestao: null })
   const tel = i.telefone ?? i.whatsapp
   const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA)
@@ -176,7 +177,6 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
     if (volta && volta.getTime() <= Date.now()) return aviso('Escolha um dia e hora que ainda não passaram.')
     await rodar(() => registrar(i.cnpj, 'ligacao', r, nota, volta), volta ? `Retorno marcado. ${textoRetorno({ status: 'ligar_depois', retornar_em: volta.toISOString() }, new Date())!.texto}.` : 'Ligação registrada.')
   }
-  const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
   const btn = 'rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-center'
   useEffect(() => {
     const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar() }
@@ -215,11 +215,18 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
           <div className="min-w-0 lg:col-start-2 lg:row-start-2">
           <div className="grid grid-cols-3 gap-1.5 mb-3">
             {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
-            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
+            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => setAbriuZap(true)} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
             <button type="button" disabled={!podeEditar} onClick={() => setEscrever((n) => n + 1)} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</button>
           </div>
+          {podeEditar && abriuZap && (
+            <div role="group" aria-label="Mandou a mensagem no WhatsApp?" className="rounded-[10px] p-2.5 mb-3 flex items-center gap-2 flex-wrap" style={{ background: 'var(--ac-suave)' }}>
+              <b className="text-[13px] flex-1 basis-[160px]" style={{ color: TINTA }}>Mandou a mensagem no WhatsApp?</b>
+              <button type="button" disabled={ocupado} onClick={() => void rodar(() => registrar(i.cnpj, 'whatsapp', 'enviado', nota, undefined), 'WhatsApp anotado no histórico.')} className={`${btn} text-white disabled:opacity-50`} style={{ background: AC }}>Sim, anotar</button>
+              <button type="button" onClick={() => setAbriuZap(false)} className={`${btn} border bg-white`} style={{ borderColor: LINHA, color: TINTA }}>Não</button>
+            </div>
+          )}
           {podeEditar ? (<>
-            <b className="text-[13px]">Resultado</b>
+            <b className="text-[13px]">Resultado da ligação</b>
             <div className="flex gap-1.5 flex-wrap my-1.5">
               {([...RESULTADOS_LIGACAO.map((r) => r.valor), 'virou_lead'] as Escolha[]).map((v) => (
                 <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: 'var(--ac-suave)', color: AC_TEXTO, borderColor: AC } : { background: '#fff', color: TINTA, borderColor: LINHA }}>{ROTULO_RES[v]}</button>
@@ -239,8 +246,6 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
             <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={3} placeholder="Anotação" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
             <div className="flex gap-2 flex-wrap items-center mt-2.5">
               <button type="button" disabled={ocupado} onClick={() => void salvar()} className={`${btn} text-white disabled:opacity-50`} style={{ background: AC }}>Salvar</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('whatsapp')()} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Mandei WhatsApp</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('email')()} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Mandei e-mail</button>
               <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="text-[12px] underline ml-auto" style={{ color: MUDO }}>Devolver para a fila</button>
             </div>
           </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
