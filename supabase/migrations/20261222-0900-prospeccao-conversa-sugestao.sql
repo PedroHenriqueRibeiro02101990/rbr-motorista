@@ -42,8 +42,10 @@ begin
       select m.recebido_em, case when m.direcao = 'saida' then 'nos' else 'eles' end, 'email', left(m.de, 120), left(coalesce(m.corpo_texto, ''), 1500)
         from public.prospeccao_caixa_mensagens m where v_emp is not null and m.empresa_id = v_emp and m.pasta in ('entrada','enviados','arquivados')
       order by 1 desc limit 30) q) s;
-  select jsonb_build_object('id', p.id, 'status', p.status, 'texto', p.texto, 'motivo', p.motivo, 'criado_em', p.criado_em) into v_sug
-    from public.prospeccao_ia_pedidos p where p.cnpj = p_cnpj and p.status in ('pendente','lendo','ok','erro') order by p.criado_em desc limit 1;
+  -- so a ultima conta: se ela foi dispensada, nao volta uma sugestao antiga no lugar
+  select case when p.status = 'dispensada' then null
+              else jsonb_build_object('id', p.id, 'status', p.status, 'texto', p.texto, 'motivo', p.motivo, 'criado_em', p.criado_em) end into v_sug
+    from public.prospeccao_ia_pedidos p where p.cnpj = p_cnpj order by p.criado_em desc limit 1;
   return jsonb_build_object('mensagens', v_msgs, 'sugestao', v_sug);
 end $$;
 
