@@ -49,9 +49,9 @@
  },
  {
   "cena": 9,
-  "texto": "Os documentos saem de dentro da própria carga. CT-e, vale-pedágio, CIOT e MDF-e. O sistema mostra tudo preenchido. Você confere e emite!",
-  "fala": "Os documentos saem de dentro da própria carga. cê-tê-é, vale-pedágio, ciot e eme-dê-éfe-é. O sistema mostra tudo preenchido. Você confere e emite!",
-  "titulo": "Fiscal dentro da carga"
+  "texto": "Aí entra o Fiscal. CT-e, vale-pedágio, CIOT e MDF-e. O sistema mostra tudo preenchido. É só conferir e emitir!",
+  "fala": "Aí entra o Fiscal. cê-tê-é, vale-pedágio, ciot e eme-dê-éfe-é. O sistema mostra tudo preenchido. É só conferir e emitir!",
+  "titulo": "Fiscal"
  },
  {
   "cena": 10,

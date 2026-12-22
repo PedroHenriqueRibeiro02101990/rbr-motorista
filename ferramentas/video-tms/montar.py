@@ -14,6 +14,8 @@ def ffmpeg_exe():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 FF = ffmpeg_exe()
+VEL = float(os.environ.get('VELOCIDADE', '1.0'))  # 1.08 = voz 8% mais rápida, mesmo tom
+PAUSA = float(os.environ.get('PAUSA', '0.9'))
 AQUI = os.path.dirname(os.path.abspath(__file__))
 
 def run(*a): subprocess.run([FF, '-y', '-v', 'error', *a], check=True)
@@ -32,12 +34,14 @@ def fonte():
         if os.path.exists(f): return f.replace(':', r'\:')
     return None
 
-def titulo_filtro(texto, tmp, i):
+def titulo_filtro(texto, tmp, i, altura=1080):
     f = fonte()
     if not texto or not f: return ''
+    vert = altura > 1300  # vídeo em pé (celular): título bem maior
+    tam, borda, marg, base = (68, 26, 60, 330) if vert else (34, 16, 60, 96)
     arq = os.path.join(tmp, f't{i}.txt'); open(arq, 'w', encoding='utf-8').write(texto)
-    return (f",drawtext=fontfile='{f}':textfile='{arq.replace(os.sep, '/').replace(':', r'\:')}':fontsize=34:fontcolor=white:"
-            "box=1:boxcolor=0x2563EB@0.92:boxborderw=16:x=60:y=h-96:enable='between(t,0.6,5.0)'")
+    return (f",drawtext=fontfile='{f}':textfile='{arq.replace(os.sep, '/').replace(':', r'\:')}':fontsize={tam}:fontcolor=white:"
+            f"box=1:boxcolor=0x2563EB@0.92:boxborderw={borda}:x={marg}:y=h-{base}:enable='between(t,0.6,5.0)'")
 
 def achar(pasta, i):
     for e in ('mp3', 'm4a', 'ogg', 'wav', 'opus', 'aac'):
@@ -68,17 +72,18 @@ def dividir(arq, textos, tmp):
     return saidas
 
 def main(cenas, audio, saida, srt=None):
-    roteiro = json.load(open(os.path.join(AQUI, 'roteiro.json'), encoding='utf-8')); textos = [x['texto'] for x in roteiro]
+    roteiro = json.load(open(os.environ.get('ROTEIRO') or os.path.join(AQUI, 'roteiro.json'), encoding='utf-8')); textos = [x['texto'] for x in roteiro]
     tmp = os.path.join(os.path.dirname(os.path.abspath(saida)), '_tmp_montar'); os.makedirs(tmp, exist_ok=True)
     auds = dividir(audio, textos, tmp) if os.path.isfile(audio) else [achar(audio, i) for i in range(len(textos))]
     lista, legendas, t = [], [], 0.0
     for i, texto in enumerate(textos):
         v = os.path.join(cenas, f'{i}.mp4')
-        dv, da = duracao(v), duracao(auds[i])
-        alvo = max(dv, da + 0.9)
+        dv, da = duracao(v), duracao(auds[i]) / VEL
+        alvo = max(dv, da + PAUSA)
+        ALT = int(re.search(r'(\d+)x(\d+)', subprocess.run([FF, '-i', v], capture_output=True, text=True).stderr.split('Video:')[1])[2])
         seg = os.path.join(tmp, f'seg{i}.mp4')
-        run('-i', v, '-i', auds[i], '-vf', f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25' + titulo_filtro(roteiro[i].get('titulo'), tmp, i) + ',format=yuv420p',
-            '-af', 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+        run('-i', v, '-i', auds[i], '-vf', ('crop=iw:ih-54:0:0,pad=iw:ih+54:0:0:white,' if ALT > 1300 else '') + f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25' + titulo_filtro(roteiro[i].get('titulo'), tmp, i, ALT) + ',format=yuv420p',
+            '-af', (f'atempo={VEL},' if VEL != 1 else '') + 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
             '-c:a', 'aac', '-ar', '44100', '-ac', '1', seg)
         lista.append(f"file '{seg.replace(os.sep, '/')}'")
         legendas.append((t + 0.3, t + 0.3 + da, texto)); t += alvo
