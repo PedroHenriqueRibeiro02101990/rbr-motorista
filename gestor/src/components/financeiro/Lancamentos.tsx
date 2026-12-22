@@ -4,6 +4,7 @@ import { IconSearch } from '../../icons-local'
 import { type Apoio, type Lancamento, type TipoLanc, addDias, brl, fmtData, hojeISO } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './LancamentoModais'
+import { LancarPorDocumento } from './Documentos'
 import ReceberDaOperacao from './ReceberDaOperacao'
 import { FaixaInss } from './InssMotoristas'
 import { NovaFaturaModal } from './Faturas'
@@ -121,6 +122,7 @@ export default function Lancamentos({
 
   return (
     <div className="flex flex-col gap-3">
+      <LancarPorDocumento key={tipo} aba={tipo} apoio={apoio} onMudou={onMudou} />
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <Chips opcoes={FILTROS} valor={filtro} onChange={setFiltro} />
         <div className="flex gap-2 flex-wrap">

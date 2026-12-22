@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { perguntar } from '../../lib/dialogo'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { fluxoDaOcorrencia, type TipoOcorrencia } from '@rbr/shared/regrasFluxo'
 import { mensagemClara } from '../../lib/mensagemClara'
@@ -48,8 +49,8 @@ export default function OcorrenciaRota({ operacaoId }: { operacaoId: string }) {
   }
 
   async function encerrar(id: string) {
-    const motivo = window.prompt('Motivo para encerrar a ocorrência:')?.trim()
-    if (!motivo || motivo.length < 5) return
+    const motivo = await perguntar('Por que encerrar esta ocorrência?', { sim: 'Encerrar', minimo: 5 })
+    if (!motivo) return
     const { error } = await (supabase.rpc as unknown as ChamaRpc).call(supabase, 'encerrar_incidente_carga', { p_incidente: id, p_motivo: motivo })
     if (error) setErro(mensagemClara(error, 'Não consegui encerrar.'))
     await carregar()

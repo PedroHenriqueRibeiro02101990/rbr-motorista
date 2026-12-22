@@ -30,9 +30,10 @@ import {
 } from '../lib/quadros'
 import { JA_COLETOU, situacaoCarga, type Situacao } from '../lib/situacaoCarga'
 import { CelulaColeta } from '../components/operacao/CelulasCarga'
+import { mostrarToast } from '../lib/toast'
 
 // Quadros do Comercial e da Operação (decisão de 02/12/2026). O cartão anda sozinho pelo estado real;
-// só "Ganha"/"Perdida" no Comercial são movidos por pessoa. Fiscal não é coluna: é trava, e aparece duas vezes
+// só "Fechada"/"Perdida" no Comercial são movidos por pessoa. Fiscal não é coluna: é trava, e aparece duas vezes
 // na Operação (saída e baixa). Visual igual ao Funil de Serviços (colunas cinza, cartões brancos).
 
 const CINZA = '#f0f2f5'
@@ -159,7 +160,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const [erro, setErro] = useState<string | null>(null)
   const [perder, setPerder] = useState<CartaoCom | null>(null)
   const [enviada, setEnviada] = useState<CartaoCom | null>(null)
-  const [arrastando, setArrastando] = useState<ColunaComercial | null>(null)
+  const [arrastando, setArrastando] = useState<{ coluna: ColunaComercial; cotacao: boolean } | null>(null)
   const { avisar, faixa } = useAviso()
   const [interno, setInterno] = useState(0)
   const [antes, setAntes] = useState<CartaoAntes[]>([])
@@ -208,7 +209,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
     const pre = antes.find((x) => x.chave === chave)
     const de = cot?.coluna ?? pre?.coluna
     if (!de || de === para) return
-    const acao = aoSoltarComercial(de, para)
+    const acao = aoSoltarComercial(de, para, !!cot)
     if (typeof acao === 'object') return avisar(acao.nao)
     if (pre) {
       if (acao === 'cotar') return void nav(pre.cotar ?? pre.ir)
@@ -226,31 +227,61 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
       else recarregar()
     }
   }
-  const arrasto = (chave: string, coluna: ColunaComercial) => ({
+  const arrasto = (chave: string, coluna: ColunaComercial, cotacao: boolean) => ({
     draggable: true,
-    onDragStart: (e: DragEvent) => { e.dataTransfer.setData('text/plain', chave); e.dataTransfer.effectAllowed = 'move'; setArrastando(coluna) },
+    onDragStart: (e: DragEvent) => { e.dataTransfer.setData('text/plain', chave); e.dataTransfer.effectAllowed = 'move'; setArrastando({ coluna, cotacao }) },
     onDragEnd: () => setArrastando(null),
   })
   const recebe = (para: ColunaComercial) => ({
-    alvo: !!arrastando && arrastando !== para && typeof aoSoltarComercial(arrastando, para) === 'string',
+    alvo: !!arrastando && arrastando.coluna !== para && typeof aoSoltarComercial(arrastando.coluna, para, arrastando.cotacao) === 'string',
     onSoltar: (e: DragEvent) => { setArrastando(null); void mover(e.dataTransfer.getData('text/plain'), para) },
   })
 
   if (erro) return <div className="p-6 text-sm" style={{ color: '#b42318' }}>Não consegui carregar as cotações: {erro}</div>
   if (cards === null) return <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
 
-  const aberto = visiveis.filter((c) => ['novo', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
+  const aberto = visiveis.filter((c) => ['conversa', 'enviada', 'esperando'].includes(c.coluna)).reduce((a, c) => a + c.valor, 0)
   const ganhas = visiveis.filter((c) => c.coluna === 'ganha').length
   const decididas = ganhas + visiveis.filter((c) => c.coluna === 'perdida').length
-  const abertas = visiveis.filter((c) => ['novo', 'enviada', 'esperando'].includes(c.coluna))
+  const abertas = visiveis.filter((c) => ['conversa', 'enviada', 'esperando'].includes(c.coluna))
   const paradas = abertas.filter((c) => parado(c.atualizada)).length
   const leads = antes.length
+  const cartaoCotacao = (c: CartaoCom) => {
+    const aberta = c.coluna !== 'ganha' && c.coluna !== 'perdida'
+    const f = faixaDaMargem(c.margem)
+    return (
+      <div
+        key={c.id}
+        {...(aberta ? arrasto(c.id, c.coluna, true) : {})}
+        className={`bg-white rounded-[12px] p-[10px] lg:p-2 ${SOMBRA} ${aberta ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      >
+        <div {...abreComTeclado(() => nav(`/cotacao?id=${c.id}&volta=quadro`))} className="text-left w-full cursor-[inherit]">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-medium" style={{ color: 'var(--mudo)' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
+            {c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={gestor ? `Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%` : `Margem ${f.nome}`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
+          </div>
+          <b className="block text-[13px] truncate">{c.cliente}</b>
+          {aberta && parado(c.atualizada) && <span className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>parada há {idade(c.atualizada)}</span>}
+          <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{c.coluna === 'perdida' ? `Perdida: ${MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'sem motivo'}` : c.coluna === 'ganha' ? (c.naOperacao ?? 'Falta abrir a operação') : `${c.rota}${c.valor > 0 ? ` · ${formatMoney(c.valor)}` : ' · falta o preço'}`}</small>
+          {c.coluna === 'conversa' && <span className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mt-1" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>Cotação começada</span>}
+        </div>
+        {aberta && (
+          <div className="flex gap-1.5 mt-2">
+            {c.coluna === 'conversa'
+            ? <button type="button" onClick={() => nav(`/cotacao?id=${c.id}&volta=quadro`)} className="flex-[1.5] whitespace-nowrap text-[11px] font-semibold rounded-lg py-1" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>Terminar cotação</button>
+            : <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-[1.5] whitespace-nowrap text-[11px] font-semibold rounded-lg py-1" title="Cliente fechou: a carga vai para a Operação" style={{ background: '#e8f5ee', color: '#1f6e47' }}>Fechada</button>}
+            <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ border: '1px solid var(--linha)', color: '#9a2a2a' }}>Perdida</button>
+          </div>
+        )}
+      </div>
+    )
+  }
   return (
     <>
       <Faixa itens={[
         { rotulo: 'Em aberto', valor: formatMoney(aberto), nota: `${abertas.length} ${abertas.length === 1 ? 'cotação' : 'cotações'} no preço ou com o cliente` },
         { rotulo: 'Leads para trabalhar', valor: String(leads), nota: 'Prospecção e Em conversa' },
-        { rotulo: 'Ganhamos (30 dias)', valor: decididas ? `${Math.round((ganhas / decididas) * 100)}%` : '—', nota: decididas ? `${ganhas} de ${decididas} decididas` : 'Ainda sem cotação decidida' },
+        { rotulo: 'Fechamos (30 dias)', valor: decididas ? `${Math.round((ganhas / decididas) * 100)}%` : '—', nota: decididas ? `${ganhas} de ${decididas} decididas` : 'Ainda sem cotação decidida' },
         { rotulo: 'Paradas há 3+ dias', valor: String(paradas), nota: paradas ? 'Vale uma ligação hoje' : 'Nada parado', alerta: paradas > 0 },
       ]} />
       <div className="flex gap-2.5 lg:gap-2 overflow-x-auto pb-2 items-start rbr-sem-barra">
@@ -259,9 +290,9 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
           if (ETAPAS_ANTES_DA_COTACAO.includes(col.id)) {
             const cartoes = antes.filter((a) => a.coluna === col.id)
             return (
-              <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length} dica={col.dica} {...recebe(col.id)}>
+              <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length + doCol.length} dica={col.dica} {...recebe(col.id)}>
                 {cartoes.slice(0, POR_COLUNA).map((a) => (
-                  <div key={a.chave} {...arrasto(a.chave, a.coluna)} className={`bg-white rounded-[12px] p-[10px] lg:p-2 cursor-grab active:cursor-grabbing ${SOMBRA}`}>
+                  <div key={a.chave} {...arrasto(a.chave, a.coluna, false)} className={`bg-white rounded-[12px] p-[10px] lg:p-2 cursor-grab active:cursor-grabbing ${SOMBRA}`}>
                     <div {...abreComTeclado(() => nav(a.ir))} className="text-left w-full">
                       <b className="block text-[13px] truncate">{a.titulo}</b>
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
@@ -274,46 +305,21 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     {col.id === 'conversa' && <button type="button" onClick={() => nav(a.cotar ?? a.ir)} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1.5" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>+ Nova cotação</button>}
                   </div>
                 ))}
-                <Mais n={cartoes.length - POR_COLUNA} />
+                {doCol.slice(0, POR_COLUNA).map(cartaoCotacao)}
+                <Mais n={Math.max(0, cartoes.length - POR_COLUNA) + Math.max(0, doCol.length - POR_COLUNA)} />
               </Coluna>
             )
           }
           return (
             <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} nota={col.id === 'ganha' || col.id === 'perdida' ? `últimos ${DIAS_FECHADAS_NO_QUADRO} dias` : undefined} {...recebe(col.id)}>
-              {doCol.slice(0, POR_COLUNA).map((c) => {
-                const aberta = c.coluna !== 'ganha' && c.coluna !== 'perdida'
-                const f = faixaDaMargem(c.margem)
-                return (
-                  <div
-                    key={c.id}
-                    {...(aberta ? arrasto(c.id, c.coluna) : {})}
-                    className={`bg-white rounded-[12px] p-[10px] lg:p-2 ${SOMBRA} ${aberta ? 'cursor-grab active:cursor-grabbing' : ''}`}
-                  >
-                    <div {...abreComTeclado(() => nav(`/cotacao?id=${c.id}&volta=quadro`))} className="text-left w-full cursor-[inherit]">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-medium" style={{ color: 'var(--mudo)' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
-                        {c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={gestor ? `Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%` : `Margem ${f.nome}`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
-                      </div>
-                      <b className="block text-[13px] truncate">{c.cliente}</b>
-                      {aberta && parado(c.atualizada) && <span className="inline-block text-[10px] font-semibold rounded-full px-2 py-0.5 mb-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>parada há {idade(c.atualizada)}</span>}
-                      <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{c.coluna === 'perdida' ? `Perdida: ${MOTIVO_PERDA_LABEL[c.motivo ?? ''] ?? 'sem motivo'}` : c.coluna === 'ganha' ? (c.naOperacao ?? 'Falta abrir a operação') : `${c.rota}${c.valor > 0 ? ` · ${formatMoney(c.valor)}` : ' · sem preço'}`}</small>
-                    </div>
-                    {aberta && (
-                      <div className="flex gap-1.5 mt-2">
-                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-[1.5] whitespace-nowrap text-[11px] font-semibold rounded-lg py-1" title="Cliente fechou: enviar para a Operação" style={{ background: '#e8f5ee', color: '#1f6e47' }}>Operação →</button>
-                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ border: '1px solid var(--linha)', color: '#9a2a2a' }}>Perdida</button>
-                      </div>
-                    )}
-                  </div>
-                )
-              })}
+              {doCol.slice(0, POR_COLUNA).map(cartaoCotacao)}
               <Mais n={doCol.length - POR_COLUNA} />
             </Coluna>
           )
         })}
       </div>
       <p className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
-        Arraste o cartão de uma coluna para outra. Em <b>Ganha</b>, a carga vai para a Operação, e alguém de lá assume. Depois de {DIAS_FECHADAS_NO_QUADRO} dias, a cotação fechada sai do Quadro e continua em Cotações.
+        Arraste o cartão de uma coluna para outra. Em <b>Fechada</b>, a carga vai para a Operação, e alguém de lá assume. Depois de {DIAS_FECHADAS_NO_QUADRO} dias, a cotação fechada sai do Quadro e continua em Cotações.
       </p>
       {perder && <JanelaPerdida cartao={perder} onFechar={() => setPerder(null)} onFeito={() => { setPerder(null); recarregar() }} />}
       {enviada && <JanelaEnviada cartao={enviada} onFechar={() => setEnviada(null)} onFeito={() => { setEnviada(null); recarregar() }} />}
@@ -545,7 +551,7 @@ export default function Quadros() {
       <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} />
       <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes</label>
-        <button type="button" onClick={() => setAtualizado((n) => n + 1)} className="underline">Atualizar</button>
+        <button type="button" onClick={() => { setAtualizado((n) => n + 1); mostrarToast('Quadro atualizado.') }} className="underline">Atualizar</button>
       </div>
     </div>
   )

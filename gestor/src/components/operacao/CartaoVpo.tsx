@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { confirmar } from '../../lib/dialogo'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { NSPEDAGIO_HABILITADO } from '../../lib/efreteFlags'
 import { mensagemClara } from '../../lib/mensagemClara'
@@ -205,9 +206,9 @@ function CartaoVpoAtivo({ operacaoId, ehTeste, placa, onMudou, demo, onSimulacao
       return 'Simulação concluída. Nada foi comprado.'
     })
   const consultarTag = () => acao('consultar-tag', { acao: 'consultar-tag', placa: f.placa }, () => 'Tag consultada.')
-  const comprar = () => {
+  const comprar = async () => {
     if (demo) return setConfirmandoCompra(true)
-    if (!window.confirm('Comprar o vale-pedágio de HOMOLOGAÇÃO desta operação de teste?')) return
+    if (!(await confirmar('Comprar o vale-pedágio de HOMOLOGAÇÃO desta operação de teste?', { sim: 'Comprar' }))) return
     executarCompra()
   }
   const executarCompra = () => {
@@ -229,10 +230,10 @@ function CartaoVpoAtivo({ operacaoId, ehTeste, placa, onMudou, demo, onSimulacao
       (r) => (r.repetida ? 'Esta compra já tinha sido feita; nada foi comprado de novo.' : 'Vale-pedágio comprado (homologação).'),
     )
   }
-  const cancelar = () => {
+  const cancelar = async () => {
     if (demo) return setCancelandoVale(true)
     if (!motivo.trim()) return setErro('Escreva o motivo do cancelamento.')
-    if (!window.confirm('Cancelar o vale-pedágio desta operação?')) return
+    if (!(await confirmar('Cancelar o vale-pedágio desta operação?', { sim: 'Cancelar vale', nao: 'Voltar', perigo: true }))) return
     void acao('cancelar', { acao: 'cancelar', confirmar: true, motivo }, () => 'Cancelamento enviado.')
   }
   // Demonstração: confirmação em janela do sistema (mesmo padrão do cancelamento do CIOT), motivo obrigatório de 15+ caracteres.

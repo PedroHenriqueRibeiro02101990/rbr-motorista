@@ -102,7 +102,7 @@ export function PrecoCard({ linhas, valorCliente, margem, piso, emLinha }: { lin
 const PASSOS = [
   { id: 'rascunho', rotulo: 'Rascunho' },
   { id: 'enviada', rotulo: 'Enviada ao cliente' },
-  { id: 'convertida', rotulo: 'Aprovada' },
+  { id: 'convertida', rotulo: 'Fechada' },
 ]
 
 // Esteira de três passos do topo da cotação (Rascunho → Enviada ao cliente → Aprovada). Perdida aparece à parte.

@@ -1,4 +1,5 @@
 import { mascararConta } from '@rbr/shared/documento'
+import { confirmar } from '../../lib/dialogo'
 import { useEffect, useState } from 'react'
 import CampoMoeda from '../campos/CampoMoeda'
 import { supabase } from '@rbr/shared/supabaseClient'
@@ -153,6 +154,7 @@ function ContaForm({ conta, onFechar, onSalvo }: { conta: Partial<Conta>; onFech
     }
     const { error } = conta.id ? await supabase.from('contas_bancarias').update(payload).eq('id', conta.id) : await supabase.from('contas_bancarias').insert(payload)
     if (error) return setErro(error.message)
+    mostrarToast('Salvo.')
     onSalvo()
     onFechar()
   }
@@ -226,6 +228,7 @@ function TransferenciaForm({ apoio, onFechar, onSalvo }: { apoio: Apoio; onFecha
     if (origem === destino) return setErro('Escolha contas diferentes.')
     const { error } = await supabase.from('transferencias_contas').insert({ conta_origem_id: origem, conta_destino_id: destino, valor: v, data, descricao: desc || null })
     if (error) return setErro(error.message)
+    mostrarToast('Salvo.')
     onSalvo()
     onFechar()
   }
@@ -343,6 +346,7 @@ function PrazoForm({ cond, apoio, onFechar, onSalvo }: { cond: Partial<CondicaoP
     }
     const { error } = cond.id ? await supabase.from('condicoes_prazo').update(payload).eq('id', cond.id) : await supabase.from('condicoes_prazo').insert(payload)
     if (error) return setErro(error.message)
+    mostrarToast('Salvo.')
     onSalvo()
     onFechar()
   }
@@ -512,6 +516,7 @@ function RecorrenciaForm({ rec, apoio, onFechar, onSalvo }: { rec: Partial<Recor
     }
     const g = await supabase.rpc('gerar_lancamentos_recorrentes', {})
     if (g.error) return setErro(g.error.message)
+    mostrarToast('Salvo.')
     onSalvo()
     onFechar()
   }
@@ -700,6 +705,7 @@ function CategoriaForm({ cat, onFechar, onSalvo }: { cat: Partial<Categoria>; on
       ? await supabase.from('categorias_financeiras').update(payload).eq('id', cat.id)
       : await supabase.from('categorias_financeiras').insert({ nome: nome.trim(), tipo, grupo, tributavel: trib, ativa, natureza: naturezaFinal })
     if (error) return setErro(error.message)
+    mostrarToast('Salvo.')
     onSalvo()
     onFechar()
   }
@@ -853,7 +859,7 @@ function Regras({ apoio }: { apoio: Apoio }) {
     carregar()
   }, [])
   async function apagar(id: string) {
-    if (!window.confirm('Esquecer esta regra?')) return
+    if (!(await confirmar('Esquecer esta regra?', { sim: 'Esquecer' }))) return
     const { error } = await supabase.from('regras_categorizacao').delete().eq('id', id)
     if (error) return mostrarToast(`Não consegui esquecer a regra: ${error.message}`, 'erro')
     mostrarToast('Regra esquecida.')

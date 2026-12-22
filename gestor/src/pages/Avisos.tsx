@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import { Aviso, Botao, Carregando, Vazio } from '../components/financeiro/ui'
-import { minhaPessoaId } from '../lib/avisosNaoLidos'
+import { avisosQueValem } from '../lib/cargasDoDia'
+import { minhaPessoaId, statusDasCargas } from '../lib/avisosNaoLidos'
 import { mensagemClara } from '../lib/mensagemClara'
+import { mostrarToast } from '../lib/toast'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 
 // F01/F02 · Central de avisos: o que o sistema avisou a esta pessoa (hoje: operação em finalização). O sino do menu conta os não lidos.
@@ -28,7 +30,10 @@ export default function Avisos() {
       .order('criado_em', { ascending: false })
       .limit(100)
     setErro(error ? `Não consegui ler os avisos. ${mensagemClara(error, '')}`.trim() : null)
-    setItens(error ? [] : ((data ?? []) as Item[]))
+    const lidos = (data ?? []) as Item[]
+    // Carga que já terminou: o aviso vai sozinho para Resolvidas.
+    const valem = new Set(avisosQueValem(lidos, await statusDasCargas(lidos)).map((i) => i.id))
+    setItens(error ? [] : lidos.map((i) => (valem.has(i.id) ? i : { ...i, status_entrega: 'confirmado_lido' })))
   }, [])
 
   useEffect(() => {
@@ -39,6 +44,7 @@ export default function Avisos() {
     const rpc = supabase.rpc as unknown as ChamaRpc
     const { error } = await rpc.call(supabase, 'marcar_aviso_lido', id ? { p_aviso: id } : {})
     if (error) setErro(`Não consegui marcar como lido. ${mensagemClara(error, '')}`.trim())
+    else mostrarToast(id ? 'Aviso resolvido.' : 'Todos marcados como lidos.')
     await carregar()
     window.dispatchEvent(new Event('avisos-atualizados'))
   }

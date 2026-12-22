@@ -38,6 +38,16 @@ function ordenar(linhas: Linha[], ordem: string | null) {
 
 export async function ativarDemo(): Promise<void> {
   const original = window.fetch.bind(window)
+  // Foto guardada não existe na prévia: mostra um desenho no lugar do ícone de imagem quebrada.
+  document.addEventListener('error', (e) => {
+    const i = e.target
+    if (!(i instanceof HTMLImageElement) || i.src.startsWith('data:')) return
+    if (!i.src.includes('demo.invalid')) return
+    const assina = i.alt.startsWith('Assinatura')
+    i.src = 'data:image/svg+xml,' + encodeURIComponent(assina
+      ? '<svg xmlns="http://www.w3.org/2000/svg" width="280" height="80"><path d="M20 55c20-50 35-45 30-10s20 10 30-10 20 25 35 5 20 15 40-5 35 15 85-10" fill="none" stroke="#1f2937" stroke-width="2.5"/></svg>'
+      : '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="280"><rect width="420" height="280" rx="14" fill="#eef1f6"/><text x="210" y="146" text-anchor="middle" font-family="sans-serif" font-size="18" fill="#6b7280">Foto do documento (exemplo)</text></svg>')
+  }, true)
   const s = SESSAO_FALSA()
   const resp = (c: unknown, status = 200, extra: Record<string, string> = {}) => new Response(JSON.stringify(c), { status, headers: { 'content-type': 'application/json', ...extra } })
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -73,26 +83,10 @@ export async function ativarDemo(): Promise<void> {
     return resp({})
   }
   await supabase.auth.setSession({ access_token: s.jwt, refresh_token: 'demo' })
-  // Só na prévia: o Pedro compara a cor de destaque antes de escolher.
-  const CORES: [string, string, string, string][] = [['Azul', '#2f62d9', '#eef3fe', '#2450b8'], ['Verde', '#0f7b5f', '#e9f6f1', '#0b5f49'], ['Grafite', '#39414f', '#eef0f3', '#2b313c']]
   const faixa = document.createElement('div')
   // a faixa da prévia não pode cobrir o pé das janelas (ex.: "Enviar e-mail" da ficha)
   document.head.append(Object.assign(document.createElement('style'), { textContent: '.fixed.inset-0{bottom:37px}:root{--faixa:37px}@media(max-width:1023px){.sticky.bottom-0{bottom:37px}}' }))
-  faixa.append('Prévia, dados inventados · Cor:')
-  const botoes = CORES.map(([nome, ac, suave, texto]) => {
-    const b = document.createElement('button')
-    b.type = 'button'
-    b.textContent = nome
-    b.onclick = () => {
-      const r = document.documentElement.style
-      r.setProperty('--ac', ac); r.setProperty('--ac-suave', suave); r.setProperty('--ac-texto', texto)
-      botoes.forEach((x) => x.setAttribute('style', estilo(x === b, x === b ? ac : '')))
-    }
-    faixa.appendChild(b)
-    return b
-  })
-  const estilo = (on: boolean, cor: string) => `margin-left:6px;padding:5px 10px;border-radius:999px;font:inherit;cursor:pointer;border:1px solid ${on ? cor : '#d5d9e0'};background:${on ? cor : '#fff'};color:${on ? '#fff' : '#1f2430'}`
-  botoes[0].click()
+  faixa.append('Prévia, dados inventados')
   faixa.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fff;border-top:1px solid #e6e8ec;color:#687082;font:500 12px/1 "IBM Plex Sans",sans-serif;text-align:center;padding:6px 8px')
   document.body.appendChild(faixa)
   const css = document.createElement('style')

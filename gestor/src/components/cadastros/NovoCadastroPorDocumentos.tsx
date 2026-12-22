@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { Modal, Botao, Aviso } from '../financeiro/ui'
 import { LinhaStatus, useStatusAcao } from '../StatusAcao'
@@ -9,20 +9,33 @@ import { conferenciaCruzada, TIPOS_DOCUMENTO, type Normalizado } from '../../../
 import { montarCorpoMotoristaRepom, montarCorpoVeiculoRepom, preChecagemRepom } from '../../../../supabase/functions/_shared/repomCadastro.ts'
 import { formatarKg } from '../../../../supabase/functions/_shared/unidades-br.ts'
 
-// Novo cadastro por documentos (Parte A, etapa 4). Atras da flag VITE_CADASTRO_POR_DOCUMENTOS (padrao desligada).
+// Novo cadastro por documentos (Parte A, etapa 4).
 // Fluxo: soltar varios arquivos -> o sistema classifica e le -> conferencia (documento ao lado, cor por confianca) -> Confirmar (RPC unica).
 const BUCKET = 'cadastro-documentos'
 const ROTULO_TIPO: Record<string, string> = {
-  crlv: 'CRLV', cnh: 'CNH', rg: 'RG', cpf: 'CPF', rntrc: 'RNTRC/ANTT', comprovante_residencia: 'Comprovante de residencia',
-  dados_bancarios: 'Dados bancarios', contrato_ciot_repom: 'Contrato CIOT Repom', vpr_vale_pedagio: 'VPR vale-pedagio', outro: 'Outro (nao reconhecido)',
+  crlv: 'CRLV', cnh: 'CNH', rg: 'RG', cpf: 'CPF', rntrc: 'RNTRC/ANTT', comprovante_residencia: 'Comprovante de residência',
+  dados_bancarios: 'Dados bancários', contrato_ciot_repom: 'Contrato CIOT Repom', vpr_vale_pedagio: 'VPR vale-pedágio', outro: 'Outro (não reconhecido)',
 }
 const COR_CONFIANCA = { alta: '#15803d', media: '#b45309', baixa: '#b91c1c' } as const
+// Nome do campo do jeito que se lê na tela (o banco guarda "numero_registro").
+const NOMES: Record<string, string> = { cpf: 'CPF', cnpj: 'CNPJ', rg: 'RG', ear: 'Exerce atividade remunerada (EAR)', pbt: 'Peso bruto total (PBT)', uf: 'UF', cep: 'CEP', rntrc: 'RNTRC', renavam: 'RENAVAM', data_nascimento: 'Data de nascimento', numero_registro: 'Número de registro', tipo_crlv: 'Tipo no documento', proprietario_nome: 'Proprietário', proprietario_documento: 'CPF ou CNPJ do proprietário', quantidade_eixos: 'Quantidade de eixos', capacidade_carga: 'Capacidade de carga', uf_licenciamento: 'UF do licenciamento', agencia: 'Agência', codigo_banco: 'Código do banco', municipio: 'Município', numero: 'Número', endereco: 'Endereço' }
+const nomeDoCampo = (k: string) => NOMES[k] ?? (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, ' ')
 const CAMPOS_PESO = new Set(['tara', 'capacidade_carga', 'pbt', 'cmt'])
 
 interface Item { nome: string; path: string; tipo: string; normalizado: Normalizado | null; edicoes: Record<string, string | number | null>; erro?: string; url?: string; estado: EstadoLeitura; faltantes?: string[]; iaGratis?: boolean; origem?: string }
 const limpa = (n: string) => n.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9._-]/g, '_').slice(-80)
 
-export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, onPreencherManual }: { onFechar: () => void; quem?: string | null; aoConcluir?: () => void; onPreencherManual?: () => void }) {
+/** Quem mandou pelo link: o que assinou e o Pix, para conferir ao lado dos documentos. */
+export interface Autorizacao { aceite_nome: string | null; aceite_cpf: string | null; aceite_texto: string | null; aceite_ip: string | null; assinatura_path: string | null; concluido_em: string | null; pix: string | null }
+
+export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, onPreencherManual, recebidos, autorizacao, aoGravar }: {
+  onFechar: () => void; quem?: string | null; aoConcluir?: () => void; onPreencherManual?: () => void
+  /** arquivos que ja estao no bucket (o motorista mandou pelo link): sao lidos assim que a janela abre */
+  recebidos?: { path: string; nome: string; tipo: string }[]
+  autorizacao?: Autorizacao
+  /** depois de gravado e conferido no banco, antes de fechar */
+  aoGravar?: (motoristaId: string | null) => Promise<void>
+}) {
   const [itens, setItens] = useState<Item[]>([])
   const [aviso, setAviso] = useState<string | null>(null)
   const [sel, setSel] = useState(0)
@@ -79,7 +92,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
         const { data } = await supabase.functions.invoke('extrair-documento', { body: { modo: 'consultar_fila', ids: [leituraId] } })
         const l = (data as { leituras?: { status: string; tipo?: string; normalizado?: Normalizado | null; mensagem?: string }[] } | null)?.leituras?.[0]
         if (l?.status === 'ok') {
-          if (!l.normalizado) { setItem(path, { estado: 'nao_reconhecido', tipo: 'outro', erro: 'Documento nao reconhecido; escolha o tipo na lista.' }); return }
+          if (!l.normalizado) { setItem(path, { estado: 'nao_reconhecido', tipo: 'outro', erro: 'Documento não reconhecido; escolha o tipo na lista.' }); return }
           setItem(path, { estado: 'lido', tipo: l.tipo ?? tipo ?? 'outro', normalizado: l.normalizado, erro: undefined, faltantes: [], iaGratis: true, origem: 'ia' })
           return
         }
@@ -94,7 +107,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
         if (x?.sucesso && x.normalizado && !x.na_fila) { setItem(path, { estado: 'lido', tipo: x.tipo ?? tipo ?? 'outro', normalizado: x.normalizado as Normalizado, erro: undefined, faltantes: [], origem: 'ia' }); return }
       } catch { /* segue para o manual */ }
     }
-    if (parcial) setItem(path, { estado: 'parcial', normalizado: parcial, faltantes, erro: 'Li parte do documento pelo texto; a leitura automatica esta ocupada. Preencha os campos que faltam.' })
+    if (parcial) setItem(path, { estado: 'parcial', normalizado: parcial, faltantes, erro: 'Li parte do documento pelo texto; a leitura automática está ocupada. Preencha os campos que faltam.' })
     else setItem(path, { estado: 'falhou_ia', erro: foto ? MSG_FOTO_SEM_LEITURA : MSG_OCUPADA })
   }
 
@@ -104,10 +117,10 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
     setAviso(null)
     const paraLer: string[] = []
     for (const f of lista) {
-      if (!/\.(pdf|png|jpe?g)$/i.test(f.name) || f.size === 0 || f.size > 10 * 1024 * 1024) { setItens((a) => [...a, { nome: f.name, path: '', tipo: 'outro', normalizado: null, edicoes: {}, erro: 'Use PDF, PNG ou JPG com ate 10 MB.', estado: 'erro_arquivo' }]); continue }
+      if (!/\.(pdf|png|jpe?g)$/i.test(f.name) || f.size === 0 || f.size > 10 * 1024 * 1024) { setItens((a) => [...a, { nome: f.name, path: '', tipo: 'outro', normalizado: null, edicoes: {}, erro: 'Use PDF, PNG ou JPG com até 10 MB.', estado: 'erro_arquivo' }]); continue }
       const path = `${lote.current}/${Date.now()}-${limpa(f.name)}`
       const { error } = await supabase.storage.from(BUCKET).upload(path, f, { contentType: f.type || undefined })
-      if (error) { setItens((a) => [...a, { nome: f.name, path, tipo: 'outro', normalizado: null, edicoes: {}, erro: 'Nao consegui enviar o arquivo. Tente de novo.', estado: 'erro_arquivo' }]); continue }
+      if (error) { setItens((a) => [...a, { nome: f.name, path, tipo: 'outro', normalizado: null, edicoes: {}, erro: 'Não consegui enviar o arquivo. Tente de novo.', estado: 'erro_arquivo' }]); continue }
       const { data: url } = await supabase.storage.from(BUCKET).createSignedUrl(path, 3600)
       setItens((a) => [...a, { nome: f.name, path, tipo: 'outro', normalizado: null, edicoes: {}, url: url?.signedUrl, estado: 'lendo' }])
       paraLer.push(path)
@@ -115,6 +128,21 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
     // no maximo 2 chamadas ao mesmo tempo (limite por minuto do Gemini)
     await rodarComLimite(paraLer.map((path) => () => lerUm(path)), 2)
   }
+
+  const [assinatura, setAssinatura] = useState<string | null>(null)
+  useEffect(() => {
+    if (autorizacao?.assinatura_path) void supabase.storage.from(BUCKET).createSignedUrl(autorizacao.assinatura_path, 3600).then(({ data }) => setAssinatura(data?.signedUrl ?? null))
+  }, [autorizacao?.assinatura_path])
+  const jaLeu = useRef(false)
+  useEffect(() => {
+    if (!recebidos?.length || jaLeu.current) return
+    jaLeu.current = true
+    void (async () => {
+      const urls = await Promise.all(recebidos.map((r) => supabase.storage.from(BUCKET).createSignedUrl(r.path, 3600)))
+      setItens(recebidos.map((r, i) => ({ nome: r.nome, path: r.path, tipo: r.tipo, normalizado: null, edicoes: {}, url: urls[i].data?.signedUrl, estado: 'lendo' as const })))
+      await rodarComLimite(recebidos.map((r) => () => lerUm(r.path, r.tipo)), 2)
+    })()
+  }, [recebidos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function trocarTipo(idx: number, tipo: string) {
     const it = itens[idx]
@@ -130,7 +158,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
     let avisoComplemento: string | null = null
     let avisosRpc: string[] = []
     const gravado = await st.rodar({
-      verbo: 'Cadastro lancado', enviando: 'Gravando o cadastro...',
+      verbo: 'Cadastro gravado', enviando: 'Gravando o cadastro...',
       acao: async () => {
         const { data, error } = await (supabase as unknown as { rpc: (n: string, a: unknown) => Promise<{ data: unknown; error: { message: string } | null }> }).rpc('confirmar_cadastro_por_documentos', { p_payload: payload })
         if (error) throw new Error(error.message)
@@ -163,8 +191,11 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
     })
     // So fecha/recarrega se gravou de verdade; se falhou, a tela continua com o erro e o 'Tentar de novo'.
     if (!gravado) return
+    if (aoGravar) {
+      try { await aoGravar((gravado as { motorista_id?: string }).motorista_id ?? null) } catch { avisosRpc.push('O cadastro foi gravado, mas o link ainda aparece como não conferido. Use "Descartar" na lista.') }
+    }
     // Se a RPC ou o complemento mandaram aviso (ex.: titular divergente mantido), a janela NAO fecha sozinha: a pessoa precisa ler.
-    const avisosFinais = [...avisosRpc, ...(avisoComplemento ? [`Cadastro gravado, mas RG e genero (usados no cadastro da Repom) nao foram gravados: ${avisoComplemento}`] : [])]
+    const avisosFinais = [...avisosRpc, ...(avisoComplemento ? [`Cadastro gravado, mas RG e gênero (usados no cadastro da Repom) não foram gravados: ${avisoComplemento}`] : [])]
     if (avisosFinais.length) { setAviso(avisosFinais.join(' | ')); setConcluidoComAviso(true); return }
     aoConcluir?.()
   }
@@ -173,13 +204,24 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
   return (
     <Modal titulo="Novo cadastro por documentos" onFechar={onFechar} largura="max-w-6xl" fecharNoFundo={false}>
       <div className="flex flex-col gap-3">
+        {autorizacao?.concluido_em && (
+          <div className="rounded-xl border px-4 py-3 flex items-center gap-4 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
+            <div className="flex-1 basis-[260px] text-[13px]" style={{ color: 'var(--mudo)' }}>
+              <div className="text-[14px] font-semibold" style={{ color: 'var(--tinta)' }}>Autorizado por {autorizacao.aceite_nome}</div>
+              CPF {autorizacao.aceite_cpf?.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4')}, em {new Date(autorizacao.concluido_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}{autorizacao.aceite_ip ? `, IP ${autorizacao.aceite_ip}` : ''}.
+              {autorizacao.pix && <div>Pix para receber: <b style={{ color: 'var(--tinta)' }}>{autorizacao.pix}</b>. Anote no cadastro depois de confirmar.</div>}
+              <details className="mt-1"><summary className="cursor-pointer font-semibold" style={{ color: 'var(--ac-texto)' }}>Ver o texto que ele aceitou</summary><p className="mt-1">{autorizacao.aceite_texto}</p></details>
+            </div>
+            {assinatura && <img src={assinatura} alt={`Assinatura de ${autorizacao.aceite_nome}`} className="h-16 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }} />}
+          </div>
+        )}
         <div
           onDragOver={(e) => e.preventDefault()}
           onDrop={(e) => { e.preventDefault(); void aoSoltar(e.dataTransfer.files) }}
           className="border-2 border-dashed rounded-lg p-4 text-center text-sm"
           style={{ borderColor: 'var(--rbr-border)' }}
         >
-          Solte aqui o CRLV do cavalo, o CRLV da carreta, a CNH, o RNTRC, o comprovante de residencia e os dados bancarios.
+          Solte aqui o CRLV do cavalo, o CRLV da carreta, a CNH, o RNTRC, o comprovante de residência e os dados bancários.
           <div className="mt-2">
             <label className="underline cursor-pointer font-semibold">
               ou escolha os arquivos
@@ -216,7 +258,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
                   </label>
                   {atual.estado === 'falhou_ia' && (
                     <div role="alert" className="rounded border p-2 flex flex-col gap-1" style={{ borderColor: COR_CONFIANCA.media }}>
-                      <div className="font-semibold">{atual.erro ?? 'A leitura automatica esta ocupada.'}</div>
+                      <div className="font-semibold">{atual.erro ?? 'A leitura automática está ocupada.'}</div>
                       <div className="flex gap-3 items-center">
                         <Botao onClick={() => void lerUm(atual.path, atual.tipo === 'outro' ? undefined : atual.tipo)}>Tentar de novo</Botao>
                         <button type="button" className="underline font-semibold" onClick={onPreencherManual ?? onFechar}>Preencher manualmente</button>
@@ -224,8 +266,8 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
                     </div>
                   )}
                   {atual.estado === 'lendo' && <div style={{ color: 'var(--rbr-muted)' }}>{atual.erro ?? 'Lendo o documento...'}</div>}
-                  {atual.iaGratis && <Aviso tipo="atencao">Lido por IA gratuita - confira todos os campos com o documento.</Aviso>}
-                  {atual.estado === 'parcial' && <Aviso tipo="atencao">{atual.erro ?? 'Li parte do documento; confira e preencha o que falta.'}{atual.faltantes?.length ? ` Faltam: ${atual.faltantes.map((f) => f.replace(/_/g, ' ')).join(', ')}.` : ''}</Aviso>}
+                  {atual.iaGratis && <Aviso tipo="atencao">Lido por IA gratuita: confira todos os campos com o documento.</Aviso>}
+                  {atual.estado === 'parcial' && <Aviso tipo="atencao">{atual.erro ?? 'Li parte do documento; confira e preencha o que falta.'}{atual.faltantes?.length ? ` Faltam: ${atual.faltantes.map(nomeDoCampo).join(', ')}.` : ''}</Aviso>}
                   {atual.erro && atual.estado !== 'falhou_ia' && atual.estado !== 'lendo' && atual.estado !== 'parcial' && <Aviso tipo="atencao">{atual.erro}</Aviso>}
                   {atual.normalizado?.avisos.map((a) => <Aviso key={a} tipo="atencao">{a}</Aviso>)}
                   {atual.normalizado && Object.entries(atual.normalizado.campos).map(([k, c]) => {
@@ -233,7 +275,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
                     const vazioOuBaixo = c.valor === null || c.confianca === 'baixa'
                     return (
                       <div key={k} className="flex flex-col gap-0.5" style={{ borderLeft: `3px solid ${COR_CONFIANCA[c.confianca]}`, paddingLeft: 6 }}>
-                        <span className="font-semibold">{k.replace(/_/g, ' ')}{vazioOuBaixo && !editado ? (atual.faltantes?.includes(k) ? ' (falta: preencha)' : ' (confira: obrigatorio)') : ''}</span>
+                        <span className="font-semibold">{nomeDoCampo(k)}{vazioOuBaixo && !editado ? (atual.faltantes?.includes(k) ? ' (falta: preencha)' : ' (confira: obrigatório)') : ''}</span>
                         {CAMPOS_PESO.has(k) ? (
                           <CampoPeso rotulo={k === 'tara' ? 'Tara' : 'Peso'} value={editado ? (atual.edicoes[k] as number | null) : (c.valor as number | null)} onChange={(e) => editar(sel, k, e.target.value === '' ? null : Number(e.target.value))} className="border rounded px-1.5 py-1" style={{ borderColor: 'var(--rbr-border)' }} />
                         ) : (
@@ -251,7 +293,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
                     )
                   })}
                   {atual.normalizado && Object.entries(atual.normalizado.deducoes).filter(([k]) => k === 'genero' || k === 'idade').map(([k, d]) => (
-                    <div key={k} style={{ color: 'var(--rbr-muted)' }}>Sugestao ({d.origem}, confianca {d.confianca}): {k} = {String(d.valor)} (nada e gravado sem sua confirmacao)</div>
+                    <div key={k} style={{ color: 'var(--rbr-muted)' }}>Sugestão ({d.origem}, confiança {d.confianca}): {k} = {String(d.valor)} (nada é gravado sem a sua confirmação)</div>
                   ))}
                 </div>
               </div>
@@ -271,7 +313,7 @@ export default function NovoCadastroPorDocumentos({ onFechar, quem, aoConcluir, 
           </div>
         )}
         <div className="flex justify-end gap-2">
-          {REPOM_CADASTRO_HABILITADO && <Botao variante="secundario" disabled title="Desligado: o envio para a Repom so entra depois da liberacao">Cadastrar na Repom</Botao>}
+          {REPOM_CADASTRO_HABILITADO && <Botao variante="secundario" disabled title="Desligado: o envio para a Repom só entra depois da liberação">Cadastrar na Repom</Botao>}
           <Botao variante="secundario" onClick={concluidoComAviso ? (aoConcluir ?? onFechar) : onFechar}>Fechar</Botao>
           <Botao onClick={() => void confirmar()} disabled={bloqueado || st.enviando || concluidoComAviso}>Confirmar cadastro</Botao>
         </div>

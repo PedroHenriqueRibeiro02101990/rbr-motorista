@@ -6,6 +6,7 @@ import { criarRadarDemo } from './radarDemo'
 import { baixar, baixarAoFinalizar, criarDocumento, criarLancamentos, FX_FIN, lerDocumento, RPC_FIN } from './financeiroDemo'
 import { criarRepomDemo } from './repomDemo'
 import { passoAtual, primeiroNome, statusPelosToques } from '../../../supabase/functions/link-motorista/regras.ts'
+import { conviteFechado, faltamObrigatorios, TERMO, validarAceite } from '../../../supabase/functions/convite-cadastro/regras.ts'
 import { previaAssinatura } from '../lib/comercialPerfil'
 export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
@@ -17,14 +18,15 @@ const mot = (id, nome, cidade, uf, extra = {}) => ({ id, auth_user_id: null, nom
 const vei = (id, placa, titular_id, tipo_veiculo, extra = {}) => ({ id, placa, titular_id, tipo_veiculo, quantidade_eixos: 3, e_reboque: false, ativo: true, deleted_at: null, aprovacao_status: 'aprovado', rntrc_status: 'ativo', tara_kg: 8000, capacidade_carga: 32000, crlv_exercicio: 2026, seguro_veiculo_vencimento: null, is_veiculo_proprio: false, uf_licenciamento: 'SP', updated_at: null, ...extra })
 const OPF = (n) => `00000000-0000-4000-8000-000000000${n}`
 const linkNovo = (operacao_id) => ({ id: `lk-${operacao_id}`, codigo: operacao_id, operacao_id, revogado_em: null, aberturas: 0, primeira_abertura_em: null, ultima_abertura_em: null, ultima_lat: null, ultima_lng: null, ultima_localizacao_em: null, cheguei_em: null, carregado_em: null, carregado_path: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, descarregado_path: null, canhoto_em: null, canhoto_path: null })
+const novoConvite = (id, codigo, nome, celular) => ({ id, codigo, nome, celular, criado_em: h(0), expira_em: h(-168), aberto_em: null, pix: null, aceite_nome: null, aceite_cpf: null, aceite_texto: null, aceite_ip: null, assinatura_path: null, concluido_em: null, conferido_em: null, revogado_em: null, cadastro_convites_arquivos: [] })
 export const FX = {
   parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
-  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }, { id: 'pes-2', auth_user_id: null, nome: 'Marina Souza', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'm@x' }, mot('mot-1', 'João Exemplo', 'Itu', 'SP'), mot('mot-2', 'Carlos Modelo', 'São Paulo', 'SP', { status_online: true }), mot('mot-3', 'Antônio Fictício', 'Betim', 'MG'), mot('mot-4', 'Rui Demonstração', 'Contagem', 'MG'), mot('mot-5', 'Paulo Teste', 'Jundiaí', 'SP', { pix: null, cnh_validade: '2026-10-01' })],
+  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', created_at: h(24 * 200), status: 'ativo', cpf: null, email: 'p@x' }, { id: 'pes-2', auth_user_id: null, nome: 'Marina Souza', papel: 'gestor_rbr', created_at: h(24 * 200), status: 'ativo', cpf: null, email: 'm@x' }, mot('mot-1', 'João Exemplo', 'Itu', 'SP'), mot('mot-2', 'Carlos Modelo', 'São Paulo', 'SP', { status_online: true }), mot('mot-3', 'Antônio Fictício', 'Betim', 'MG'), mot('mot-4', 'Rui Demonstração', 'Contagem', 'MG'), mot('mot-5', 'Paulo Teste', 'Jundiaí', 'SP', { pix: null, cnh_validade: '2026-10-01' })],
   clientes: [
-    { id: 'c1', cnpj: '11111111000101', deleted_at: null, razao_social: 'Logik Transportes', nome_fantasia: null, nome_contato_comercial: 'Rafael Lima', email: 'frete@logik.invalid', cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
-    { id: 'c2', cnpj: '22222222000102', deleted_at: null, razao_social: 'Radiomex', nome_fantasia: null, nome_contato_comercial: 'Paula Nunes', email: 'compras@radiomex.invalid', cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
-    { id: 'c3', cnpj: '33333333000103', deleted_at: null, razao_social: 'Consórcio Manancial', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: null, condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 120) },
-    { id: 'c4', cnpj: '44444444000104', deleted_at: null, razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
+    { id: 'c1', cnpj: '11111111000101', status: 'ativo', deleted_at: null, razao_social: 'Logik Transportes', nome_fantasia: null, nome_contato_comercial: 'Rafael Lima', email: 'frete@logik.invalid', cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
+    { id: 'c2', cnpj: '22222222000102', status: 'ativo', deleted_at: null, razao_social: 'Radiomex', nome_fantasia: null, nome_contato_comercial: 'Paula Nunes', email: 'compras@radiomex.invalid', cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
+    { id: 'c3', cnpj: '33333333000103', status: 'ativo', deleted_at: null, razao_social: 'Consórcio Manancial', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: null, condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 120) },
+    { id: 'c4', cnpj: '44444444000104', status: 'ativo', deleted_at: null, razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
   ],
   cotacoes: [
     cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte/MG', 'Caçapava/SP', 19559.62, { updated_at: h(10), created_at: h(24 * 3), ...pronta(11000, 480, 590) }),
@@ -44,7 +46,13 @@ export const FX = {
     operacao(OPF('380'), 'k12', 'c2', { status: 'finalizada', pessoa_alocada_id: 'mot-2', veiculo_id: 'v3', assumida_por: 'pes-2', entregue_em: h(24 * 35), finalizada_em: h(24 * 34), liberada_em: h(24 * 38), updated_at: h(24 * 34), created_at: h(24 * 40) }),
     ...[['407', 'k7', 'c1'], ['405', 'k8', 'c3'], ['403', 'k9', 'c2']].map(([n, k, c], i) => operacao(OPF(n), k, c, { status: 'aguardando_liberacao_fiscal', pessoa_alocada_id: 'mot-1', veiculo_id: 'v1', assumida_por: 'pes-2', assumida_em: h(40), coleta_prevista: h(-12 - i * 6), updated_at: h(4 + i), created_at: h(48 + i) })),
   ],
+  cadastro_convites: [
+    { id: 'cv1', codigo: 'demo23456789', nome: 'Ivan Exemplo', celular: '11900000001', criado_em: h(20), expira_em: h(-140), aberto_em: h(5), pix: 'ivan@exemplo.invalid', aceite_nome: 'Ivan Exemplo da Silva', aceite_cpf: '52998224725', aceite_texto: TERMO.texto, aceite_ip: '203.0.113.7', assinatura_path: 'convite/cv1/assinatura.png', concluido_em: h(4), conferido_em: null, revogado_em: null, cadastro_convites_arquivos: [{ tipo: 'cnh', path: 'convite/cv1/cnh-1.jpg' }, { tipo: 'crlv_cavalo', path: 'convite/cv1/crlv_cavalo-1.jpg' }] },
+    novoConvite('cv2', 'demo98765432', 'Tiago Modelo', '11900000002'),
+  ],
   links_motorista: [], links_motorista_eventos: [],
+  // Um aviso solto e um de carga que já terminou (este não aparece em lugar nenhum).
+  notificacoes: [['n1', null, 'A CNH de Antônio Fictício vence em 20 dias.', 6], ['n2', OPF('380'), 'Canhoto da S-0380 recebido.', 24 * 34]].map(([id, referencia_id, conteudo, t]) => ({ id, pessoa_id: 'pes-1', tipo: 'geral', referencia_id, conteudo, status_entrega: 'enviado', criado_em: h(t) })),
   // Fiscal: uma carga em cada ponto (nada emitido, só o CT-e, tudo emitido). Números e nomes inventados.
   veiculos: [vei('v1', 'ABC1D23', 'mot-1', 'Cavalo'), vei('v2', 'XYZ4E56', 'mot-1', 'Carreta', { e_reboque: true, tipo_carroceria: 'Sider' }), vei('v3', 'DEF2G34', 'mot-2', 'Cavalo'), vei('v4', 'GHI3J45', 'mot-2', 'Carreta', { e_reboque: true, tipo_carroceria: 'Baú' }), vei('v5', 'JKL4M56', 'mot-3', 'Truck', { capacidade_carga: 14000 }), vei('v6', 'MNO5P67', 'mot-4', 'Cavalo'), vei('v7', 'QRS6T78', 'mot-4', 'Carreta', { e_reboque: true, tipo_carroceria: 'Grade baixa' }), vei('v8', 'UVW7X89', 'mot-5', 'Truck')],
   operacao_reboques: [...['407', '405', '403'].map((n) => ({ operacao_id: OPF(n), veiculo_id: 'v2', ordem: 1 })), { operacao_id: OPF('380'), veiculo_id: 'v4', ordem: 1 }],
@@ -153,7 +161,20 @@ export const RPC = {
   registrar_baixa: (a) => { baixar(a.p?.lancamento_id); return null },
   ...RPC_FIN,
   calcular_retencao_inss: (a) => { const f = Number(a.p_frete), inss_retido = Math.round(f * 2.2) / 100, m = new Date(); return { frete_bruto: f, aplica: true, base: f * 0.2, aliquota: 0.11, inss_retido, valor_liquido: f - inss_retido, motivo: 'Motorista autônomo: desconta 11% sobre 20% do frete.', avisos: [], competencia: h(0).slice(0, 10), vencimento_recolhimento: new Date(m.getFullYear(), m.getMonth() + 1, 20, 12).toISOString().slice(0, 10) } },
-  mapa_operacional: () => ({ cargas: [], motoristas: [] }),
+  painel_inicio: () => {
+    const abertas = FX.operacoes.filter((o) => !['finalizada', 'cancelada', 'fechada'].includes(o.status)), hoje = (d) => d && new Date(d).toDateString() === new Date().toDateString()
+    return { gerado_em: h(0), operacao: { ativas: abertas.length, coletas_hoje: abertas.filter((o) => o.status !== 'em_transito' && hoje(o.coleta_prevista)).length, entregas_hoje: abertas.filter((o) => o.status !== 'entregue' && hoje(o.entrega_prevista)).length, motoristas_online: 1 }, caixa: { saldo_contas: 48250, receber_30: 61400, pagar_30: 39800, saldo_minimo: 10000 } }
+  },
+  mapa_operacional: () => ({ motoristas: [], cargas: FX.operacoes.filter((o) => o.pessoa_alocada_id && !['finalizada', 'cancelada', 'fechada'].includes(o.status)).map((o) => {
+    const p = FX.pessoas.find((x) => x.id === o.pessoa_alocada_id), v = FX.veiculos.find((x) => x.id === o.veiculo_id), rodando = o.status === 'em_transito', total = o.cotacoes?.distancia_km ?? 500
+    return { id: o.id, status: o.status, origem: o.cotacoes?.cidade_origem, destino: o.cotacoes?.cidade_destino, cliente: o.clientes?.razao_social, origem_coord: [-22.9, -47.06], destino_coord: [-19.93, -44.05], motorista: p?.nome ?? null, motorista_id: p?.id ?? null, celular: null, placa: v?.placa ?? null, tipo_veiculo: v?.tipo_veiculo ?? null, rastreador: null, perigosa: false, coleta_em: o.coleta_prevista,
+      ultima: rodando ? { lat: -21.2, lng: -45.6, em: h(0.2), fonte: 'app_celular' } : null, sinal: rodando ? 'ok' : null, trilha: [], distancia_total_km: total, distancia_total_e_real: true, restante_km: rodando ? Math.round(total * 0.38) : null }
+  }) }),
+  convite_cadastro_criar: (a) => { const c = novoConvite(crypto.randomUUID(), Math.random().toString(36).slice(2, 14).padEnd(12, 'x'), a.p_nome, a.p_celular); FX.cadastro_convites.unshift(c); return c.codigo },
+  convite_cadastro_acao: (a) => { const c = FX.cadastro_convites.find((x) => x.id === a.p_convite); if (c) Object.assign(c, a.p_acao === 'renovar' ? { expira_em: h(-168) } : a.p_acao === 'cancelar' ? { revogado_em: h(0) } : { conferido_em: h(0) }); return null },
+  confirmar_cadastro_por_documentos: (a) => { const m = a.p_payload.motorista ?? {}, id = crypto.randomUUID(); FX.pessoas.push(mot(id, m.nome ?? 'Motorista novo', m.cidade ?? 'São Paulo', m.uf ?? 'SP', { cpf: m.cpf, cnh_categoria: m.cnh_categoria })); const v = a.p_payload.cavalo; if (v) FX.veiculos.push(vei(`v-${id}`, v.placa, id, 'Cavalo')); return { motorista_id: id, cavalo_id: v ? `v-${id}` : undefined, avisos: [] } },
+  gerar_link_proposta: () => 'exemplo-da-previa',
+  marcar_aviso_lido: (a) => { for (const n of FX.notificacoes) if (!a.p_aviso || n.id === a.p_aviso) n.status_entrega = 'confirmado_lido'; return null },
   obter_link_motorista: (a) => linkDe(a.p_operacao_id).codigo,
   avancar_em_nome_do_motorista: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); Object.assign(o, { status: a.p_status, updated_at: h(0), ...(a.p_status === 'entregue' ? { entregue_em: h(0) } : {}) }); return null },
   ...RPC_CAIXA,
@@ -213,10 +234,31 @@ export const RPC = {
     horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS.filter((x) => x.status !== 'virou_lead'), livres: LIVRES.filter((x) => (!a.p_cidade || x.municipio === a.p_cidade) && (!a.p_segmento || x.segmento === a.p_segmento)).sort((x, y) => y.nota - x.nota).slice(0, a.p_limite ?? 20),
   }),
 }
+function conviteDemo(a) {
+  const c = FX.cadastro_convites.find((x) => x.codigo === a.codigo); if (!c) return { ok: false, mensagem: 'Este link não é válido.' }
+  const f = conviteFechado(c, Date.now()); if (f) return { ok: false, motivo: f, mensagem: 'Este link já foi usado ou venceu.' }
+  const enviados = () => c.cadastro_convites_arquivos.map((x) => x.tipo)
+  if (a.acao === 'ver') { c.aberto_em ??= h(0); return { ok: true, nome: c.nome.split(' ')[0], enviados: enviados(), termo: TERMO.texto } }
+  if (a.acao === 'arquivo') { c.cadastro_convites_arquivos = [...c.cadastro_convites_arquivos.filter((x) => x.tipo !== a.tipo), { tipo: a.tipo, path: `convite/${c.id}/${a.tipo}-1.jpg` }]; return { ok: true, enviados: enviados() } }
+  const v = validarAceite(a); if (!v.ok) return { ok: false, mensagem: v.erro }
+  const falta = faltamObrigatorios(enviados()); if (falta.length) return { ok: false, mensagem: `Falta mandar: ${falta.join(' e ')}.` }
+  Object.assign(c, { aceite_nome: v.nome, aceite_cpf: v.cpf, pix: v.pix, aceite_texto: TERMO.texto, aceite_ip: '203.0.113.7', assinatura_path: 'x', concluido_em: h(0) }); return { ok: true }
+}
+// A prévia não lê o arquivo de verdade: devolve um documento de exemplo do tipo pedido.
+function lerDocumentoDemo(a) {
+  const alta = (o) => ({ avisos: [], deducoes: {}, campos: Object.fromEntries(Object.entries(o).map(([k, valor]) => [k, { valor, confianca: 'alta' }])) })
+  return { sucesso: true, resultados: (a.arquivos ?? []).map((x) => { const tipo = x.tipo ?? (/crlv|caminh|carreta/i.test(x.path) ? 'crlv' : 'cnh')
+    return { path: x.path, sucesso: true, tipo, campos_faltantes: [], origem_leitura: 'texto', normalizado: { tipo, ...alta(tipo === 'crlv' ? { placa: 'RTU5V67', renavam: '00891749372', chassi: '9BWZZZ377VT004251', especie_tipo: 'TRACAO CAMINHAO TRATOR', marca_modelo: 'MODELO EXEMPLO', quantidade_eixos: 3, tara: 8900, cmt: 74000, uf: 'SP', exercicio: 2026, nome_proprietario: 'Ivan Exemplo da Silva', cpf_cnpj_proprietario: '52998224725' } : tipo === 'cnh' ? { nome: 'Ivan Exemplo da Silva', cpf: '52998224725', data_nascimento: '1984-03-12', numero_registro: '02650306461', categoria: 'AE', validade: '2030-08-10', ear: 'sim' } : {}) } } }) }
+}
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
 const semEmitir = (a) => a.previa ? { regras: [] } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
 export const FUNCOES = {
   'link-motorista': linkMotoristaDemo,
+  'convite-cadastro': conviteDemo,
+  'extrair-documento': lerDocumentoDemo,
+  'consulta-cadastros': (a) => a.acao === 'cep' ? { sucesso: true, dados: { cep: a.cep, logradouro: 'Rua Exemplo', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP' } } : { sucesso: true, dados: { cnpj: a.cnpj, razao_social: 'Indústria Fictícia Ltda', nome_fantasia: 'Fictícia', inscricao_estadual: '111222333444', email: 'contato@ficticia.invalid', telefone: '1130000000', cnae: '2511000', cep: '01000000', logradouro: 'Rua Exemplo', numero_endereco: '100', complemento: '', bairro: 'Centro', cidade: 'São Paulo', uf: 'SP', ativa: true } },
+  'assistente-ajuda': () => ({ sucesso: true, resposta: 'Na prévia eu não respondo de verdade. No sistema, aqui aparece o passo a passo da sua dúvida.' }),
+  'resumo-dia': () => ({ ok: true, gerado_em: h(0), texto: 'Exemplo de resumo: um caminhão está a caminho de Contagem e deve chegar hoje. A carga da Radiomex ainda está sem responsável, e o canhoto da entrega em Curitiba não chegou. No Comercial, um cliente espera resposta sobre uma carga de grãos para Santos.' }),
   'xmls-contador': (a) => ({ sucesso: true, faltas: [], arquivos: FX.documentacao_operacao.filter((d) => d.tipo === 'cte' && d.chave_acesso?.slice(2, 6) === a.mes.slice(2).replace('-', '')).map((d) => ({ nome: `CTe-${d.numero_documento}.xml`, xml: '<exemplo/>' })) }),
   'financeiro-ia': (a) => (a.acao === 'ler_documento' ? lerDocumento(a.documento_id) : { sucesso: true }),
   'eventos-fiscais': (a) => { const d = FX.documentacao_operacao.find((x) => x.operacao_id === a.operacao_id && x.tipo === 'mdfe'); if (d) Object.assign(d, { encerrado_em: h(0), encerramento_origem: 'manual' }); return { sucesso: true } },
@@ -228,7 +270,7 @@ export const FUNCOES = {
 export function criar(tabela, linha) {
   if (tabela === 'documentos_financeiros') return criarDocumento(linha)
   const id = crypto.randomUUID()
-  if (tabela === 'clientes') { const c = { id, nome_fantasia: null, cidade: null, uf: null, celular_whatsapp: null, created_at: h(0), deleted_at: null, ...linha }; FX.clientes.push(c); return c }
+  if (tabela === 'clientes') { const c = { id, nome_fantasia: null, cidade: null, uf: null, celular_whatsapp: null, created_at: h(0), deleted_at: null, status: 'ativo', ...linha }; FX.clientes.push(c); return c }
   const nova = comCliente({ ...cot(id, Math.max(...FX.cotacoes.map((c) => c.numero_servico)) + 1, 'rascunho', linha.cliente_id, '/', '/', 0, { created_at: h(0), updated_at: h(0) }), ...Object.fromEntries(Object.entries(linha).filter(([, v]) => v != null)) })
   FX.cotacoes.unshift(nova); fecharLead(nova)
   return nova

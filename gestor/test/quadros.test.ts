@@ -6,9 +6,9 @@ import { colunaComercial, aoSoltarComercial, faltaParaFiscal, filaDoFiscal, pass
 const AGORA = new Date('2026-12-02T20:00:00Z')
 const horasAtras = (h: number) => new Date(AGORA.getTime() - h * 3_600_000).toISOString()
 
-test('comercial: rascunho, com ou sem preço, é "Criar cotação" (sem a coluna Cotando)', () => {
-  assert.equal(colunaComercial({ status: 'rascunho', valor_total: null, updated_at: horasAtras(1) }, AGORA), 'novo')
-  assert.equal(colunaComercial({ status: 'rascunho', valor_total: 4200, updated_at: horasAtras(1) }, AGORA), 'novo')
+test('comercial: cotação começada, ainda não enviada, fica em "Em conversa"', () => {
+  assert.equal(colunaComercial({ status: 'rascunho', valor_total: null, updated_at: horasAtras(1) }, AGORA), 'conversa')
+  assert.equal(colunaComercial({ status: 'rascunho', valor_total: 4200, updated_at: horasAtras(1) }, AGORA), 'conversa')
 })
 test('comercial: enviada vira "esperando cliente" depois de 48 h', () => {
   assert.equal(colunaComercial({ status: 'enviada', valor_total: 1, updated_at: horasAtras(47) }, AGORA), 'enviada')
@@ -25,13 +25,13 @@ test('comercial: arrastado para Negociação fica lá antes das 48 h', () => {
 })
 test('comercial: o que acontece ao soltar o cartão em cada coluna', () => {
   assert.equal(aoSoltarComercial('prospeccao', 'conversa'), 'conversou')
-  assert.equal(aoSoltarComercial('conversa', 'novo'), 'cotar')
-  assert.equal(aoSoltarComercial('novo', 'enviada'), 'enviada')
+  assert.equal(aoSoltarComercial('conversa', 'enviada'), 'cotar')
+  assert.equal(aoSoltarComercial('conversa', 'enviada', true), 'enviada')
   assert.equal(aoSoltarComercial('enviada', 'esperando'), 'negociacao')
   assert.equal(aoSoltarComercial('enviada', 'ganha'), 'ganha')
-  assert.equal(aoSoltarComercial('novo', 'perdida'), 'perdida')
+  assert.equal(aoSoltarComercial('conversa', 'perdida', true), 'perdida')
   // não anda, mas sempre diz por quê
-  for (const [de, para] of [['prospeccao', 'ganha'], ['conversa', 'prospeccao'], ['novo', 'esperando'], ['esperando', 'enviada'], ['ganha', 'perdida'], ['perdida', 'novo']] as const) {
+  for (const [de, para] of [['prospeccao', 'ganha'], ['conversa', 'prospeccao'], ['conversa', 'ganha'], ['esperando', 'enviada'], ['ganha', 'perdida'], ['perdida', 'enviada']] as const) {
     const r = aoSoltarComercial(de, para)
     assert.ok(typeof r === 'object' && r.nao.length > 10, `${de} para ${para}`)
   }

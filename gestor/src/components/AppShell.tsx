@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import { supabase } from '@rbr/shared/supabaseClient'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import type { Database } from '@rbr/shared/database.types'
 import { IconLogOut } from '@rbr/shared/icons'
@@ -12,7 +11,7 @@ import { BiometriaToggle } from '@rbr/shared/biometria'
 import { montarMenu, itemAtivoDoGrupo } from '../lib/menuGrupos'
 import { useProspeccaoTrabAcesso } from '../lib/useProspeccaoTrabAcesso'
 import { visibilidadeTrabalho } from '../lib/prospeccaoTrab'
-import { minhaPessoaId, useAvisosNaoLidos } from '../lib/avisosNaoLidos'
+import { lerAvisosAbertos, useAvisosNaoLidos } from '../lib/avisosNaoLidos'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
@@ -25,18 +24,7 @@ function PainelSino({ onFechar }: { onFechar: () => void }) {
   const nav = useNavigate()
   const numeroDe = useNumerosOperacoes((itens ?? []).flatMap((i) => (i.referencia_id ? [i.referencia_id] : [])))
   useEffect(() => {
-    void minhaPessoaId().then((eu) =>
-      eu
-        ? supabase
-            .from('notificacoes')
-            .select('id, tipo, referencia_id, conteudo, criado_em')
-            .eq('pessoa_id', eu)
-            .neq('status_entrega', 'confirmado_lido')
-            .order('criado_em', { ascending: false })
-            .limit(4)
-            .then(({ data }) => setItens((data ?? []) as AvisoMini[]))
-        : setItens([]),
-    )
+    void lerAvisosAbertos().then((l) => setItens(l.slice(0, 4)))
   }, [])
   return (
     <div className="absolute right-0 top-12 w-[400px] max-w-[92vw] bg-white border rounded-2xl z-40 overflow-hidden" style={{ borderColor: 'var(--rbr-border)', boxShadow: '0 12px 40px rgba(28,37,89,0.18)' }} role="dialog" aria-label="Central de avisos">

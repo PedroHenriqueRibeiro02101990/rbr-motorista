@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
@@ -143,6 +144,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
     try {
       for (const id of ids) await invocarIA('classificar_extrato', { extrato_id: id })
       await carregar()
+      mostrarToast('A IA terminou. As sugestões estão em cada movimentação.')
     } catch (e) {
       setErro(erroMsg(e))
     } finally {
@@ -329,6 +331,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
                         onClick={async () => {
                           const { error } = await supabase.rpc('conciliar_extrato_item', { p_item: i.id, p_lancamento: c.lancamento_id })
                           if (error) setErro(error.message)
+                          else mostrarToast('Par confirmado.')
                           carregar()
                           onMudou()
                         }}
@@ -456,6 +459,7 @@ function TratarItem({ item, apoio, onFechar, onFeito }: { item: ExtratoItem; apo
         const { error } = await supabase.from('extrato_itens').update({ status: 'ignorado', ignorado_motivo: motivo.trim() }).eq('id', item.id)
         if (error) throw new Error(error.message)
       }
+      mostrarToast(modo === 'ignorar' ? 'Movimentação ignorada.' : 'Movimentação conciliada.')
       onFeito()
     } catch (e) {
       setErro(erroMsg(e))

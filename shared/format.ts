@@ -28,7 +28,7 @@ export function initials(nome: string | null | undefined): string {
 export const STATUS_COTACAO_LABEL: Record<string, string> = {
   rascunho: 'Rascunho',
   enviada: 'Enviada',
-  convertida: 'Convertida',
+  convertida: 'Fechada',
   perdida: 'Perdida',
 }
 

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmar as confirmarAntes, perguntar } from '../../lib/dialogo'
+import { mostrarToast } from '../../lib/toast'
 import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
@@ -46,7 +48,7 @@ export function Copiar({ texto, rotulo = 'Copiar' }: { texto: string; rotulo?: s
           setOk(true)
           setTimeout(() => setOk(false), 1500)
         } catch {
-          window.prompt('Copie o texto:', texto)
+          void perguntar('Copie o texto:', { sim: 'Pronto', valor: texto })
         }
       }}
       className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-md border"
@@ -154,6 +156,7 @@ export function BaixaModal({
       if (falhas.length < lancamentos.length) onFeito()
       return
     }
+    mostrarToast(lancamentos.length > 1 ? `${lancamentos.length} baixas registradas.` : lancamentos[0]?.tipo === 'receber' ? 'Recebimento registrado.' : 'Pagamento registrado.')
     onFeito()
     onFechar()
   }
@@ -549,6 +552,7 @@ export function LancamentoForm({
           })
           .eq('id', editar.id!)
         if (error) throw new Error(error.message)
+        mostrarToast('Alterações salvas.')
         onSalvo()
         onFechar()
         return
@@ -582,6 +586,7 @@ export function LancamentoForm({
           const { data: primeiro } = await supabase.from('lancamentos_financeiros').select('id').eq('recorrencia_id', rec.id).order('data_vencimento').limit(1)
           if (primeiro?.[0]) for (const d of docs) await supabase.rpc('vincular_documento_lancamento', { p_documento: d, p_lancamento: primeiro[0].id, p_atualizar: false })
         }
+        mostrarToast('Conta que se repete criada. As próximas entram sozinhas.')
         onSalvo()
         onFechar()
         return
@@ -602,7 +607,7 @@ export function LancamentoForm({
       })
       if (dups && dups.length) {
         const lista = dups.map((d) => `• ${d.descricao} — ${brl(d.valor)} — ${fmtData(d.data_vencimento)} (${d.motivo})`).join('\n')
-        if (!window.confirm(`Parece que isto já foi lançado:\n${lista}\n\nLançar mesmo assim?`)) {
+        if (!(await confirmarAntes(`Parece que isto já foi lançado:\n${lista}\n\nLançar mesmo assim?`, { sim: 'Lançar mesmo assim' }))) {
           setSalvando(false)
           return
         }
@@ -635,6 +640,7 @@ export function LancamentoForm({
         } as unknown as Json,
       })
       if (error) throw new Error(error.message)
+      mostrarToast(jaPago ? 'Lançado e já baixado.' : 'Lançamento salvo.')
       onSalvo()
       onFechar()
     } catch (e) {
@@ -1136,24 +1142,27 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
   }, [id])
 
   async function cancelar() {
-    const motivo = window.prompt('Motivo do cancelamento:')
+    const motivo = await perguntar('Por que cancelar este lançamento?', { sim: 'Cancelar lançamento', nao: 'Voltar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.from('lancamentos_financeiros').update({ status: 'cancelado', cancelado_motivo: motivo.trim() }).eq('id', id)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Lançamento cancelado.')
     onMudou()
     carregar()
   }
   async function reabrir() {
     const { error } = await supabase.from('lancamentos_financeiros').update({ status: 'aberto' }).eq('id', id)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Lançamento reaberto.')
     onMudou()
     carregar()
   }
   async function estornar(baixaId: string) {
-    const motivo = window.prompt('Motivo do estorno (ex.: pagamento devolvido, lançado errado):')
+    const motivo = await perguntar('Por que estornar?\nExemplo: pagamento devolvido, lançado errado.', { sim: 'Estornar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.from('baixas_financeiras').update({ estornada: true, estorno_motivo: motivo.trim() }).eq('id', baixaId)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Pagamento estornado. O valor voltou a ficar em aberto.')
     onMudou()
     carregar()
   }
@@ -1412,7 +1421,7 @@ function ApagarLancamentoModal({
     const aviso = precisaEstornar
       ? `Estornar ${baixasAtivas} pagamento(s) registrado(s) e apagar "${lancamento.descricao}"?\n\nO estorno não devolve dinheiro no banco: só desfaz o registro aqui.`
       : `Apagar "${lancamento.descricao}" (${brl(Number(lancamento.valor))})?`
-    if (!window.confirm(aviso)) return
+    if (!(await confirmarAntes(aviso, { sim: 'Apagar', perigo: true }))) return
     setEnviando(true)
     setErro(null)
     const { data, error } = await supabase.rpc('fin_apagar_lancamento', {

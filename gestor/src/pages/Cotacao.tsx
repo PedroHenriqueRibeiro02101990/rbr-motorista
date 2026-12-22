@@ -1,4 +1,5 @@
 import CampoMoeda from '../components/campos/CampoMoeda'
+import { confirmar } from '../lib/dialogo'
 import CampoPeso from '../components/campos/CampoPeso'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent, CSSProperties, DragEvent } from 'react'
@@ -229,7 +230,7 @@ const FILTROS: { value: StatusCotacao | 'todas'; label: string }[] = [
   { value: 'todas', label: 'Todas' },
   { value: 'rascunho', label: 'Rascunho' },
   { value: 'enviada', label: 'Enviada' },
-  { value: 'convertida', label: 'Convertida' },
+  { value: 'convertida', label: 'Fechada' },
   { value: 'perdida', label: 'Perdida' },
 ]
 
@@ -677,7 +678,7 @@ export default function Cotacao() {
     const alvo = cotacoes.find((c) => c.id === cotacaoDaUrl)
     if (alvo) abrirEdicao(alvo)
   }, [cotacaoDaUrl, cotacoes])
-  const ganharDaUrl = params.get('ganhar') === '1' // botão "Ganha" do Quadro: abre direto a confirmação
+  const ganharDaUrl = params.get('ganhar') === '1' // botão "Fechada" do Quadro: abre direto a confirmação
   const voltaAoQuadro = params.get('volta') === 'quadro'
   // Veio de uma conversa: fechar (ou salvar) a cotação volta para ela, que é onde o vendedor estava trabalhando.
   const voltaConversa = params.get('volta') === 'conversas' ? `/conversas?msg=${params.get('msg') ?? ''}` : null
@@ -1210,7 +1211,7 @@ export default function Cotacao() {
       const { data: atual } = await supabase.from('cotacoes').select('dados_antes_teste').eq('id', editingId).maybeSingle()
       temRetrato = atual?.dados_antes_teste != null
     }
-    const ok = window.confirm(
+    const ok = await confirmar(
       ligar
         ? 'Ligar OPERAÇÃO DE TESTE?\n\nRemetente, destinatário, tomador e cliente passam a ser a própria RBR; NF de R$ 1,00, frete de R$ 1,00 e frete do motorista de R$ 1,00, sem pedágio. GR, CIOT, VPO e averbação deixam de barrar a liberação. Os dados atuais ficam guardados e voltam quando o teste for desligado. Os documentos serão REAIS na SEFAZ e devem ser cancelados no fim.'
         : temRetrato
@@ -1345,8 +1346,8 @@ export default function Cotacao() {
 
   // Fechar pelo X, pelo botão do topo ou pelo Esc: com alteração não salva, pede confirmação e, se o gestor
   // descartar, apaga o rascunho. (Clicar no fundo não fecha mais o painel.)
-  function pedirParaFechar() {
-    if (rascunho.sujo && !window.confirm('Descartar o que você preencheu?')) return
+  async function pedirParaFechar() {
+    if (rascunho.sujo && !(await confirmar('Descartar o que você preencheu?', { sim: 'Descartar', nao: 'Continuar preenchendo' }))) return
     if (rascunho.sujo) rascunho.limpar()
     fecharForm()
     if (voltaAoQuadro) navigate('/quadros?q=comercial')
@@ -1369,9 +1370,10 @@ export default function Cotacao() {
       const manterColeta =
         !!form?.origem_manual &&
         remetenteMuda &&
-        !window.confirm(
-          `A NF-e tem o remetente em ${dados.remetente.cidade}/${dados.remetente.uf ?? '?'}, mas a coleta foi informada em ${form.cidade_origem}/${form.uf_origem}.\n\nOK = usar o endereço do remetente como origem (desfaz a coleta em outro local).\nCancelar = manter a coleta informada.`,
-        )
+        !(await confirmar(
+          `A NF-e tem o remetente em ${dados.remetente.cidade}/${dados.remetente.uf ?? '?'}, mas a coleta foi informada em ${form.cidade_origem}/${form.uf_origem}.\n\nTrocar a origem para o endereço do remetente?`,
+          { sim: 'Usar o remetente', nao: 'Manter a coleta' },
+        ))
       setForm((f) =>
         f
           ? {
@@ -1866,12 +1868,20 @@ export default function Cotacao() {
     setSaving(true)
     try {
       const eraNova = !editingId
-      const final = await gravarTudo()
+      let final = await gravarTudo()
+      // Salvou com preço, já conta como enviada (Pedro, 22/12): sem a etapa "Criar cotação" no Quadro.
+      const virouEnviada = final.status === 'rascunho' && Number(final.valor_total ?? 0) > 0 && !erroTipoCarga(form.tipo_carga)
+      if (virouEnviada) {
+        const { error } = await supabase.from('cotacoes').update({ status: 'enviada' }).eq('id', final.id)
+        if (error) throw error
+        final = { ...final, status: 'enviada' }
+        avisarMudanca()
+      }
       rascunho.limpar()
       if (eraNova) removerRascunho(CHAVE_RASCUNHO_NOVA)
       setEditingStatus(final.status)
       sincronizarComBanco(final)
-      setSuccessMsg(eraNova ? 'Cotação criada com sucesso.' : 'Cotação atualizada com sucesso.')
+      setSuccessMsg(virouEnviada ? 'Cotação salva. No Quadro ela já está em Enviada; se ainda não mandou para o cliente, use "Enviar por e-mail" aqui ao lado.' : eraNova ? 'Cotação criada. Falta o preço para ela ir para Enviada.' : 'Cotação atualizada com sucesso.')
       await load()
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Erro ao salvar cotação.')
@@ -1996,7 +2006,7 @@ export default function Cotacao() {
     setConfirmarConv(true)
   }
 
-  // Vindo do "Ganha" do Quadro: espera a cotação carregar inteira e abre a confirmação (ou mostra o que falta preencher).
+  // Vindo do "Fechada" do Quadro: espera a cotação carregar inteira e abre a confirmação (ou mostra o que falta preencher).
   useEffect(() => {
     if (!ganharDaUrl || abriuGanharDaUrl.current || !editingId || editingId !== cotacaoDaUrl || carregandoItens || carregandoDestinos) return
     abriuGanharDaUrl.current = true
@@ -2097,20 +2107,20 @@ export default function Cotacao() {
         await registrarPedagioHistorico(final.id)
       } catch (e) {
         // histórico de pedágio é auxiliar: não derruba a conversão, mas avisa
-        mostrarToast(`Cotação convertida, mas o histórico de pedágio não foi atualizado: ${mensagemClara(e)}`, 'erro')
+        mostrarToast(`Cotação fechada, mas o histórico de pedágio não foi atualizado: ${mensagemClara(e)}`, 'erro')
       }
       const r = await recarregarConversao(final.id)
       const ativas = (r?.ops ?? []).filter((o) => o.status !== 'cancelada')
       setConfirmarConv(false)
       if (tipoEfetivo === 'varias_entregas') {
-        setBannerConv({ texto: 'Cotação convertida. Programe quantas operações abrir.', opId: null })
+        setBannerConv({ texto: 'Cotação fechada. Programe quantas operações abrir.', opId: null })
         setProgramarAberto(true)
       } else if (ativas.length === 1) {
         setBannerConv({ texto: 'Enviada para a Operação. Está em "Chegou do Comercial", esperando alguém assumir.', opId: ativas[0].id })
       } else if (ativas.length > 1) {
         setBannerConv({ texto: `${ativas.length} operações enviadas para a Operação (saída conjunta), esperando alguém assumir.`, opId: ativas[0].id })
       } else {
-        setBannerConv({ texto: 'Cotação convertida', opId: null })
+        setBannerConv({ texto: 'Cotação fechada', opId: null })
       }
       await load()
     } finally {
@@ -2167,7 +2177,7 @@ export default function Cotacao() {
     setEditingStatus('rascunho')
     setMotivoPerda('')
     setDetalhePerda('')
-    setSuccessMsg('Cotação reaberta como rascunho.')
+    setSuccessMsg('Cotação reaberta. Ao salvar com preço, ela volta para Enviada.')
     await load()
   }
 
@@ -2558,7 +2568,7 @@ export default function Cotacao() {
                 atual="cotacao"
                 cotacaoId={editingId}
                 operacaoId={null}
-                confirmarSaida={() => !rascunho.sujo || window.confirm('Há alterações não salvas nesta cotação. Sair mesmo assim? O rascunho fica guardado neste navegador.')}
+                confirmarSaida={() => !rascunho.sujo || confirmar('Há alterações não salvas nesta cotação. Sair mesmo assim? O rascunho fica guardado neste navegador.')}
               />
             ) : undefined
           }
@@ -2682,7 +2692,7 @@ export default function Cotacao() {
                 </Aviso>
               )}
               <div className="flex items-center gap-2 flex-wrap">
-                <div className="text-xs font-bold text-[color:var(--rbr-navy-dark)]">Cotação convertida · {TIPO_LABEL[tipoEfetivo]}</div>
+                <div className="text-xs font-bold text-[color:var(--rbr-navy-dark)]">Cotação fechada · {TIPO_LABEL[tipoEfetivo]}</div>
                 {infoConv?.saldo && infoConv.saldo.cargas_total > 1 && (
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white" style={{ color: 'var(--rbr-navy)' }}>
                     {infoConv.saldo.cargas_abertas} de {infoConv.saldo.cargas_total} abertas
@@ -2746,7 +2756,7 @@ export default function Cotacao() {
               setAbaCotacao('avancada')
               adicionarDestino()
             }}
-            travado={editingStatus !== 'rascunho'}
+            travado={editingStatus !== 'rascunho' && editingStatus !== 'enviada'}
           />
 
           {/* Tarefa 6: documento ao cliente detectado pela origem e destino (IBGE). */}

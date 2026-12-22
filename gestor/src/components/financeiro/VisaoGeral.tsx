@@ -4,6 +4,7 @@ import { type Apoio, type Lancamento, addDias, brl, brlCurto, erroMsg, fmtData, 
 import { Aviso, Botao, Card, Carregando, Chips, Kpi, Pill } from './ui'
 import { BaixaModal, DetalheLancamento } from './LancamentoModais'
 import { LancarPorDocumento } from './Documentos'
+import { mostrarToast } from '../../lib/toast'
 import { plural } from '../../lib/plural'
 
 interface DiaFluxo {
@@ -131,12 +132,14 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
 
   async function confirmarAssinatura(id: string) {
     const { error } = await supabase.rpc('confirmar_pagamento_assinatura', { p_assinatura: id })
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Pagamento confirmado, assinatura ativa.')
     onMudou()
   }
   async function creditarComissao(id: string) {
     const { error } = await supabase.from('comissoes_agenciador').update({ status: 'creditado', creditado_em: new Date().toISOString() }).eq('id', id)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Comissão marcada como creditada.')
     onMudou()
   }
 
@@ -169,22 +172,6 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
         </Aviso>
       )}
       <LancarPorDocumento apoio={apoio} onMudou={onMudou} />
-      {alertas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {alertas.map((a, i) => (
-            <Aviso key={i} tipo={a.tom}>
-              <span className="flex items-center justify-between gap-2 flex-wrap">
-                <span>{a.texto}</span>
-                {a.acao && (
-                  <button type="button" onClick={a.acao} className="text-[11px] font-bold underline">
-                    {a.rotulo}
-                  </button>
-                )}
-              </span>
-            </Aviso>
-          ))}
-        </div>
-      )}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
         <Kpi label="Saldo em contas hoje" valor={brlCurto(saldoHoje)} sub={plural(apoio.contas.filter((c) => c.ativa).length, 'conta', 'contas')} tom={saldoHoje < 0 ? 'ruim' : undefined} />
         <Kpi label={`Entra em ${horizonte} dias`} valor={brlCurto(somaFut('entradas_previstas'))} sub={vencReceber > 0 ? `+ ${brlCurto(vencReceber)} vencido` : 'previsto'} tom="bom" />
@@ -234,7 +221,7 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
         <TabelaSemanal serie={futuro} />
       </Card>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
         <Card
           titulo="Próximos 7 dias e vencidos"
           acao={
@@ -325,36 +312,39 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
         </Card>
       </div>
 
-      {(pend.assinaturas.length > 0 || pend.comissoes.length > 0) && (
-        <Card titulo="Confirmações pendentes">
-          <div className="flex flex-col gap-2">
-            {pend.assinaturas.map((a) => (
-              <div key={a.id} className="flex items-center gap-3 text-sm flex-wrap">
-                <span className="flex-1">
-                  Assinatura do app · {a.motorista ?? '—'} {a.placa ? `(${a.placa})` : ''} · {brl(a.valor_atual)}
-                </span>
-                <Botao variante="secundario" onClick={() => confirmarAssinatura(a.id)}>
-                  Pix recebido — ativar
-                </Botao>
-              </div>
-            ))}
-            {pend.comissoes.map((c) => (
-              <div key={c.id} className="flex items-center gap-3 text-sm flex-wrap">
-                <span className="flex-1">
-                  Comissão · {c.agenciador ?? '—'} · {brl(c.valor_calculado)}
-                </span>
-                <Botao variante="secundario" onClick={() => creditarComissao(c.id)}>
-                  Marcar creditado
-                </Botao>
-              </div>
-            ))}
-          </div>
-        </Card>
-      )}
+      <PendenciasFinanceiro
+        itens={[
+          ...alertas.map((a) => ({ texto: a.texto, perigo: a.tom === 'erro', acao: a.acao, rotulo: a.rotulo })),
+          ...pend.assinaturas.map((a) => ({ texto: `Assinatura do app: ${a.motorista ?? 'motorista'}${a.placa ? ` (${a.placa})` : ''}, ${brl(a.valor_atual)}.`, acao: () => confirmarAssinatura(a.id), rotulo: 'Pix recebido, ativar' })),
+          ...pend.comissoes.map((c) => ({ texto: `Comissão de ${c.agenciador ?? 'agenciador'}: ${brl(c.valor_calculado)}.`, acao: () => creditarComissao(c.id), rotulo: 'Marcar creditado' })),
+        ]}
+      />
 
       {baixa && <BaixaModal lancamentos={[baixa]} apoio={apoio} onFechar={() => setBaixa(null)} onFeito={onMudou} />}
       {detalhe && <DetalheLancamento id={detalhe} apoio={apoio} onFechar={() => setDetalhe(null)} onMudou={onMudou} />}
     </div>
+  )
+}
+
+/** Um cartão só, no fim da tela e fechado: o que o Financeiro tem para resolver, cada linha com o botão que leva até lá ou resolve. */
+function PendenciasFinanceiro({ itens }: { itens: { texto: string; perigo?: boolean; acao?: () => void | Promise<void>; rotulo?: string }[] }) {
+  const [aberto, setAberto] = useState(false)
+  const [ocupado, setOcupado] = useState<string | null>(null)
+  if (!itens.length) return null
+  return (
+    <section className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--linha)' }}>
+      <button type="button" aria-expanded={aberto} onClick={() => setAberto((v) => !v)} className="w-full px-5 py-4 flex items-center gap-4 text-left hover:bg-[#fafbfc]">
+        <span className="min-w-9 h-9 px-2 rounded-xl grid place-items-center text-[15px] font-bold tabular-nums" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{itens.length}</span>
+        <span className="flex-1 text-[15px] font-semibold" style={{ color: 'var(--tinta)' }}>Pendências do financeiro</span>
+        <span className="text-[13px] font-semibold" style={{ color: 'var(--ac-texto)' }}>{aberto ? 'Fechar' : 'Ver e resolver'}</span>
+      </button>
+      {aberto && itens.map((i) => (
+        <div key={i.texto} className="border-t px-5 py-3 flex items-center gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
+          <span className="flex-1 basis-[260px] text-[14px]" style={{ color: i.perigo ? '#b42318' : 'var(--tinta)' }}>{i.texto}</span>
+          {i.acao && <Botao variante="secundario" disabled={ocupado === i.texto} onClick={async () => { setOcupado(i.texto); await i.acao!(); setOcupado(null) }}>{ocupado === i.texto ? 'Salvando…' : i.rotulo}</Botao>}
+        </div>
+      ))}
+    </section>
   )
 }
 

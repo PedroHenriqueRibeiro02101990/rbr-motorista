@@ -1,4 +1,6 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { confirmar, perguntar } from '../../lib/dialogo'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { lerBoleto } from '@rbr/shared/boleto'
 import {
@@ -321,7 +323,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
       if (el) return setErro(`A fatura foi salva, mas não consegui gravar a linha digitável no lançamento: ${el.message}`)
     }
     if (boleto?.valido && boleto.vencimento && f && boleto.vencimento !== f.data_vencimento) {
-      if (window.confirm(`O boleto vence em ${fmtData(boleto.vencimento)} e a fatura em ${fmtData(f.data_vencimento)}. Ajustar a fatura para a data do boleto?`)) {
+      if (await confirmar(`O boleto vence em ${fmtData(boleto.vencimento)} e a fatura em ${fmtData(f.data_vencimento)}. Ajustar a fatura para a data do boleto?`)) {
         const { error: ev } = await supabase.rpc('alterar_vencimento_fatura', { p_fatura: id, p_vencimento: boleto.vencimento })
         if (ev) return setErro(`Dados de pagamento salvos, mas não consegui ajustar o vencimento: ${ev.message}`)
       }
@@ -451,10 +453,11 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
   }
 
   async function cancelar() {
-    const motivo = window.prompt('Motivo do cancelamento da fatura (os valores voltam a ficar em aberto, sem fatura):')
+    const motivo = await perguntar('Por que cancelar esta fatura?\nOs valores voltam a ficar em aberto, sem fatura.', { sim: 'Cancelar fatura', nao: 'Voltar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.rpc('cancelar_fatura', { p_fatura: id, p_motivo: motivo.trim() })
     if (error) return setErro(error.message)
+    mostrarToast('Fatura cancelada. Os valores voltaram a ficar em aberto.')
     onMudou()
     onFechar()
   }

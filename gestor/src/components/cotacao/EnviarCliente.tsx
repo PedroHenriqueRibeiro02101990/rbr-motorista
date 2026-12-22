@@ -15,7 +15,7 @@ export function EnviarCliente({ cotacaoId, rascunho, aberta, email, temZap, ocup
   const menor = 'rounded-[10px] border bg-white px-3 py-2 text-[13px] font-semibold disabled:opacity-50'
   return (
     <section className="bg-white rounded-[14px] border p-4 flex flex-col gap-2.5" style={{ borderColor: LINHA }} aria-label="Enviar para o cliente">
-      <b className="text-[14px]">{aberta ? (rascunho ? 'Enviar para o cliente' : 'Enviar de novo') : 'Proposta'}</b>
+      <b className="text-[14px]">{aberta ? 'Enviar para o cliente' : 'Proposta'}</b>
       {aberta && <>
         <button type="button" disabled={ocupado} onClick={onEmail} className="rounded-[10px] px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50" style={{ background: AC }}>{ocupado ? 'Preparando…' : 'Enviar por e-mail'}</button>
         <small style={{ color: MUDO }}>{email ? <>Para <span className="break-all">{email}</span>, com o PDF anexado. </> : 'O PDF já vai anexado. '}A resposta chega em Conversas.</small>

@@ -6,14 +6,13 @@ import { modeloFiscal, type DocFiscal, type EstadoFiscal } from './fiscalV3Model
 import { traduzirErroRepom } from '../../../supabase/functions/_shared/repomEndurecido.ts'
 
 // ---------------------------------------------------------------- Comercial
-export type ColunaComercial = 'prospeccao' | 'conversa' | 'novo' | 'enviada' | 'esperando' | 'ganha' | 'perdida'
+export type ColunaComercial = 'prospeccao' | 'conversa' | 'enviada' | 'esperando' | 'ganha' | 'perdida'
 export const COLUNAS_COMERCIAL: { id: ColunaComercial; rotulo: string; cor: string; dica: string }[] = [
   { id: 'prospeccao', rotulo: 'Prospecção', cor: '#6b7bd6', dica: 'Empresa reservada, ainda sem conversa' },
-  { id: 'conversa', rotulo: 'Em conversa', cor: '#2f9aa8', dica: 'Já conversou: falta criar a cotação' },
-  { id: 'novo', rotulo: 'Criar cotação', cor: '#8a93a6', dica: 'Pedido registrado, preço sendo montado' },
+  { id: 'conversa', rotulo: 'Em conversa', cor: '#2f9aa8', dica: 'Já conversou: falta criar a cotação ou terminar o preço' },
   { id: 'enviada', rotulo: 'Enviada', cor: '#5b7fd6', dica: 'Enviada há menos de 2 dias' },
   { id: 'esperando', rotulo: 'Negociação', cor: '#b0601a', dica: 'Enviada há 2 dias ou mais, sem resposta' },
-  { id: 'ganha', rotulo: 'Ganha', cor: '#1a9b57', dica: 'Virou operação (últimos 30 dias)' },
+  { id: 'ganha', rotulo: 'Fechada', cor: '#1a9b57', dica: 'Virou operação (últimos 30 dias)' },
   { id: 'perdida', rotulo: 'Perdida', cor: '#d64545', dica: 'Com motivo (últimos 30 dias)' },
 ]
 /** Proposta enviada há este tempo sem resposta vai para "Esperando cliente". */
@@ -31,8 +30,8 @@ export function colunaComercial(c: CotQuadro, agora = new Date()): ColunaComerci
     return (agora.getTime() - new Date(ref).getTime()) / 3_600_000 <= DIAS_FECHADAS_NO_QUADRO * 24 ? 'perdida' : null
   }
   if (c.status === 'enviada') return c.em_negociacao_em || idadeH >= HORAS_ESPERANDO_CLIENTE ? 'esperando' : 'enviada'
-  // Rascunho (com ou sem preço) é "Criar cotação": o protótipo aprovado não tem a coluna "Cotando".
-  if (c.status === 'rascunho') return 'novo'
+  // Cotação começada e ainda sem preço fica em "Em conversa" (Pedro, 22/12: sem a coluna "Criar cotação"). Salvou com preço, vira Enviada.
+  if (c.status === 'rascunho') return 'conversa'
   return null
 }
 
@@ -47,19 +46,20 @@ export const LEADS_ABERTOS = ['novo', 'em_contato', 'qualificado'] as const
 
 /** O que acontece ao soltar um cartão em outra coluna. `nao` = não anda, com o motivo que a tela mostra. */
 export type AoSoltar = 'conversou' | 'cotar' | 'enviada' | 'negociacao' | 'ganha' | 'perdida' | { nao: string }
-export function aoSoltarComercial(de: ColunaComercial, para: ColunaComercial): AoSoltar {
+/** `cotacao`: o cartão já é uma cotação (em "Em conversa" há os dois tipos). */
+export function aoSoltarComercial(de: ColunaComercial, para: ColunaComercial, cotacao = !ETAPAS_ANTES_DA_COTACAO.includes(de)): AoSoltar {
   if (de === 'ganha') return { nao: 'Essa carga já foi para a Operação. Para voltar, cancele a operação e reabra a cotação.' }
   if (de === 'perdida') return { nao: 'Cotação perdida: abra o cartão e toque em "Reabrir cotação".' }
-  if (ETAPAS_ANTES_DA_COTACAO.includes(de)) {
+  if (!cotacao) {
     if (de === 'prospeccao' && para === 'conversa') return 'conversou'
-    if (para === 'novo') return 'cotar'
+    if (para === 'enviada') return 'cotar'
     if (para === 'prospeccao') return { nao: 'Já houve conversa com essa empresa. Para devolver, abra a ficha na Prospecção.' }
-    return { nao: 'Primeiro crie a cotação: solte o cartão em "Criar cotação".' }
+    return { nao: 'Primeiro crie a cotação: toque em "+ Nova cotação" no cartão.' }
   }
   if (para === 'ganha' || para === 'perdida') return para
-  if (de === 'novo' && para === 'enviada') return 'enviada'
+  if (de === 'conversa' && para === 'enviada') return 'enviada'
   if (de === 'enviada' && para === 'esperando') return 'negociacao'
-  if (de === 'novo' && para === 'esperando') return { nao: 'Primeiro envie a proposta: solte o cartão em "Enviada".' }
+  if (de === 'conversa' && para === 'esperando') return { nao: 'Primeiro envie a proposta: solte o cartão em "Enviada".' }
   return { nao: 'O cartão só anda para a frente. Para mudar a cotação, abra o cartão.' }
 }
 

@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import {
@@ -215,7 +216,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
 }
 
 /** Área de soltar notas, boletos e comprovantes. */
-function SoltarArquivos({ onArquivos, lendo }: { onArquivos: (f: File[]) => void; lendo?: string | null }) {
+function SoltarArquivos({ onArquivos, lendo, titulo = 'Chegou nota, boleto ou comprovante? Solte aqui', detalhe = 'PDF, XML ou foto. A IA lê valor, vencimento, fornecedor e carga, e abre um cartão pronto para você confirmar ou corrigir.' }: { onArquivos: (f: File[]) => void; lendo?: string | null; titulo?: string; detalhe?: string }) {
   const [arrastando, setArrastando] = useState(false)
   return (
     <div
@@ -226,8 +227,8 @@ function SoltarArquivos({ onArquivos, lendo }: { onArquivos: (f: File[]) => void
       style={{ borderColor: arrastando ? 'var(--ac)' : 'var(--rbr-border)', background: arrastando ? 'var(--ac-suave)' : '#FAFBFD' }}
     >
       <div className="text-sm" aria-live="polite">
-        <div className="font-bold text-[color:var(--rbr-navy-dark)]">{lendo ?? 'Chegou nota, boleto ou comprovante? Solte aqui'}</div>
-        <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">PDF, XML ou foto. A IA lê valor, vencimento, fornecedor e carga, e abre um cartão pronto para você confirmar ou corrigir.</div>
+        <div className="font-bold text-[color:var(--rbr-navy-dark)]">{lendo ?? titulo}</div>
+        <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">{detalhe}</div>
       </div>
       <label className="text-[13px] font-bold px-4 min-h-11 flex items-center justify-center rounded-lg cursor-pointer whitespace-nowrap" style={{ background: 'var(--ac)', color: '#fff' }}>
         Escolher arquivos
@@ -237,8 +238,13 @@ function SoltarArquivos({ onArquivos, lendo }: { onArquivos: (f: File[]) => void
   )
 }
 
-/** Primeira página do Financeiro: soltou o arquivo, a IA lê e o cartão de confirmação abre sozinho, um por vez. */
-export function LancarPorDocumento({ apoio, onMudou }: { apoio: Apoio; onMudou: () => void }) {
+const TEXTO_ABA: Record<TipoLanc, { titulo: string; detalhe: string }> = {
+  pagar: { titulo: 'Chegou nota ou boleto para pagar? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê fornecedor, valor e vencimento, e abre a conta preenchida para você confirmar.' },
+  receber: { titulo: 'Tem nota, CT-e ou comprovante de recebimento? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê cliente, valor e vencimento, e abre o recebimento preenchido para você confirmar.' },
+}
+
+/** Primeira página, A receber e A pagar: soltou o arquivo, a IA lê e o cartão de confirmação abre sozinho, um por vez. */
+export function LancarPorDocumento({ apoio, onMudou, aba }: { apoio: Apoio; onMudou: () => void; aba?: TipoLanc }) {
   const [total, setTotal] = useState(0)
   const [prontos, setProntos] = useState<Documento[]>([])
   const [erro, setErro] = useState<string | null>(null)
@@ -271,9 +277,9 @@ export function LancarPorDocumento({ apoio, onMudou }: { apoio: Apoio; onMudou: 
 
   return (
     <>
-      <SoltarArquivos onArquivos={(f) => void subir(f)} lendo={total > 0 ? `Lendo ${plural(total, 'arquivo', 'arquivos')}…` : null} />
+      <SoltarArquivos {...(aba ? TEXTO_ABA[aba] : {})} onArquivos={(f) => void subir(f)} lendo={total > 0 ? `Lendo ${plural(total, 'arquivo', 'arquivos')}…` : null} />
       {erro && <Aviso onFechar={() => setErro(null)}>{erro}</Aviso>}
-      {atual && direto && <LancamentoForm key={atual.id} tipoInicial={s.tipo_lancamento ?? 'pagar'} apoio={apoio} inicial={s.lancamento} documentoIds={[atual.id]} onFechar={proximo} onSalvo={feito} />}
+      {atual && direto && <LancamentoForm key={atual.id} tipoInicial={s.tipo_lancamento ?? aba ?? 'pagar'} apoio={apoio} inicial={s.lancamento} documentoIds={[atual.id]} onFechar={proximo} onSalvo={feito} />}
       {atual && !direto && (
         <RevisaoDocumento key={atual.id} doc={atual} apoio={apoio} onFechar={proximo} onFeito={feito} onReler={() => {
           const { id } = atual
@@ -314,6 +320,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
         if (!candidato) throw new Error('Escolha o lançamento.')
         const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: candidato, p_atualizar: true })
         if (error) throw new Error(error.message)
+        mostrarToast('Documento ligado ao lançamento.')
         onFeito()
         return
       }
@@ -331,12 +338,14 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
           const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: id, p_atualizar: false })
           if (error) throw new Error(error.message)
         }
+        mostrarToast('Nota ligada ao recebimento.')
         onFeito()
         return
       }
       // arquivar / importar_extrato
       const { error } = await supabase.from('documentos_financeiros').update({ revisado: true, revisado_em: new Date().toISOString() }).eq('id', doc.id)
       if (error) throw new Error(error.message)
+      mostrarToast('Documento arquivado.')
       onFeito()
     } catch (e) {
       setErro(erroMsg(e))

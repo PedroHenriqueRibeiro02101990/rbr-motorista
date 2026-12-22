@@ -17,7 +17,7 @@ export default function NavegacaoServico({
   atual: SecaoServico
   cotacaoId: string | null
   operacaoId: string | null
-  confirmarSaida?: () => boolean
+  confirmarSaida?: () => boolean | Promise<boolean>
 }) {
   const navigate = useNavigate()
   // Só o painel da cotação precisa saber quais operações ela gerou; os outros já conhecem a sua.
@@ -44,15 +44,15 @@ export default function NavegacaoServico({
 
   const destinos = destinosDoServico({ atual, cotacaoId, operacaoId, ops: operacaoId || !cotacaoId ? [] : ops })
 
-  function ir(url: string) {
-    if (confirmarSaida && !confirmarSaida()) return
+  async function ir(url: string) {
+    if (confirmarSaida && !(await confirmarSaida())) return
     setEscolhendo(null)
     navigate(url)
   }
 
   function aoClicar(d: DestinoServico) {
     if (d.atual) return
-    if (d.url) ir(d.url)
+    if (d.url) void ir(d.url)
     else if (d.escolhas.length > 0) setEscolhendo(escolhendo?.secao === d.secao ? null : d)
   }
 

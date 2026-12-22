@@ -382,7 +382,12 @@ export default function OperacaoFluxo({
   const liberaNoTopo = pendenciasLiberacao(d).ressalvaveis.length === 0 && ['datas', 'liberar', 'liberar_e_link'].includes(acaoTopo ?? '')
   const irParaEtapa = (id: IdEtapa) => {
     onAba?.(abaDaEtapa(id))
-    setTimeout(() => document.getElementById(`etapa-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
+    // A etapa pode já estar na tela: um contorno rápido mostra para onde o clique levou.
+    setTimeout(() => {
+      const alvo = document.getElementById(`etapa-${id}`)
+      alvo?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      alvo?.animate([{ outline: '3px solid #2f62d9', outlineOffset: '2px' }, { outline: '3px solid transparent', outlineOffset: '2px' }], { duration: 1600 })
+    }, 100)
   }
 
   return (

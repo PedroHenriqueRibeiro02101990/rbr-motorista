@@ -1,4 +1,5 @@
 import XmlsContador from '../components/fiscal/XmlsContador'
+import { confirmar } from '../lib/dialogo'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import RegrasFiscais, { type RegraFiscal } from '../components/operacao/RegrasFiscais'
@@ -446,7 +447,7 @@ export default function Fiscal() {
       return
     }
     const nomes = { mdfe: 'MDF-e', cte: 'CT-e', nfe: 'NF-e' }
-    if (!window.confirm(`Cancelar na SEFAZ, nesta ordem: ${fila.map((t) => nomes[t]).join(' → ')}?\n\nA NF-e só cancela até 24 h depois da autorização.`)) return
+    if (!(await confirmar(`Cancelar na SEFAZ, nesta ordem: ${fila.map((t) => nomes[t]).join(' → ')}?\n\nA NF-e só cancela até 24 h depois da autorização.`, { sim: 'Cancelar documentos', nao: 'Voltar', perigo: true }))) return
     setErroPorOperacao((m) => ({ ...m, [op.id]: null }))
     const feitos: string[] = []
     for (const tipo of fila) {
@@ -670,7 +671,7 @@ export default function Fiscal() {
   }
 
   async function excluirDocumento(op: OperacaoEnriquecida, docId: string) {
-    const confirmado = window.confirm(
+    const confirmado = await confirmar(
       'Excluir este documento registrado manualmente? Esta ação não pode ser desfeita.',
     )
     if (!confirmado) return
@@ -1708,7 +1709,7 @@ export default function Fiscal() {
                 atual="fiscal"
                 cotacaoId={opAberta.cotacao_id}
                 operacaoId={opAberta.id}
-                confirmarSaida={() => formNovoDocOperacaoId !== opAberta.id || window.confirm('O formulário de documento desta operação está aberto e não foi salvo. Sair mesmo assim?')}
+                confirmarSaida={() => formNovoDocOperacaoId !== opAberta.id || confirmar('O formulário de documento desta operação está aberto e não foi salvo. Sair mesmo assim?')}
               />
             </>
           }

@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
@@ -286,7 +287,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
                 </span></li>
               )
             })}</ul>
-            <button className="btn sm" type="button" disabled={conferindo} onClick={() => void conferir()}>{conferindo ? 'Conferindo…' : 'Conferir'}</button>
+            <button className="btn sm" type="button" disabled={conferindo} onClick={() => void conferir().then(() => mostrarToast('Conferência refeita.'))}>{conferindo ? 'Conferindo…' : 'Conferir'}</button>
             {preVoo === null && !conferindo && <div className="res bad">Não consegui conferir agora. Clique em Conferir para tentar de novo.</div>}
             <details><summary>Ver o que enviamos e de onde vem</summary>
               <Tabela cab={['Dado', 'Valor', 'Origem']} linhas={[

@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useState } from 'react'
 import { strToU8, zipSync } from 'fflate'
 import { supabase } from '@rbr/shared/supabaseClient'
@@ -90,6 +91,7 @@ function Janela({ regra, mesInicial, onFechar, onSalvou }: { regra: Regra; mesIn
     const { error } = await supabase.from('parametros_sistema').upsert({ chave: CHAVE, valor: { email: email.trim(), ultimo_mes: ultimo } as Json, descricao: 'XMLs dos CT-e ao contador, no primeiro dia útil do mês', updated_at: new Date().toISOString() })
     setOcupado(null)
     if (error) return setMsg({ tipo: 'erro', texto: mensagemClara(error) })
+    mostrarToast(enviado ? 'Marcado como enviado ao contador.' : 'E-mail do contador salvo.')
     onSalvou()
   }
 

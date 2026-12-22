@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
+import { avisarMudanca } from '../../lib/aoVivo'
 import { mensagemClara } from '../../lib/mensagemClara'
+import { mostrarToast } from '../../lib/toast'
 
 // D02 · Assumir a operação. Mostra quem é o responsável; assumir uma operação livre é um clique; tomar de outra pessoa pede motivo.
 type ChamaRpc = (fn: string, args?: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
 
-export default function AssumirOperacao({ operacaoId }: { operacaoId: string }) {
+export default function AssumirOperacao({ operacaoId, onMudou }: { operacaoId: string; onMudou?: () => void }) {
   const [dono, setDono] = useState<{ id: string | null; nome: string | null } | null>(null)
   const [eu, setEu] = useState<string | null>(null)
   const [pedindoMotivo, setPedindoMotivo] = useState(false)
@@ -34,7 +36,10 @@ export default function AssumirOperacao({ operacaoId }: { operacaoId: string }) 
     if (error) return setErro(mensagemClara(error, 'Não consegui agora.'))
     setPedindoMotivo(false)
     setMotivo('')
+    mostrarToast(args.p_tomar || fn === 'assumir_operacao' ? 'Pronto, a operação está com você.' : 'Você largou a operação.')
     await carregar()
+    avisarMudanca()
+    onMudou?.()
   }
 
   if (!dono) return null

@@ -1,4 +1,5 @@
 import { avisarMudanca } from '../lib/aoVivo'
+import { confirmar } from '../lib/dialogo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CampoPeso from '../components/campos/CampoPeso'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -27,6 +28,7 @@ import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
 import { esperaAssumir } from '../lib/quadros'
+import { mostrarToast } from '../lib/toast'
 import { QuadroOperacao } from './Quadros'
 import { assumirOperacao } from '../lib/assumirOperacao'
 import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
@@ -934,7 +936,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
       <div className="flex items-center gap-4 text-[12px] flex-wrap" style={{ color: 'var(--mudo)' }}>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes</label>
-        <button type="button" onClick={() => void load()} className="underline">Atualizar</button>
+        <button type="button" onClick={() => void load().then(() => mostrarToast('Lista atualizada.'))} className="underline">Atualizar</button>
       </div>
 
       {opAberta && (() => {
@@ -969,7 +971,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                   atual="operacao"
                   cotacaoId={op.cotacao_id}
                   operacaoId={op.id}
-                  confirmarSaida={() => !edicaoPendente || window.confirm('Há campos preenchidos e não salvos nesta operação. Sair mesmo assim?')}
+                  confirmarSaida={() => !edicaoPendente || confirmar('Há campos preenchidos e não salvos nesta operação. Sair mesmo assim?')}
                 />
                 {(op.status as string) === 'devolvida_pelo_fiscal' && (
                   <div className="rounded-xl px-4 py-2.5 text-[13px]" style={{ background: '#fbe3e1', color: '#7d1a12', border: '1px solid #f2c4c0' }}>

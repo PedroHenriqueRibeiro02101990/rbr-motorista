@@ -28,6 +28,7 @@ import { useProspeccaoTrabAcesso } from './lib/useProspeccaoTrabAcesso'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
 import LinkMotorista from './pages/LinkMotorista'
+import CadastroMotorista from './pages/CadastroMotorista'
 import RadarApp from './radar/RadarApp'
 import CentralApp from './central/CentralApp'
 import FilaSdrApp from './central/FilaSdrApp'
@@ -46,7 +47,7 @@ if (EH_VENDAS) document.title = 'RBR Cargo · Vendas'
 
 // Prévia sem login (VITE_DEMO): rotas em memória, porque a página roda dentro de um quadro isolado sem endereço próprio.
 const Roteador = ({ children }: { children: React.ReactNode }) => import.meta.env.VITE_DEMO === 'true'
-  ? <MemoryRouter initialEntries={['/quadros?q=comercial']}>{children}</MemoryRouter>
+  ? <MemoryRouter initialEntries={[decodeURIComponent(window.location.hash.match(/rota=(.+)/)?.[1] ?? '/')]}>{children}</MemoryRouter>
   : <BrowserRouter>{children}</BrowserRouter>
 
 export default function App() {
@@ -64,6 +65,10 @@ export default function App() {
   // Link do motorista (/v/<código>), antes do login: o motorista não tem conta.
   const mLink = window.location.pathname.match(/^\/v\/([0-9a-zA-Z]{1,64})\/?$/)
   if (mLink) return <LinkMotorista codigo={mLink[1].toLowerCase()} />
+
+  // Cadastro do motorista pelo link (/c/<código>): manda os documentos, assina e autoriza, também sem conta.
+  const mCadastro = window.location.pathname.match(/^\/c\/([0-9a-zA-Z]{1,64})\/?$/)
+  if (mCadastro) return <CadastroMotorista codigo={mCadastro[1].toLowerCase()} />
 
   if (auth.loading) {
     return (
