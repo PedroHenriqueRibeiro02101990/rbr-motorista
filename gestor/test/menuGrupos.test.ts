@@ -40,7 +40,11 @@ test('Prospecção · Meu dia só aparece quando o banco libera, vem depois do Q
   for (const fora of ['/radar', '/central', '/fila-sdr']) assert.ok(!com.some((i) => i.to === fora), fora)
 })
 
-test('os dois Quadros não acendem juntos', () => {
+test('Operações é uma tela só: sem "Quadro" separado e sem "Risco" no menu', () => {
+  for (const papel of ['gestor_rbr', 'operacao']) assert.deepEqual(montarMenu(papel).find((g) => g.id === 'operacoes')!.itens.map((i) => i.label), ['Operações', 'Mapa'])
+})
+
+test('item com filtro só acende quando o filtro bate', () => {
   assert.equal(itemAtivo('/quadros?q=comercial', '/quadros', '?q=comercial'), true)
   assert.equal(itemAtivo('/quadros?q=operacao', '/quadros', '?q=comercial'), false)
   assert.equal(itemAtivo('/', '/operacoes', ''), false)

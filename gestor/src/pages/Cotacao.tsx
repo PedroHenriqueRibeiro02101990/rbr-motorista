@@ -1326,7 +1326,7 @@ export default function Cotacao() {
     if (rascunho.sujo && !window.confirm('Descartar o que você preencheu?')) return
     if (rascunho.sujo) rascunho.limpar()
     fecharForm()
-    if (voltaAoQuadro) navigate('/quadros')
+    if (voltaAoQuadro) navigate('/quadros?q=comercial')
   }
 
   async function processXmlFile(file: File) {
@@ -4941,7 +4941,7 @@ export default function Cotacao() {
           onConfirmar={converter}
           onFechar={() => {
             setConfirmarConv(false)
-            if (ganharDaUrl && voltaAoQuadro) navigate('/quadros')
+            if (ganharDaUrl && voltaAoQuadro) navigate('/quadros?q=comercial')
           }}
         />
       )}

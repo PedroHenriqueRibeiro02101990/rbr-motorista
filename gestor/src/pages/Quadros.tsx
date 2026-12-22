@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { mensagemClara } from '../lib/mensagemClara'
 import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
@@ -33,7 +33,6 @@ import {
 // só "Ganha"/"Perdida" no Comercial são movidos por pessoa. Fiscal não é coluna: é trava, e aparece duas vezes
 // na Operação (saída e baixa). Visual igual ao Funil de Serviços (colunas cinza, cartões brancos).
 
-type Quadro = 'comercial' | 'operacao'
 const CINZA = '#f0f2f5'
 // Tabelas do link do motorista ainda não estão nos tipos gerados do banco (migration 20261202-0100).
 type Resp = { data: unknown; error: { message: string } | null }
@@ -386,8 +385,9 @@ const COR_DONO: Record<string, { bg: string; fg: string }> = {
   Pedro: { bg: '#fdeceb', fg: '#b42318' },
 }
 
-function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number }) {
-  const nav = useNavigate()
+/** Quadro da Operação: é a vista "Quadro" da tela Operações. */
+export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssumiu }: { testes: boolean; recarga: number; onAbrir: (id: string) => void; onAssumiu: () => void }) {
+  const recarga = useMinuto() + recargaDeFora
   const [cards, setCards] = useState<CartaoOp[] | null>(null)
   const numeroDe = useNumerosOperacoes((cards ?? []).map((c) => c.id))
   const [erro, setErro] = useState<string | null>(null)
@@ -455,8 +455,9 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
     setOcupado(id)
     const falhou = await assumirOperacao(id)
     setOcupado(null)
-    if (falhou) avisar(falhou)
-    else nav(`/operacoes?op=${id}`)
+    if (falhou) return avisar(falhou)
+    onAssumiu()
+    onAbrir(id)
   }
 
   const cartao = (c: CartaoOp) => {
@@ -464,7 +465,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
     return (
     <div
       key={c.id}
-      {...abreComTeclado(() => nav(`/operacoes?op=${c.id}`))}
+      {...abreComTeclado(() => onAbrir(c.id))}
       {...(assume ? { draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(true) }, onDragEnd: () => setArrastando(false) } : {})}
       className={`text-left bg-white rounded-xl px-3 py-2.5 ${assume ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${SOMBRA}`}
     >
@@ -503,10 +504,10 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
 
   return (
     <>
-      <div className="text-[13px]" style={{ color: '#4a5275' }}>
-        <b style={{ color: 'var(--rbr-navy-dark)' }}>{andando}</b> cargas andando
+      <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>
+        <b style={{ color: 'var(--tinta)' }}>{andando}</b> {andando === 1 ? 'carga andando' : 'cargas andando'}
         {travados.length ? <> · <b style={{ color: '#b42318' }}>{travados.length} travada{travados.length > 1 ? 's' : ''}</b></> : null}
-        {' '}· a coluna vem dos documentos e do link do motorista, não do status salvo.
+        {' '}· o cartão anda sozinho com os documentos e o link do motorista.
       </div>
       {travados.length > 0 && (
         <Coluna rotulo="Travado" cor="#d64545" n={travados.length} dica="Algo impede a carga de andar. O selo diz com quem está." perigo>
@@ -530,41 +531,39 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
 }
 
 // ------------------------------------------------------------------ Página
+/** O cartão anda sozinho: o quadro se atualiza a cada minuto. */
+function useMinuto(): number {
+  const [n, setN] = useState(0)
+  useEffect(() => { const t = window.setInterval(() => setN((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
+  return n
+}
+
 export default function Quadros() {
   const nav = useNavigate()
   const [params] = useSearchParams()
   const [papel, setPapel] = useState<string | null>(null)
   const [testes, setTestes] = useState(false)
-  const [recarga, setRecarga] = useState(0)
+  const [atualizado, setAtualizado] = useState(0)
+  const recarga = useMinuto() + atualizado
   useEffect(() => {
     void supabase.rpc('current_papel').then(({ data }) => setPapel((data as unknown as string) ?? null))
   }, [])
-  const padrao: Quadro = papel === 'operacao' || papel === 'fiscal' ? 'operacao' : 'comercial'
-  const lista = params.get('vista') === 'lista'
-  const quadro: Quadro = params.get('q') === 'operacao' ? 'operacao' : params.get('q') === 'comercial' ? 'comercial' : padrao
-  const atualizar = useCallback(() => setRecarga((n) => n + 1), [])
-  // O cartão anda sozinho: o quadro se atualiza a cada minuto.
-  useEffect(() => {
-    const t = window.setInterval(atualizar, 60_000)
-    return () => window.clearInterval(t)
-  }, [atualizar])
+  // O Quadro da Operação mora na tela Operações; links antigos continuam funcionando.
+  const q = params.get('q')
+  if (q === 'operacao' || (!q && (papel === 'operacao' || papel === 'fiscal'))) return <Navigate to="/operacoes" replace />
+  if (params.get('vista') === 'lista') return <div className="flex flex-col gap-3 min-w-0"><Cotacao /></div>
 
   return (
     <div className="flex flex-col gap-3 min-w-0">
-      {quadro === 'operacao' && <h1 className="text-[22px] leading-tight text-[color:var(--rbr-navy-dark)]">Quadro da Operação</h1>}
-      {quadro === 'comercial' && !lista && (
-        <div className="flex items-center justify-between gap-2">
-          <h1 className="text-[20px] font-bold">Quadro</h1>
-          <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white" style={{ background: 'var(--ac)' }}>+ Nova cotação</button>
-        </div>
-      )}
-      {quadro === 'comercial' && lista ? <Cotacao /> : quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
-      {!(quadro === 'comercial' && lista) && (
-        <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
-          <label className="flex items-center gap-1.5"><input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes</label>
-          <button type="button" onClick={atualizar} className="underline">Atualizar</button>
-        </div>
-      )}
+      <div className="flex items-center justify-between gap-2">
+        <h1 className="text-[20px] font-bold">Quadro</h1>
+        <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white" style={{ background: 'var(--ac)' }}>+ Nova cotação</button>
+      </div>
+      <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} />
+      <div className="flex items-center gap-3 text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes</label>
+        <button type="button" onClick={() => setAtualizado((n) => n + 1)} className="underline">Atualizar</button>
+      </div>
     </div>
   )
 }

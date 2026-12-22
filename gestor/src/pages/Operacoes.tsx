@@ -24,6 +24,7 @@ import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
 import { esperaAssumir } from '../lib/quadros'
+import { QuadroOperacao } from './Quadros'
 import { assumirOperacao } from '../lib/assumirOperacao'
 import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
 
@@ -156,6 +157,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   // Operações de teste ficam escondidas, a não ser que o gestor marque "Mostrar testes" (ou abra uma por link).
   const [mostrarTestes, setMostrarTestes] = useState(false)
   const ocultarTestes = !mostrarTestes
+  // Uma tela só, vista de dois jeitos (Pedro, 22/12): Quadro (padrão) ou Lista. Link que já vem com fila ou status abre na Lista.
+  const emLista = params.get('vista') === 'lista' || (!params.get('vista') && (params.has('fila') || params.has('status')))
+  const verComo = (vista: 'quadro' | 'lista') => setParams((p) => { const n = new URLSearchParams(p); n.set('vista', vista); return n }, { replace: true })
   const [filtrosLista, setFiltrosLista] = useState<FiltrosLista>(FILTROS_VAZIOS)
   const [nfesPorOp, setNfesPorOp] = useState<Record<string, string[]>>({})
   const [problemasPorOp, setProblemasPorOp] = useState<Record<string, number>>({})
@@ -207,6 +211,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   }
   const [busca, setBusca] = useState('')
   const [showDadosEmissao, setShowDadosEmissao] = useState(false)
+  const [mostrarFiltros, setMostrarFiltros] = useState(false)
+  const [recargaQuadro, setRecargaQuadro] = useState(0)
   const [assessoria, setAssessoria] = useState<AssessoriaContato>({ nome: '', whatsapp: '', email: '' })
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -216,6 +222,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   // desmontava o painel aberto (perdendo a mensagem de sucesso e o que estava expandido).
   const primeiraCarga = useRef(true)
   const load = useCallback(async () => {
+    setRecargaQuadro((n) => n + 1)
     if (primeiraCarga.current) setLoading(true)
     const { data, error } = await supabase
       .from('operacoes')
@@ -699,76 +706,31 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Operações</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
-            {contagem[FILAS[0].id] != null ? <><b style={{ color: 'var(--rbr-navy-dark)' }}>{contagem[FILAS[0].id]} {contagem[FILAS[0].id] === 1 ? 'operação esperando' : 'operações esperando'} alguém assumir.</b> Escolha uma fila abaixo para trabalhar.</> : null}
-          </div>
-        </div>
-        <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
-          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: 'var(--rbr-navy)', color: '#fff' }} aria-current="page">Operação</span>
-          <Link to="/fiscal" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Fiscal</Link>
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <h1 className="text-[20px] font-bold mr-auto">Operações
+          {(contagem.para_assumir ?? 0) > 0 && <span className="ml-2 text-[12px] font-semibold rounded-full px-2.5 py-1 align-middle whitespace-nowrap" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{contagem.para_assumir} para assumir</span>}
+        </h1>
+        <input
+          type="search"
+          aria-label="Buscar operação"
+          placeholder="Cliente, cidade, placa ou NF-e"
+          value={busca}
+          onChange={(e) => { setBusca(e.target.value); if (e.target.value && !emLista) verComo('lista') }}
+          className="border rounded-[10px] px-3 py-2 text-[13px] outline-none bg-white w-full sm:w-[250px] order-last sm:order-none"
+          style={{ borderColor: 'var(--linha)' }}
+        />
+        <div className="flex p-0.5 rounded-[10px] border bg-white" style={{ borderColor: 'var(--linha)' }} role="group" aria-label="Ver como">
+          {(['quadro', 'lista'] as const).map((v) => {
+            const on = (v === 'lista') === emLista
+            return <button key={v} type="button" aria-pressed={on} onClick={() => verComo(v)} className="text-[13px] font-semibold px-3.5 py-1.5 rounded-lg" style={on ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)' } : { color: 'var(--mudo)' }}>{v === 'quadro' ? 'Quadro' : 'Lista'}</button>
+          })}
         </div>
       </div>
-
-      <details className="text-xs">
-        <summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>Buscar, dados de emissão e outras opções</summary>
-        <div className="flex flex-col gap-3 mt-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <input
-            placeholder="Buscar cliente, cidade, placa, NF-e, código…"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            className="border rounded-xl px-3 py-2 text-sm outline-none"
-            style={{ borderColor: 'var(--rbr-border)', minWidth: 200 }}
-          />
-          <button
-            onClick={() => setShowDadosEmissao((v) => !v)}
-            className="text-sm font-bold px-4 py-2 rounded-xl border"
-            style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }}
-          >
-            {showDadosEmissao ? 'Fechar dados de emissão' : 'Dados de emissão'}
-          </button>
-          <select
-            value={filtro}
-            onChange={(e) => setFiltro(e.target.value as StatusOperacao | 'todas')}
-            className="border rounded-xl px-3 py-2 text-sm font-semibold outline-none"
-            style={{ borderColor: 'var(--rbr-border)' }}
-          >
-            {FILTROS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <Link
-            to="/cotacao"
-            className="text-sm font-bold px-4 py-2 rounded-xl"
-            style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-          >
-            + Nova operação
-          </Link>
-        </div>
-      <div
-        className="text-xs rounded-xl px-3 py-2.5 flex items-center gap-2"
-        style={{ background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }}
-      >
-        Toda operação nova nasce de uma cotação — feche a proposta em{' '}
-        <Link to="/cotacao" className="font-semibold underline" style={{ color: 'var(--rbr-navy)' }}>
-          Cotação &amp; Funil
-        </Link>{' '}
-        e toque em <em>Enviar para a Operação</em>; ela aparece aqui em &quot;Chegou do Comercial&quot;.
-      </div>
-        </div>
-      </details>
 
       {!recusando && confIndicacao}
-      <details className="text-xs"><summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>O que fazer agora (pendências da operação)</summary>
-      <div className="mt-3">
       <PainelPendencias
         modulo="operacoes"
+        soTipo="indicacao"
         recarregarKey={painelKey}
         acao={(p) =>
           p.ref_tipo === 'indicacao' ? (
@@ -803,8 +765,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
           ) : undefined
         }
       />
-      </div>
-      </details>
 
       <AvisoCargasAguardando
         cargas={cargasAguardando}
@@ -817,13 +777,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         }}
       />
 
-      {showDadosEmissao && (
-        <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Dados de emissão</div>
-          <DadosEmissao onSalvo={(a) => setAssessoria(a)} />
-        </div>
-      )}
+      {!emLista && <QuadroOperacao testes={mostrarTestes} recarga={recargaQuadro} onAbrir={(id) => irPara(id)} onAssumiu={() => void load()} />}
 
+      {emLista && (<>
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas">
         {FILAS.map((f) => (
           <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
@@ -833,13 +789,25 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
           Todas · <span className="tabular-nums">{(operacoes ?? []).length}</span>
         </button>
-        <label className="text-xs flex items-center gap-1.5 ml-auto text-[color:var(--rbr-muted)]">
-          <input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes
-        </label>
+        <button type="button" aria-expanded={mostrarFiltros} onClick={() => setMostrarFiltros((v) => !v)} className="text-[12px] font-semibold px-3 py-2 ml-auto underline" style={{ color: 'var(--mudo)' }}>{mostrarFiltros ? 'Fechar filtros' : temFiltro(filtrosLista) || filtro !== 'todas' ? 'Filtros (ligados)' : 'Filtrar'}</button>
       </div>
 
-      <details className="text-xs"><summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>Filtrar por cliente, motorista e data</summary>
-      <div className="flex items-end gap-2 flex-wrap mt-3" role="group" aria-label="Filtros da lista">
+      {mostrarFiltros && (
+      <div className="flex items-end gap-2 flex-wrap" role="group" aria-label="Filtros da lista">
+        <CampoFiltro rotulo="Etapa">
+          <select
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value as StatusOperacao | 'todas')}
+            className={selectFiltro}
+            style={{ borderColor: 'var(--rbr-border)' }}
+          >
+            {FILTROS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </CampoFiltro>
         <CampoFiltro rotulo="Cliente">
           <select value={filtrosLista.clienteId} onChange={(e) => setFiltrosLista({ ...filtrosLista, clienteId: e.target.value })} className={selectFiltro} style={{ borderColor: 'var(--rbr-border)' }}>
             <option value="">Todos</option>
@@ -867,8 +835,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         <CampoFiltro rotulo="até">
           <input type="date" value={filtrosLista.ate} min={filtrosLista.de || undefined} onChange={(e) => setFiltrosLista({ ...filtrosLista, ate: e.target.value })} className={selectFiltro} style={{ borderColor: 'var(--rbr-border)' }} />
         </CampoFiltro>
-        {temFiltro(filtrosLista) && (
-          <button type="button" onClick={() => setFiltrosLista(FILTROS_VAZIOS)} className="text-xs font-bold underline pb-2" style={{ color: 'var(--rbr-navy)' }}>
+        {(temFiltro(filtrosLista) || filtro !== 'todas') && (
+          <button type="button" onClick={() => { setFiltrosLista(FILTROS_VAZIOS); setFiltro('todas') }} className="text-xs font-bold underline pb-2" style={{ color: 'var(--rbr-navy)' }}>
             Limpar filtros
           </button>
         )}
@@ -878,8 +846,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
           </span>
         )}
       </div>
-
-      </details>
+      )}
 
       {loading && <div className="text-sm text-[color:var(--rbr-muted)] py-6 text-center">Carregando…</div>}
 
@@ -973,6 +940,20 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
             )
           })}
       </div>
+
+      </>)}
+
+      <div className="flex items-center gap-4 text-[12px] flex-wrap" style={{ color: 'var(--mudo)' }}>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes</label>
+        <button type="button" onClick={() => void load()} className="underline">Atualizar</button>
+        <button type="button" onClick={() => setShowDadosEmissao((v) => !v)} className="underline">{showDadosEmissao ? 'Fechar dados de emissão' : 'Dados de emissão'}</button>
+      </div>
+      {showDadosEmissao && (
+        <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
+          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Dados de emissão</div>
+          <DadosEmissao onSalvo={(a) => setAssessoria(a)} />
+        </div>
+      )}
 
       {opAberta && (() => {
         const op = opAberta

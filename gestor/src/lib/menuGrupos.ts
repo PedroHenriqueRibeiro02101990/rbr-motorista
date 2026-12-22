@@ -30,10 +30,9 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       id: 'operacoes',
       label: 'Operações',
       itens: [
+        // Decisão do Pedro (22/12): Operações é uma tela só (Quadro ou Lista, alternador na tela) e Risco sai do menu (a rota continua).
         { to: '/operacoes', label: 'Operações' },
-        { to: '/quadros?q=operacao', label: 'Quadro' },
         { to: '/mapa', label: 'Mapa' },
-        { to: '/risco', label: 'Risco' },
       ],
     },
     {
@@ -64,14 +63,11 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
   ]
   // A Prospecção é decidida pelo banco (extras); Radar, Robôs e Para ligar agora ficam dentro dela, na aba Controle (só gestor).
   const decididoFora = new Set(['/prospeccao'])
-  // O Quadro de cada grupo só aparece para quem usa a tela principal do grupo (comercial não ganha o Quadro da Operação).
-  const pode = (g: GrupoMenu, i: ItemMenu) =>
+  const pode = (i: ItemMenu) =>
     decididoFora.has(i.to) ||
-    (podeVerNoMenu(papel, caminho(i.to)) &&
-      (i.tambem ?? []).every((t) => podeVerNoMenu(papel, t)) &&
-      (i.label !== 'Quadro' || g.id !== 'operacoes' || podeVerNoMenu(papel, caminho(g.itens[0].to))))
+    (podeVerNoMenu(papel, caminho(i.to)) && (i.tambem ?? []).every((t) => podeVerNoMenu(papel, t)))
   return grupos
-    .map((g) => ({ ...g, itens: g.itens.filter((i) => pode(g, i)) }))
+    .map((g) => ({ ...g, itens: g.itens.filter((i) => pode(i)) }))
     .filter((g) => g.itens.length > 0)
 }
 
@@ -79,8 +75,7 @@ export function caminho(to: string): string {
   return to.split('?')[0]
 }
 
-// Um item está ativo quando o endereço bate e, se o item tem filtro (?q=operacao), o filtro também bate.
-// Sem isso, "Quadro" do Comercial e "Quadro" da Operação acenderiam juntos.
+// Um item está ativo quando o endereço bate e, se o item tem filtro (?q=comercial), o filtro também bate.
 export function itemAtivo(to: string, pathname: string, search: string): boolean {
   const [rota, filtro] = to.split('?')
   const bateRota = rota === '/' ? pathname === '/' : pathname === rota || pathname.startsWith(rota + '/')
