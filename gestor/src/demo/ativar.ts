@@ -54,6 +54,8 @@ export async function ativarDemo(): Promise<void> {
   // Só na prévia: o Pedro compara a cor de destaque antes de escolher.
   const CORES: [string, string, string, string][] = [['Azul', '#2f62d9', '#eef3fe', '#2450b8'], ['Verde', '#0f7b5f', '#e9f6f1', '#0b5f49'], ['Grafite', '#39414f', '#eef0f3', '#2b313c']]
   const faixa = document.createElement('div')
+  // a faixa da prévia não pode cobrir o pé das janelas (ex.: "Enviar e-mail" da ficha)
+  document.head.append(Object.assign(document.createElement('style'), { textContent: '.fixed.inset-0{bottom:37px}' }))
   faixa.append('Prévia, dados inventados · Cor:')
   const botoes = CORES.map(([nome, ac, suave, texto]) => {
     const b = document.createElement('button')

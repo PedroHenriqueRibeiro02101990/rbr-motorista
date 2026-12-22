@@ -80,7 +80,7 @@ export function PrecoCard({ linhas, valorCliente, margem, piso, emLinha }: { lin
               {l.rotulo}
               {l.dica && <span className="text-[11px] ml-1.5" style={{ color: '#8a91ad' }}>({l.dica})</span>}
             </span>
-            <span className="font-semibold tabular-nums" style={{ color: l.verde ? '#1a6b3c' : 'var(--rbr-navy-dark)' }}>
+            <span className="font-semibold tabular-nums" style={{ color: l.verde ? ((l.valor ?? 0) < 0 ? 'var(--rbr-danger)' : '#1a6b3c') : 'var(--rbr-navy-dark)' }}>
               {formatMoney(l.valor)}
             </span>
           </div>

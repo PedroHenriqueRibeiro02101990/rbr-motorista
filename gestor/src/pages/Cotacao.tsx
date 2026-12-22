@@ -600,6 +600,7 @@ export default function Cotacao() {
   const [detalhePerda, setDetalhePerda] = useState('')
 
   // Piso já gravado na cotação — usado quando a tela não recalcula (ex.: sem distância).
+  const [valorFinalApagado, setValorFinalApagado] = useState(false)
   const [pisoSalvo, setPisoSalvo] = useState<number | null>(null)
   // Cotação antiga (antes da composição de preço): tem valor total salvo mas não tem frete do motorista.
   const [precoLegado, setPrecoLegado] = useState<{ valorTotal: number | null; lucro: number | null } | null>(null)
@@ -3921,11 +3922,8 @@ export default function Cotacao() {
                     style={{ ...inputStyle, background: '#fbfbfd' }}
                   />
                 ) : (
-                  <input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    value={pisoSalvo ?? ''}
+                  <CampoMoeda
+                    value={pisoSalvo}
                     onChange={(e) => setPisoSalvo(numOrNull(e.target.value))}
                     placeholder="lançar manualmente"
                     className={inputClass}
@@ -4041,23 +4039,27 @@ export default function Cotacao() {
 
               <div className="md:col-span-2">
                 <label className={labelClass}>Valor final ao cliente (R$)<Obrig entidade="cotacoes" campo="valor_total" /></label>
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  value={
-                    form.preco_modo === 'valor_final' && form.valor_final_manual.trim() !== ''
-                      ? form.valor_final_manual
-                      : composicao?.valorFinal != null
-                        ? String(composicao.valorFinal)
-                        : ''
-                  }
-                  onChange={(e) => editarValorFinal(e.target.value)}
-                  readOnly={!ehGestor}
-                  placeholder="calculado automaticamente"
-                  className={inputClass}
-                  style={{ ...inputStyle, fontWeight: 700, ...(!ehGestor ? { background: 'var(--rbr-muted-bg)' } : {}) }}
-                />
+                {/* apagou tudo: fica vazio até sair do campo; só aí volta a mostrar o valor calculado */}
+                <div onBlur={() => setValorFinalApagado(false)}>
+                  <CampoMoeda
+                    aria-label="Valor final ao cliente"
+                    value={
+                      valorFinalApagado
+                        ? ''
+                        : form.preco_modo === 'valor_final' && form.valor_final_manual.trim() !== ''
+                          ? form.valor_final_manual
+                          : composicao?.valorFinal
+                    }
+                    onChange={(e) => {
+                      setValorFinalApagado(e.target.value === '')
+                      editarValorFinal(e.target.value)
+                    }}
+                    disabled={!ehGestor}
+                    placeholder="calculado automaticamente"
+                    className={inputClass}
+                    style={{ ...inputStyle, fontWeight: 700, ...(!ehGestor ? { background: 'var(--rbr-muted-bg)' } : {}) }}
+                  />
+                </div>
                 <div className="text-[11px] mt-1 text-[color:var(--rbr-muted)] flex items-center gap-2 flex-wrap">
                   {!ehGestor ? (
                     'Calculado pelo sistema a partir do frete do motorista e do pedágio. Se precisar de outro valor, fale com o gestor.'
