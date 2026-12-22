@@ -1,15 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { SEGMENTOS_RADAR } from '../lib/radar'
 import {
   RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, resumoConversa, retornoVencido, rotuloStatus,
   type Acesso, type Conversa, type FilaTrab, type ItemTrab, type Resultado,
 } from '../lib/prospeccaoTrab'
-import { dispensarSugestao, lerConversa, lerFila, lerResumo, liberar, pedirSugestao, pegar, registrar, virarLead, type Resumo } from '../lib/prospeccaoTrabDb'
+import { dispensarSugestao, lerConversa, lerFila, liberar, pedirSugestao, pegar, registrar, virarLead } from '../lib/prospeccaoTrabDb'
 
 // Prospecção · Meu dia (protótipo aprovado de 19/12): fila do dia pela nota, ficha com ligar / WhatsApp / e-mail, resultado e anotação,
 // reserva por pessoa. O banco decide tudo (papel, reserva, não contatar, horário); a tela só mostra.
-// O Controle (só gestor) saiu da página: fica na engrenagem de Configurações.
+// O Controle (só gestor) fica na engrenagem de Configurações: tela única /controle (Prospecção · Controle).
 const MSG_WA = 'Olá, tudo bem? Aqui é da RBR Cargo, transportadora de carga fechada (truck e carreta). Posso falar com quem cuida do transporte de cargas da empresa?'
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']
 const NAVY = '#1E2761', OURO = '#B8863B', LINHA = '#e3e6f0', MUDO = '#6b7090'
@@ -21,17 +21,7 @@ const notaTxt = (n: number | null) => (n == null ? '—' : (n / 10).toFixed(1).r
 export default function ProspeccaoTrabalho({ acesso }: { acesso: Acesso }) {
   const gestor = acesso.papel === 'gestor'
   const [params] = useSearchParams()
-  if (gestor && params.get('aba') === 'controle') {
-    return (
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/configuracoes" className="text-[13px] font-semibold" style={{ color: NAVY }}>← Configurações</Link>
-          <h1 className="text-[18px] font-bold" style={{ color: NAVY }}>Controle da Prospecção</h1>
-        </div>
-        <Controle />
-      </div>
-    )
-  }
+  if (gestor && params.get('aba') === 'controle') return <Navigate to="/controle" replace />
   return <Trabalho gestor={gestor} emTeste={acesso.em_teste} />
 }
 
@@ -229,12 +219,14 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
   const [ocupado, setOcupado] = useState(false)
   const carregar = useCallback(() => { void lerConversa(i.cnpj).then((x) => { setC(x); onConversa(x) }) }, [i.cnpj, onConversa])
   useEffect(() => { carregar() }, [carregar])
+  // pedido na fila: confere sozinho a cada 8 s até a IA devolver o texto
+  const naFila = c?.sugestao?.status === 'pendente' || c?.sugestao?.status === 'lendo'
+  useEffect(() => { if (!naFila) return; const t = setInterval(carregar, 8000); return () => clearInterval(t) }, [naFila, carregar])
   if (!c) return <div className="text-[12px] my-2" style={{ color: MUDO }}>Carregando a conversa…</div>
 
   const modelo = rascunhoModelo(c.mensagens)
   const s = c.sugestao
   const ia = s?.status === 'ok' && s.texto ? s : null
-  const fila = s && (s.status === 'pendente' || s.status === 'lendo')
   const texto = ia ? ia.texto! : modelo.corpo
   const porque = ia ? (ia.motivo ?? 'Sugestão da IA.') : modelo.motivo
   const tipo = c.mensagens.some((m) => m.direcao === 'eles') ? 'resposta' : 'primeiro_contato'
@@ -278,10 +270,10 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
             </div>
           </div>
           <pre className="whitespace-pre-wrap text-[13px] my-2" style={{ fontFamily: 'inherit' }}>{texto}</pre>
-          {!ia && <p className="text-[11px] mb-2" style={{ color: MUDO }}>{fila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : 'A IA ainda não está ligada: este é o texto-modelo.'}</p>}
+          {!ia && <p className="text-[11px] mb-2" style={{ color: MUDO }}>{naFila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : s?.status === 'erro' ? 'A IA não conseguiu escrever desta vez. Este é o texto-modelo; tente "Outra versão".' : 'Este é o texto-modelo. Toque em "Outra versão" para a IA escrever.'}</p>}
           <div className="flex gap-1.5 flex-wrap">
             <button type="button" onClick={() => setEdit({ assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: NAVY }}>Usar e editar</button>
-            <button type="button" disabled={ocupado || !!fila} onClick={() => void outra()} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: NAVY }}>{fila ? 'Na fila…' : 'Outra versão'}</button>
+            <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: NAVY }}>{naFila ? 'Na fila…' : 'Outra versão'}</button>
             <button type="button" onClick={() => void dispensar()} className="text-[12px] underline px-2" style={{ color: MUDO }}>Dispensar</button>
           </div>
         </div>
@@ -303,37 +295,6 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
           </div>
         </div>
       )}
-    </div>
-  )
-}
-
-function Controle() {
-  const [dias, setDias] = useState(7)
-  const [r, setR] = useState<Resumo | null>(null)
-  const [erro, setErro] = useState('')
-  useEffect(() => { let vivo = true; lerResumo(dias).then((x) => vivo && (setR(x), setErro('')), (e) => vivo && setErro(e instanceof Error ? e.message : 'Falha ao ler.')); return () => { vivo = false } }, [dias])
-  const funil = r?.funil ?? {}
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex gap-2 flex-wrap text-sm">
-        <Link to="/radar" className="px-3 py-1.5 rounded-[10px] font-semibold" style={{ background: '#eef0fa', color: '#1c2559' }}>Radar (robôs, e-mail, respostas, saúde do envio)</Link>
-        <Link to="/central" className="px-3 py-1.5 rounded-[10px] font-semibold" style={{ background: '#eef0fa', color: '#1c2559' }}>Robôs</Link>
-        <Link to="/fila-sdr" className="px-3 py-1.5 rounded-[10px] font-semibold" style={{ background: '#eef0fa', color: '#1c2559' }}>Para ligar (respostas quentes)</Link>
-      </div>
-      {erro && <div role="alert" className="rounded-[10px] px-4 py-3 text-sm" style={{ background: '#fdecec', color: '#8a1c1c' }}>{erro}</div>}
-      {r && (<>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-          {([['Livres agora', r.base.livres_agora], ['Na base', r.base.total], ['Não contatar', r.base.nao_contatar], ['Viraram lead', funil.virou_lead ?? 0]] as const).map(([t, v]) => (
-            <div key={t} className="rounded-[12px] border bg-white px-4 py-3" style={{ borderColor: '#e1e5f2' }}><div className="text-xs text-[color:var(--rbr-muted)]">{t}</div><div className="text-xl font-bold text-[color:var(--rbr-navy)]">{Number(v).toLocaleString('pt-BR')}</div></div>
-          ))}
-        </div>
-        <div className="flex items-center gap-2 text-sm">Últimos <select value={dias} onChange={(e) => setDias(Number(e.target.value))} className="border rounded-[8px] px-2 py-1"><option value={1}>1 dia</option><option value={7}>7 dias</option><option value={30}>30 dias</option></select></div>
-        <div className="overflow-x-auto rounded-[12px] border bg-white" style={{ borderColor: '#e1e5f2' }}>
-          <table className="w-full text-sm"><thead><tr className="text-left text-xs text-[color:var(--rbr-muted)]"><th className="p-3">Quem</th><th>Ligações</th><th>WhatsApp</th><th>E-mails</th><th>Conversas</th><th>Sem interesse</th><th>Reservadas</th><th>Leads</th></tr></thead>
-            <tbody>{r.por_pessoa.length === 0 && <tr><td className="p-3 text-[color:var(--rbr-muted)]" colSpan={8}>Ninguém registrou contato nesse período.</td></tr>}
-              {r.por_pessoa.map((p) => <tr key={p.pessoa_id} className="border-t" style={{ borderColor: '#eef0fa' }}><td className="p-3 font-semibold">{p.nome}</td><td>{p.ligacoes}</td><td>{p.whatsapp}</td><td>{p.emails}</td><td>{p.atendeu}</td><td>{p.sem_interesse}</td><td>{p.reservas_abertas}</td><td>{p.leads}</td></tr>)}</tbody></table>
-        </div>
-      </>)}
     </div>
   )
 }

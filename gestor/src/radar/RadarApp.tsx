@@ -30,11 +30,12 @@ export const ABAS = [
 
 const FLAGS_CHAVES = ['PROSPECCAO_UI_LIBERADA', 'PROSPECCAO_ENVIO_LIBERADO', 'PROSPECCAO_LEITURA_LIBERADA', 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA', 'PROSPECCAO_APROVACAO_OBRIGATORIA', 'PROSPECCAO_MODO_TESTE']
 
-export default function RadarApp({ papel, pessoaId }: { papel: string; pessoaId: string }) {
+// `embutido`: id da aba, quando vem do Prospecção · Controle (sem menu lateral nem cabeçalho próprios).
+export default function RadarApp({ papel, pessoaId, embutido }: { papel: string; pessoaId: string; embutido?: string }) {
   const acesso = useRadarAcesso(papel)
   const loc = useLocation()
   const nav = useNavigate()
-  const aba = ABAS.find((a) => a.id === loc.pathname.replace(/^\/radar\/?/, '').split('/')[0]) ?? ABAS[0]
+  const aba = ABAS.find((a) => a.id === (embutido ?? loc.pathname.replace(/^\/radar\/?/, '').split('/')[0])) ?? ABAS[0]
   const [flags, setFlags] = useState<Flags>({})
   const [exemplos, setExemplos] = useState(false)
   const [badges, setBadges] = useState<{ nb: number; nr: number }>({ nb: 0, nr: 0 })
@@ -63,12 +64,40 @@ export default function RadarApp({ papel, pessoaId }: { papel: string; pessoaId:
 
   const envioLigado = flags.PROSPECCAO_ENVIO_LIBERADO === 'sim'
   const emTeste = flags.PROSPECCAO_MODO_TESTE !== 'nao'
-  const ctx = useMemo(() => ({ exemplos: exemplos && !envioLigado, flags, ehPedro: acesso.ehPedro, pessoaId, irPara: (a: string) => nav(`/radar/${a}`), recarregar, tick, slot }), [exemplos, envioLigado, flags, acesso.ehPedro, pessoaId, nav, recarregar, tick, slot])
+  const ctx = useMemo(() => ({ exemplos: exemplos && !envioLigado, flags, ehPedro: acesso.ehPedro, pessoaId, irPara: (a: string) => nav(embutido ? `/controle?parte=${a}` : `/radar/${a}`), recarregar, tick, slot }), [exemplos, envioLigado, flags, acesso.ehPedro, pessoaId, nav, recarregar, tick, slot])
 
   if (acesso.carregando) return <div className="min-h-dvh flex items-center justify-center text-[color:var(--rbr-navy)]">Carregando…</div>
   if (!acesso.visivel) return <Navigate to="/" replace />
 
   const estadoRodape = envioLigado ? (emTeste ? ['Modo teste', 'Envio ligado só para destinos de teste', true] : ['Envio real', 'Ligado para empresas de verdade', true]) : [emTeste ? 'Modo teste' : 'Envio desligado', emTeste ? 'Envio desligado' : 'Nenhum e-mail sai', false]
+
+  const conteudo = (
+    <>
+      {aba.id === 'radar' && <AbaRadar />}
+      {aba.id === 'buscar' && <AbaBuscar />}
+      {aba.id === 'empresas' && <AbaEmpresas />}
+      {aba.id === 'aprovar' && <AbaAprovar />}
+      {aba.id === 'caixa' && <AbaCaixa />}
+      {aba.id === 'jornada' && <AbaJornada />}
+      {aba.id === 'relatorios' && <AbaRelatorios />}
+      {aba.id === 'ajustes' && <AbaAjustes />}
+      {aba.id === 'curso' && <AbaCurso />}
+    </>
+  )
+  if (embutido) {
+    return (
+      <Ctx.Provider value={ctx}>
+        <div className="rdr" data-testid="radar-embutido" style={{ background: 'transparent' }}>
+          <div className="acts" style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginBottom: 10 }}>
+            {!envioLigado && <button className="btn" aria-pressed={exemplos} onClick={() => setExemplos((x) => !x)}>{exemplos ? 'Sair dos exemplos' : 'Ver com exemplos'}</button>}
+            <span ref={setSlot} style={{ display: 'contents' }} />
+          </div>
+          <section className="view on">{conteudo}</section>
+          <ToastRadar />
+        </div>
+      </Ctx.Provider>
+    )
+  }
 
   return (
     <Ctx.Provider value={ctx}>
@@ -109,15 +138,7 @@ export default function RadarApp({ papel, pessoaId }: { papel: string; pessoaId:
               </div>
             </header>
             <section className="view on">
-              {aba.id === 'radar' && <AbaRadar />}
-              {aba.id === 'buscar' && <AbaBuscar />}
-              {aba.id === 'empresas' && <AbaEmpresas />}
-              {aba.id === 'aprovar' && <AbaAprovar />}
-              {aba.id === 'caixa' && <AbaCaixa />}
-              {aba.id === 'jornada' && <AbaJornada />}
-              {aba.id === 'relatorios' && <AbaRelatorios />}
-              {aba.id === 'ajustes' && <AbaAjustes />}
-              {aba.id === 'curso' && <AbaCurso />}
+              {conteudo}
             </section>
           </main>
         </div>

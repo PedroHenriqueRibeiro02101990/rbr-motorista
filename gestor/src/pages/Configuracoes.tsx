@@ -2,9 +2,7 @@ import { Link } from 'react-router-dom'
 
 // Configurações (engrenagem do topo, só gestor), como no protótipo aprovado de 19/12.
 const ITENS = [
-  { icone: '🎯', titulo: 'Prospecção · Controle', desc: 'Quem pega o quê, limites e reservas', to: '/prospeccao?aba=controle' },
-  { icone: '🤖', titulo: 'Robôs', desc: 'Garimpo diário e importações', to: '/central' },
-  { icone: '📡', titulo: 'Radar', desc: 'Lista de empresas da Receita', to: '/radar' },
+  { icone: '🎯', titulo: 'Prospecção · Controle', desc: 'Radar, robôs, respostas, textos e ajustes numa tela só', to: '/controle' },
 ]
 
 export default function Configuracoes() {

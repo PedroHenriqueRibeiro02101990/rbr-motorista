@@ -41,6 +41,10 @@ const RPC = {
   prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
   current_papel: () => 'gestor_rbr',
   prospeccao_eh_pedro: () => true,
+  central_eh_admin: () => true,
+  central_eh_sdr: () => true,
+  central_sdr_lista: () => [],
+  central_sdr_encher: () => 0,
   prospeccao_trab_acesso: () => ({ papel: 'gestor', em_teste: true }),
   prospeccao_trab_quadro: () => [
     { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
@@ -131,8 +135,9 @@ async function rodar(browser, nome, vp, rotas) {
         await p.getByPlaceholder('Anotação').fill('Quer cotar 2 cargas por semana de Londrina para Santos')
         await p.getByRole('button', { name: 'Salvar' }).click(); await p.waitForTimeout(2500)
         const t = p.locator('textarea').filter({ hasText: 'Lead da Prospecção' }).first(); if (await t.count()) await t.scrollIntoViewIfNeeded() }],
-      ['10-prospeccao-controle', '/prospeccao?aba=controle'],
-      ['11-caixa-de-email-radar-exemplo', '/radar/caixa', async (p) => { await p.getByText('Ver com exemplos').click(); await p.waitForTimeout(500); await p.getByText('Re: Carga fechada saindo de SP').first().click(); await p.waitForTimeout(500) }],
+      ...[['geral', 'radar'], ['geral', 'kpis'], ['geral', 'equipe'], ['lista', 'buscar'], ['lista', 'lista'], ['respostas', 'fila'], ['textos', 'jornada'], ['robos', 'procs'], ['robos', 'limites'], ['ajustes', 'ajustes']]
+        .map(([aba, parte]) => [`10-controle-${aba}-${parte}`, `/controle?aba=${aba}&parte=${parte}`]),
+      ['11-controle-caixa-de-email-exemplo', '/controle?parte=caixa', async (p) => { await p.getByText('Ver com exemplos').click(); await p.waitForTimeout(500); await p.getByText('Re: Carga fechada saindo de SP').first().click(); await p.waitForTimeout(500) }],
       ['12-engrenagem-configuracoes', '/configuracoes'],
       ['13-clientes-cadastros', '/meus-clientes'],
     ]

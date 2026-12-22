@@ -38,6 +38,10 @@ export const RPC = {
   prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
   current_papel: () => 'gestor_rbr',
   prospeccao_eh_pedro: () => true,
+  central_eh_admin: () => true,
+  central_eh_sdr: () => true,
+  central_sdr_lista: () => [],
+  central_sdr_encher: () => 0,
   prospeccao_trab_acesso: () => ({ papel: 'gestor', em_teste: true }),
   prospeccao_trab_quadro: () => [
     { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
