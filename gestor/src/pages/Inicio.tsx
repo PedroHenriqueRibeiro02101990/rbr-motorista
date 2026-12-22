@@ -8,7 +8,7 @@ import { COR_SINAL, type CargaMapa, type MotoristaMapa } from '../components/map
 import { DetalheMotorista, DetalheViagem } from '../components/inicio/DetalheViagem'
 import { haQuanto, previsaoChegada } from '../components/inicio/util'
 import InicioFuncao from './InicioFuncao'
-import { blocosDaFuncao, FUNCOES_INICIO, funcaoInicial, type FuncaoInicio } from '../lib/inicioPorFuncao'
+import { blocosDaFuncao, funcaoInicial, type FuncaoInicio } from '../lib/inicioPorFuncao'
 
 // Início = dashboard do dia ao vivo: mapa da frota, coluna "Hoje" e números pequenos de caixa e comercial.
 // As pendências (alocação, fiscal, a pagar, radar) ficam nas telas de cada área, não aqui.
@@ -84,42 +84,22 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
   useEffect(() => {
     void contarAvisosNaoLidos().then(setNaoLidos)
   }, [])
-  // F05: visão por função. Começa pela função da pessoa (se tiver uma só) ou pela última escolha guardada neste navegador.
-  const [visao, setVisao] = useState<FuncaoInicio>(() => {
-    try {
-      return funcaoInicial([], localStorage.getItem('rbr.inicio.visao'))
-    } catch {
-      return 'geral'
-    }
-  })
+  // F05: visão por função. O gestor vê sempre a geral (as áreas já estão no menu do topo); os outros, a da própria função.
+  const [funcaoPessoa, setFuncaoPessoa] = useState<FuncaoInicio>('geral')
   useEffect(() => {
     let vivo = true
     void (async () => {
-      try {
-        if (localStorage.getItem('rbr.inicio.visao')) return
-      } catch {
-        /* sem armazenamento: segue */
-      }
       const { data: eu } = await supabase.rpc('current_pessoa_id')
       if (!eu) return
       const { data } = await supabase.from('funcoes_pessoa' as never).select('funcao').eq('pessoa_id', eu).eq('ativo', true)
-      if (vivo) setVisao(funcaoInicial(((data ?? []) as unknown as { funcao: string }[]).map((x) => x.funcao), null))
+      if (vivo) setFuncaoPessoa(funcaoInicial(((data ?? []) as unknown as { funcao: string }[]).map((x) => x.funcao), null))
     })()
     return () => {
       vivo = false
     }
   }, [])
-  // Quem não é gestor vê sempre o Início da própria função; o gestor escolhe em "Ver como".
-  const funcaoFixa = papel === 'operacao' || papel === 'fiscal' || papel === 'comercial' ? papel : null
-  const blocos = blocosDaFuncao(funcaoFixa ?? visao)
-  function escolherVisao(v: FuncaoInicio) {
-    setVisao(v)
-    try {
-      localStorage.setItem('rbr.inicio.visao', v)
-    } catch {
-      /* sem armazenamento: vale só nesta sessão */
-    }
-  }
+  const visao: FuncaoInicio = papel === 'gestor_rbr' ? 'geral' : papel === 'operacao' || papel === 'fiscal' || papel === 'comercial' ? papel : funcaoPessoa
+  const blocos = blocosDaFuncao(visao)
   const [cargas, setCargas] = useState<CargaMapa[]>([])
   const [motoristas, setMotoristas] = useState<MotoristaMapa[]>([])
   const [carregado, setCarregado] = useState(false)
@@ -303,28 +283,10 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
     </div>
   )
 
-  const seletorVisao = (
-    <div className="flex items-center gap-1.5" role="group" aria-label="Ver o Início como">
-      {FUNCOES_INICIO.map((f) => (
-        <button
-          key={f.id}
-          type="button"
-          onClick={() => escolherVisao(f.id)}
-          aria-pressed={visao === f.id}
-          className="text-[12px] font-bold px-3 py-1.5 rounded-full border"
-          style={visao === f.id ? { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)', boxShadow: '0 1px 3px rgba(28,37,89,0.12)' } : { background: 'transparent', color: 'var(--rbr-muted)', borderColor: 'transparent' }}
-        >
-          {f.rotulo}
-        </button>
-      ))}
-    </div>
-  )
-
-  const funcaoTela = funcaoFixa ?? (visao === 'operacao' || visao === 'fiscal' || visao === 'comercial' ? visao : null)
+  const funcaoTela = visao === 'operacao' || visao === 'fiscal' || visao === 'comercial' ? visao : null
   if (funcaoTela) {
     return (
       <div className="flex flex-col gap-3">
-        {papel === 'gestor_rbr' && seletorVisao}
         <InicioFuncao funcao={funcaoTela} nome={nome} />
       </div>
     )
@@ -351,8 +313,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
           </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
-          {papel === 'gestor_rbr' && seletorVisao}
-          <button onClick={gerarResumo} disabled={gerandoResumo} className="text-xs font-bold px-4 py-2 rounded-xl border disabled:opacity-60 inline-flex items-center gap-2" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)', background: '#fff' }}>
+            <button onClick={gerarResumo} disabled={gerandoResumo} className="text-xs font-bold px-4 py-2 rounded-xl border disabled:opacity-60 inline-flex items-center gap-2" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)', background: '#fff' }}>
             <span style={{ color: 'var(--rbr-gold)' }}>✦</span>
             {gerandoResumo ? 'Escrevendo…' : 'Resumo do dia com IA'}
           </button>
