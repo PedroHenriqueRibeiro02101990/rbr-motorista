@@ -25,7 +25,7 @@ import PedagioSugerido from '../components/cotacao/PedagioSugerido'
 import CalcularPedagioRepom, { REPOM_FRONT_LIGADO } from '@rbr/shared/CalcularPedagioRepom'
 import CalculoCotacaoRota, { type DadosPedagioUsado } from '@rbr/shared/CalculoCotacaoRota'
 import { divisorPreco, precoPorLucro } from '../../../supabase/functions/_shared/precoCotacao.ts'
-import { CancelarCotacaoModal, ConfirmarConversaoModal, ProgramarOperacoesModal, rotuloOperacao, type ResumoConversao } from '../components/cotacao/ConversaoModais'
+import { CancelarCotacaoModal, ConfirmarConversaoModal, ProgramarOperacoesModal, type ResumoConversao } from '../components/cotacao/ConversaoModais'
 import { EditorParcelas, PreviaRegra } from '../components/financeiro/PrazoEditor'
 import { type CondicaoPrazo, type RegraPrazo, FORMA_LABEL as FORMA_PAGTO_LABEL, descreverRegra, regraDeCondicao, lerParametro, whatsappLink } from '../lib/financeiro'
 import { type GiroParams, type ResultadoGiro, GIRO_PARAMS_PADRAO, calcularGiro, diasTransito, giroParamsDeLinhas } from '../lib/giro'
@@ -2055,9 +2055,9 @@ export default function Cotacao() {
         setBannerConv({ texto: 'Cotação convertida. Programe quantas operações abrir.', opId: null })
         setProgramarAberto(true)
       } else if (ativas.length === 1) {
-        setBannerConv({ texto: `Operação ${rotuloOperacao(ativas[0].id)} criada`, opId: ativas[0].id })
+        setBannerConv({ texto: 'Enviada para a Operação. Está em "Chegou do Comercial", esperando alguém assumir.', opId: ativas[0].id })
       } else if (ativas.length > 1) {
-        setBannerConv({ texto: `${ativas.length} operações criadas (saída conjunta)`, opId: ativas[0].id })
+        setBannerConv({ texto: `${ativas.length} operações enviadas para a Operação (saída conjunta), esperando alguém assumir.`, opId: ativas[0].id })
       } else {
         setBannerConv({ texto: 'Cotação convertida', opId: null })
       }
@@ -2547,6 +2547,7 @@ export default function Cotacao() {
           fixo={
             editingId ? (
               <NavegacaoServico
+                key={editingStatus /* fechou: relê as operações e acende o botão Operação */}
                 atual="cotacao"
                 cotacaoId={editingId}
                 operacaoId={null}
@@ -2682,7 +2683,7 @@ export default function Cotacao() {
                 const saldoRest = infoConv?.saldo ? infoConv.saldo.cargas_total - infoConv.saldo.cargas_abertas : 0
                 return (
                   <div className="flex items-center gap-2 flex-wrap">
-                    {ativas.length > 0 && (
+                    {ativas.length > 0 && !bannerConv?.opId && (
                       <Botao variante="primario" onClick={() => navigate(`/operacoes?op=${ativas[0].id}`)}>
                         {ativas.length > 1 ? `Abrir operações (${ativas.length})` : 'Abrir operação'}
                       </Botao>
@@ -4721,7 +4722,7 @@ export default function Cotacao() {
                 className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-60"
                 style={{ background: 'var(--rbr-positive)', color: '#fff' }}
               >
-                Converter em operação
+                Enviar para a Operação
               </button>
             )}
 

@@ -38,18 +38,20 @@ export default function AssumirOperacao({ operacaoId }: { operacaoId: string }) 
   }
 
   if (!dono) return null
+  if (!dono.id) return (
+    <div className="flex items-center justify-between gap-3 flex-wrap rounded-xl px-4 py-3" style={{ background: 'var(--ac-suave)' }}>
+      <div className="text-[13px]" style={{ color: 'var(--tinta)' }}><b>Esta carga está sem responsável.</b> Quem assume cuida dela daqui até a entrega.{erro && <span className="block" style={{ color: 'var(--rbr-danger)' }}>{erro}</span>}</div>
+      <button type="button" disabled={ocupado} onClick={() => void chamar('assumir_operacao', { p_operacao: operacaoId })} className="text-[13px] font-semibold rounded-xl px-5 py-2 text-white disabled:opacity-60" style={{ background: 'var(--ac)' }}>{ocupado ? 'Assumindo…' : 'Assumir operação'}</button>
+    </div>
+  )
   const sou = !!eu && dono.id === eu
   const caixa = 'text-xs rounded-lg border px-2.5 py-1.5 bg-white'
   return (
     <div className="flex items-center gap-2 flex-wrap text-xs">
-      {dono.id ? (
-        <span className="font-bold text-[color:var(--rbr-navy-dark)]">{sou ? 'Você é o responsável' : `Responsável: ${dono.nome ?? 'outra pessoa'}`}</span>
-      ) : (
-        <span className="text-[color:var(--rbr-muted)]">Sem responsável</span>
-      )}
+      <span className="font-bold text-[color:var(--rbr-navy-dark)]">{sou ? 'Você assumiu esta operação' : `Responsável: ${dono.nome ?? 'outra pessoa'}`}</span>
       {!sou && !pedindoMotivo && (
-        <button type="button" disabled={ocupado} onClick={() => (dono.id ? setPedindoMotivo(true) : void chamar('assumir_operacao', { p_operacao: operacaoId }))} className="font-bold underline text-[color:var(--rbr-navy)]">
-          {dono.id ? 'Tomar para mim' : 'Assumir'}
+        <button type="button" disabled={ocupado} onClick={() => setPedindoMotivo(true)} className="font-bold underline text-[color:var(--rbr-navy)]">
+          Tomar para mim
         </button>
       )}
       {sou && (

@@ -1,6 +1,8 @@
 // Prospecção (trabalho): chamadas ao banco. Quem decide é o banco (cada função confere o papel); a tela só pergunta.
 import { db } from './prospeccaoDb'
-import type { Acesso, Canal, FilaTrab, Resultado } from './prospeccaoTrab'
+import { supabase } from '@rbr/shared/supabaseClient'
+import { mensagemClara } from './mensagemClara'
+import type { Acesso, Canal, EstadoEnvio, FilaTrab, Resultado } from './prospeccaoTrab'
 
 const falha = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
 
@@ -45,6 +47,19 @@ export async function lerConversa(cnpj: string): Promise<import('./prospeccaoTra
 }
 export async function pedirSugestao(cnpj: string, tipo: 'resposta' | 'primeiro_contato', instrucao?: string): Promise<void> {
   falha((await db.rpc('prospeccao_trab_pedir_sugestao', { p_cnpj: cnpj, p_tipo: tipo, p_instrucao: instrucao || null })).error)
+}
+/** O botão "Enviar e-mail": ligado ou não, em teste, e de qual caixa sai. Função ainda não aplicada no banco conta como desligado. */
+export async function lerEnvio(): Promise<EstadoEnvio> {
+  const { data, error } = await db.rpc('prospeccao_trab_envio_estado')
+  return error || !data ? { ligado: false, teste: true, de: null, tem_senha: false } : (data as EstadoEnvio)
+}
+/** Envia UM e-mail pela caixa da RBR. O banco confere tudo e a função registra o toque na empresa. */
+export async function enviarEmailFicha(e: { cnpj: string; para: string; assunto: string; corpo: string }): Promise<{ teste: boolean }> {
+  const { data, error } = await supabase.functions.invoke('prospeccao-enviar-ficha', { body: e })
+  if (error) throw new Error(mensagemClara(error, 'Não consegui enviar agora.'))
+  const r = data as { ok: boolean; teste?: boolean; erro?: string }
+  if (!r?.ok) throw new Error(r?.erro ?? 'Não consegui enviar agora.')
+  return { teste: !!r.teste }
 }
 export async function dispensarSugestao(id: string): Promise<void> {
   falha((await db.rpc('prospeccao_trab_sugestao_dispensar', { p_id: id })).error)

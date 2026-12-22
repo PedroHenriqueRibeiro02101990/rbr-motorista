@@ -71,6 +71,18 @@ export type MsgConversa = { quando: string; direcao: 'nos' | 'eles'; canal: stri
 export type SugestaoIA = { id: string; status: 'pendente' | 'lendo' | 'ok' | 'erro'; texto: string | null; motivo: string | null; criado_em: string }
 export type Conversa = { mensagens: MsgConversa[]; sugestao: SugestaoIA | null }
 
+export type EstadoEnvio = { ligado: boolean; teste: boolean; de: string | null; tem_senha: boolean }
+/** Por que o botão "Enviar e-mail" está apagado; null = pode enviar. */
+export function travaEnvio(e: EstadoEnvio | null, para: string, assunto: string, corpo: string): string | null {
+  if (!e) return 'Conferindo a caixa de e-mail…'
+  if (!e.ligado) return 'O envio pelo sistema ainda está desligado.'
+  if (!e.tem_senha) return 'Falta cadastrar a senha da caixa de e-mail (Radar, Ajustes).'
+  if (!/^[^@\s,;<>]+@[^@\s,;<>]+\.[^@\s,;<>]+$/.test(para.trim())) return 'Preencha o e-mail do cliente.'
+  if (assunto.trim().length < 3) return 'Escreva o assunto.'
+  if (corpo.trim().length < 10) return 'Escreva o texto.'
+  return null
+}
+
 export const MODELOS_TEXTO = {
   primeiro: { assunto: 'Carga fechada saindo de SP', corpo: 'Oi, tudo bem?\n\nSou da RBR Cargo. Atendemos indústria da região com caminhoneiros parceiros credenciados e homologados.\n\nSe fizer sentido, queria entrar na lista de cotação de vocês.' },
   cotacao: { assunto: 'Dados para a cotação', corpo: 'Fechou!\n\nPara cotar certinho, me passa: origem, destino, tipo de carga e peso, veículo, valor da mercadoria e CNPJ.\n\nSe preferir, me chama no WhatsApp.' },

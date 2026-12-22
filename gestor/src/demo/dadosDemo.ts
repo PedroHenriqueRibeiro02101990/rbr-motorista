@@ -5,9 +5,10 @@ export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
 const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o.split('/')[0], uf_origem: o.split('/')[1], cidade_destino: d.split('/')[0], uf_destino: d.split('/')[1], origem: null, validade_dias: 10, lucro_pct: 0.4, aliquota_imposto_pct: 0.12, pedagio: 0, tabela_antt: 'A', preco_modo: 'lucro_pct', forma_recebimento: 'boleto', qtd_veiculos: 1, tipo_cotacao: 'carga_unica', valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
 const pronta = (frete, pedagio, km) => ({ valor_frete_motorista: frete, pedagio, distancia_km: km, tipo_carga: 'Carga Geral', eixos: 5, valor_nf: 180000, faixa_risco_seguro: 'baixo', taxa_seguro_tag_pct: 0.0008, piso_antt_calculado: Math.round(frete * 0.8), margem_ajustada: 0.286 })
+const operacao = (id, cotacao_id, cliente_id, extra = {}) => ({ id, cotacao_id, cliente_id, sequencia: 1, grupo_saida_id: null, status: 'alocando_motorista', pessoa_alocada_id: null, veiculo_id: null, assumida_por: null, assumida_em: null, coleta_prevista: null, entrega_prevista: null, entregue_em: null, finalizada_em: null, comprovante_entrega_path: null, pagamento_pos_entrega_confirmado_em: null, bloqueio_fiscal: false, carga_complexa: false, eh_teste: false, deleted_at: null, ...extra })
 export const FX = {
   parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
-  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }],
+  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }, { id: 'pes-2', auth_user_id: null, nome: 'Marina Souza', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'm@x' }],
   clientes: [
     { id: 'c1', razao_social: 'Logik Transportes', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
     { id: 'c2', razao_social: 'Radiomex', nome_fantasia: null, cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
@@ -19,7 +20,13 @@ export const FX = {
     cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte/MG', 'Contagem/MG', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8), ...pronta(25500, 0, 30) }),
     cot('k3', 425, 'rascunho', 'c4', 'Manaus/AM', 'Londrina/PR', 0, { created_at: h(24 * 2), margem_ajustada: null }),
     cot('k4', 412, 'convertida', 'c2', 'São Paulo/SP', 'Belo Horizonte/MG', 22000, { created_at: h(24 * 41), ...pronta(13200, 520, 590) }),
+    cot('k6', 398, 'convertida', 'c1', 'Contagem/MG', 'Campinas/SP', 16800, { created_at: h(24 * 9), ...pronta(10100, 390, 580) }),
     cot('k5', 409, 'perdida', 'c4', 'Manaus/AM', 'Curitiba/PR', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
+  ],
+  // Uma carga que o Comercial fechou e ninguém assumiu, e uma já com responsável.
+  operacoes: [
+    operacao('00000000-0000-4000-8000-000000000412', 'k4', 'c2', { updated_at: h(2), created_at: h(2) }),
+    operacao('00000000-0000-4000-8000-000000000398', 'k6', 'c1', { assumida_por: 'pes-2', assumida_em: h(20), updated_at: h(20), created_at: h(26) }),
   ],
   leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Agro Sul Grãos', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
 }
@@ -30,6 +37,14 @@ const MSGS = [
   { quando: h(29), direcao: 'nos', canal: 'email', de: null, texto: 'Oi Carla, tudo bem?\n\nSou da RBR Cargo. A gente atende indústria da região com caminhoneiros parceiros credenciados e homologados.' },
   { quando: h(2), direcao: 'eles', canal: 'email', de: 'Carla Menezes <compras@agrosul.ind.br>', texto: 'Oi, temos uma carga de grãos para Santos semana que vem, conseguem cotar? São uns 30 mil kg, carreta graneleira.' },
 ]
+// O banco devolve cliente e cotação junto da operação.
+const completar = (o) => Object.assign(o, { clientes: FX.clientes.find((c) => c.id === o.cliente_id), cotacoes: FX.cotacoes.find((c) => c.id === o.cotacao_id) })
+FX.operacoes.forEach(completar)
+const QUADRO = [
+    { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
+    { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
+    { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
+]
 export const RPC = {
   prospeccao_trab_conversa: () => ({
     mensagens: [...MSGS].reverse(),
@@ -37,6 +52,15 @@ export const RPC = {
       : modoConv === 'fila' ? { id: 's2', status: 'pendente', criado_em: h(0), motivo: null, texto: null } : null,
   }),
   prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
+  prospeccao_trab_envio_estado: () => ({ ligado: true, teste: false, de: 'pedro@rbrcargo.com.br', tem_senha: true }),
+  prospeccao_trab_registrar: (a) => {
+    const t = QUADRO.find((x) => x.cnpj === a.p_cnpj)
+    if (t && a.p_resultado === 'atendeu') t.status = 'atendeu'
+    return { ok: true }
+  },
+  assumir_operacao: (a) => { Object.assign(FX.operacoes.find((o) => o.id === a.p_operacao) ?? {}, { assumida_por: 'pes-1', assumida_em: h(0), updated_at: h(0) }); return null },
+  largar_operacao: (a) => { Object.assign(FX.operacoes.find((o) => o.id === a.p_operacao) ?? {}, { assumida_por: null, assumida_em: null }); return null },
+  current_pessoa_id: () => 'pes-1',
   current_papel: () => 'gestor_rbr',
   prospeccao_eh_pedro: () => true,
   central_eh_admin: () => true,
@@ -44,11 +68,7 @@ export const RPC = {
   central_sdr_lista: () => [],
   central_sdr_encher: () => 0,
   prospeccao_trab_acesso: () => ({ papel: 'gestor', em_teste: true }),
-  prospeccao_trab_quadro: () => [
-    { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
-    { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
-    { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
-  ],
+  prospeccao_trab_quadro: () => QUADRO,
   prospeccao_trab_resumo: () => ({ dias: 7, base: { total: 66652, livres_agora: 61890, nao_contatar: 112 }, funil: { virou_lead: 3 },
     por_pessoa: [{ pessoa_id: 'a', nome: 'Pedro', ligacoes: 31, whatsapp: 12, emails: 9, atendeu: 11, sem_interesse: 6, reservas_abertas: 14, leads: 2 }, { pessoa_id: 'b', nome: 'José Carlos', ligacoes: 24, whatsapp: 8, emails: 14, atendeu: 7, sem_interesse: 4, reservas_abertas: 9, leads: 1 }] }),
   prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
@@ -57,4 +77,12 @@ export const RPC = {
     minhas: [item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }), item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'reservada' })],
     livres: [item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74)],
   }),
+}
+// Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
+export const FUNCOES = {
+  'prospeccao-enviar-ficha': (a) => { MSGS.push({ quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
+}
+/** Ao fechar a cotação o banco cria a operação; aqui é a mesma coisa, só na memória da aba. */
+export function aoGravar(tabela, linha) {
+  if (tabela === 'cotacoes' && linha.status === 'convertida' && !FX.operacoes.some((o) => o.cotacao_id === linha.id)) FX.operacoes.unshift(completar(operacao(`00000000-0000-4000-8000-000000000${linha.numero_servico}`, linha.id, linha.cliente_id, { updated_at: h(0), created_at: h(0) })))
 }

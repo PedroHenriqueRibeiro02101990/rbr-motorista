@@ -4,7 +4,7 @@
 export type FilaId = 'para_assumir' | 'devolvidas' | 'sem_motorista' | 'sem_nota' | 'para_revisar' | 'prontas_fiscal'
 
 export const FILAS: { id: FilaId; rotulo: string; ajuda: string }[] = [
-  { id: 'para_assumir', rotulo: 'Para assumir', ajuda: 'Esperando alguém da operação assumir.' },
+  { id: 'para_assumir', rotulo: 'Chegou do Comercial', ajuda: 'Carga fechada esperando alguém da Operação assumir.' },
   { id: 'devolvidas', rotulo: 'Devolvidas pelo fiscal', ajuda: 'O fiscal devolveu para a operação corrigir.' },
   { id: 'sem_motorista', rotulo: 'Sem motorista', ajuda: 'Ainda sem motorista alocado.' },
   { id: 'sem_nota', rotulo: 'Sem nota', ajuda: 'Tem motorista, mas nenhuma NF-e do cliente.' },
@@ -16,6 +16,8 @@ export type DadosFila = {
   id: string
   status: string
   pessoaAlocada: boolean
+  /** ninguém da Operação assumiu ainda (esperaAssumir, em quadros.ts) */
+  paraAssumir?: boolean
   bloqueioFiscal: boolean
   ehTeste: boolean
   nfes: number
@@ -27,7 +29,8 @@ const ENCERRADAS = ['cancelada', 'fechada', 'entregue']
 export function filasDe(d: DadosFila): FilaId[] {
   if (ENCERRADAS.includes(d.status)) return []
   const f: FilaId[] = []
-  if (d.status === 'aguardando_assumir') f.push('para_assumir')
+  // Primeiro alguém assume; só depois a carga entra na fila de trabalho (sem motorista, sem nota...).
+  if (d.paraAssumir || d.status === 'aguardando_assumir') return ['para_assumir']
   if (d.status === 'devolvida_pelo_fiscal') f.push('devolvidas')
   if (!d.pessoaAlocada) f.push('sem_motorista')
   else if (d.nfes === 0) f.push('sem_nota')

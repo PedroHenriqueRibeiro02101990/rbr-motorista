@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CampoPeso from '../components/campos/CampoPeso'
 import { Link, useSearchParams } from 'react-router-dom'
-import { mensagemClara } from '../lib/mensagemClara'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
 import { formatMoney, formatDate, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
@@ -24,6 +23,8 @@ import { resumoNfes, vizinhos } from '../lib/painelOperacao'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
+import { esperaAssumir } from '../lib/quadros'
+import { assumirOperacao } from '../lib/assumirOperacao'
 import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
@@ -49,6 +50,7 @@ type CotacaoDetalheAet = {
 }
 
 type OperacaoEnriquecida = Operacao & {
+  assumida_por?: string | null // coluna do banco ainda fora dos tipos gerados
   clienteNome?: string
   valorCliente?: number | null
   valorMotorista?: number | null
@@ -177,6 +179,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [motivoLiberacao, setMotivoLiberacao] = useState('')
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   // Saída conjunta / carga N de M (colunas novas, lidas sem tipagem).
+  const [responsaveis, setResponsaveis] = useState<Map<string, string>>(new Map())
   const [extras, setExtras] = useState<Record<string, { sequencia: number | null; grupo: string | null; total: number | null }>>({})
   const [cancelFeito, setCancelFeito] = useState(false)
   const [cancelando, setCancelando] = useState<OperacaoEnriquecida | null>(null)
@@ -238,6 +241,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       cotacaoDetalhe: (op as any).cotacoes ?? null,
     }))
     setOperacoes(mapeadas)
+    const donos = [...new Set(mapeadas.map((o) => o.assumida_por).filter((x): x is string => !!x))]
+    if (donos.length) void supabase.from('pessoas').select('id, nome').in('id', donos).then(({ data: ps }) => setResponsaveis(new Map((ps ?? []).map((x) => [x.id, (x.nome ?? '').split(' ')[0]]))))
     const ids = mapeadas.map((o) => o.id)
     if (ids.length) {
       void supabase
@@ -615,6 +620,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         id: op.id,
         status: op.status,
         pessoaAlocada: !!op.pessoa_alocada_id,
+        paraAssumir: esperaAssumir(op),
         bloqueioFiscal: op.bloqueio_fiscal === true,
         ehTeste: op.eh_teste === true,
         nfes: (nfesPorOp[op.id] ?? []).filter(Boolean).length > 0 ? 1 : 0,
@@ -753,7 +759,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         <Link to="/cotacao" className="font-semibold underline" style={{ color: 'var(--rbr-navy)' }}>
           Cotação &amp; Funil
         </Link>{' '}
-        e marque como <em>convertida</em>; a operação aparece aqui automaticamente.
+        e toque em <em>Enviar para a Operação</em>; ela aparece aqui em &quot;Chegou do Comercial&quot;.
       </div>
         </div>
       </details>
@@ -888,7 +894,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
           <span className="flex-1">Cliente e rota</span>
           <span className="w-[130px] flex-shrink-0">Veículo</span>
           <span className="w-[110px] flex-shrink-0">Coleta</span>
-          <span className="w-[120px] flex-shrink-0">Gerada por</span>
+          <span className="w-[120px] flex-shrink-0">Responsável</span>
           <span className="w-[100px] flex-shrink-0">Esperando</span>
           <span className="w-[110px] flex-shrink-0" />
         </div>
@@ -906,7 +912,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                 className="w-full text-left px-4 py-3 flex items-center gap-x-3 gap-y-1 flex-wrap md:flex-nowrap hover:bg-[#f7f8fc]"
                 style={{ borderTop: '1px solid #eef0f5', ...(ex?.grupo ? { borderLeft: '4px solid var(--rbr-gold)' } : {}), ...(op.coleta_prevista && !['cancelada', 'fechada', 'entregue'].includes(op.status) && Date.parse(op.coleta_prevista) - Date.now() < 24 * 3_600_000 ? { background: '#fff7f6' } : {}) }}
               >
-                <span className="min-w-0 flex-1">
+                <span className="min-w-0 basis-full md:basis-0 md:flex-1">
                   <b className="block text-[15px] truncate text-[color:var(--rbr-navy-dark)]">
                     <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(op.id)}</span>
                     {op.clienteNome ?? 'Cliente a confirmar'}
@@ -916,7 +922,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     {op.cotacaoDetalhe?.cidade_origem ?? '?'}/{op.cotacaoDetalhe?.uf_origem ?? '?'} → {op.cotacaoDetalhe?.cidade_destino ?? '?'}/{op.cotacaoDetalhe?.uf_destino ?? '?'}
                   </span>
                 </span>
-                <span className="text-[13px] md:w-[130px] flex-shrink-0 truncate">{placa ?? (motorista ? motorista.nome : '—')}</span>
+                <span className={`text-[13px] md:w-[130px] flex-shrink-0 truncate ${placa || motorista ? '' : 'hidden md:inline'}`}>{placa ?? (motorista ? motorista.nome : '—')}</span>
                 <span className="text-[13px] font-bold md:w-[110px] flex-shrink-0">
                   {op.coleta_prevista ? new Date(op.coleta_prevista).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) : 'sem data'}
                   {(() => {
@@ -928,13 +934,13 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     return null
                   })()}
                 </span>
-                <span className="text-xs md:w-[120px] flex-shrink-0 opacity-60" title="Ainda não disponível: a operação não guarda quem a gerou">—</span>
+                <span className="text-[13px] md:w-[120px] flex-shrink-0 truncate">{op.assumida_por ? (responsaveis.get(op.assumida_por) ?? '') : <span className="hidden md:inline opacity-60">—</span>}</span>
                 <span className="md:w-[100px] flex-shrink-0">
                   <span className="text-[11px] font-extrabold rounded-full px-2.5 py-1" style={{ background: '#eef0fa', color: '#4a5275' }}>
                     {tempoEsperando(op.updated_at)}
                   </span>
                 </span>
-                <span className="flex items-center gap-1 flex-shrink-0 md:w-[110px] md:justify-end">
+                <span className="flex items-center gap-1 flex-shrink-0 ml-auto md:ml-0 md:w-[110px] md:justify-end">
                   {op.eh_teste && (
                     <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded" style={{ background: '#FDF1DC', color: '#8A5A00' }}>teste</span>
                   )}
@@ -943,17 +949,18 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                       <IconAlertTriangle width={14} height={14} />
                     </span>
                   )}
-                  {(op.status as string) === 'aguardando_assumir' ? (
+                  {esperaAssumir(op) ? (
                     <span
                       role="button"
                       tabIndex={0}
                       className="text-[12px] font-bold px-4 py-2 rounded-[10px] text-white"
-                      style={{ background: 'var(--rbr-navy)' }}
+                      style={{ background: 'var(--ac)' }}
                       onClick={async (e) => {
                         e.stopPropagation()
-                        const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>).call(supabase, 'assumir_operacao', { p_operacao: op.id })
-                        if (error) window.alert(mensagemClara(error, 'Não consegui assumir agora.'))
-                        else void load()
+                        const falhou = await assumirOperacao(op.id)
+                        if (falhou) return setErrorMsg(falhou)
+                        await load()
+                        abrirOperacao(op) // assumiu: já entra na operação para seguir a esteira
                       }}
                     >
                       Assumir

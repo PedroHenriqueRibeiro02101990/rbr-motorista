@@ -20,7 +20,7 @@ export const COLUNAS_COMERCIAL: { id: ColunaComercial; rotulo: string; cor: stri
 export const HORAS_ESPERANDO_CLIENTE = 48
 export const DIAS_FECHADAS_NO_QUADRO = 30
 
-export interface CotQuadro { status: string; valor_total: number | null; updated_at: string; perdida_em?: string | null; cancelada_em?: string | null }
+export interface CotQuadro { status: string; valor_total: number | null; updated_at: string; perdida_em?: string | null; cancelada_em?: string | null; em_negociacao_em?: string | null }
 
 export function colunaComercial(c: CotQuadro, agora = new Date()): ColunaComercial | null {
   if (c.cancelada_em) return null
@@ -30,7 +30,7 @@ export function colunaComercial(c: CotQuadro, agora = new Date()): ColunaComerci
     const ref = c.perdida_em ?? c.updated_at
     return (agora.getTime() - new Date(ref).getTime()) / 3_600_000 <= DIAS_FECHADAS_NO_QUADRO * 24 ? 'perdida' : null
   }
-  if (c.status === 'enviada') return idadeH >= HORAS_ESPERANDO_CLIENTE ? 'esperando' : 'enviada'
+  if (c.status === 'enviada') return c.em_negociacao_em || idadeH >= HORAS_ESPERANDO_CLIENTE ? 'esperando' : 'enviada'
   // Rascunho (com ou sem preço) é "Criar cotação": o protótipo aprovado não tem a coluna "Cotando".
   if (c.status === 'rascunho') return 'novo'
   return null
@@ -45,14 +45,27 @@ export const colunaDoTrabalho = (status: string): ColunaComercial | null =>
 /** Lead aberto (ainda sem cotação em andamento) fica em Em conversa. */
 export const LEADS_ABERTOS = ['novo', 'em_contato', 'qualificado'] as const
 
-/** Só duas mudanças no Comercial são de pessoa: ganha e perdida. O resto anda sozinho. */
-export function podeMoverComercial(de: ColunaComercial, para: ColunaComercial): boolean {
-  if (de === 'ganha' || de === 'perdida') return false
-  return para === 'ganha' || para === 'perdida'
+/** O que acontece ao soltar um cartão em outra coluna. `nao` = não anda, com o motivo que a tela mostra. */
+export type AoSoltar = 'conversou' | 'cotar' | 'enviada' | 'negociacao' | 'ganha' | 'perdida' | { nao: string }
+export function aoSoltarComercial(de: ColunaComercial, para: ColunaComercial): AoSoltar {
+  if (de === 'ganha') return { nao: 'Essa carga já foi para a Operação. Para voltar, cancele a operação e reabra a cotação.' }
+  if (de === 'perdida') return { nao: 'Cotação perdida: abra o cartão e toque em "Reabrir cotação".' }
+  if (ETAPAS_ANTES_DA_COTACAO.includes(de)) {
+    if (de === 'prospeccao' && para === 'conversa') return 'conversou'
+    if (para === 'novo') return 'cotar'
+    if (para === 'prospeccao') return { nao: 'Já houve conversa com essa empresa. Para devolver, abra a ficha na Prospecção.' }
+    return { nao: 'Primeiro crie a cotação: solte o cartão em "Criar cotação".' }
+  }
+  if (para === 'ganha' || para === 'perdida') return para
+  if (de === 'novo' && para === 'enviada') return 'enviada'
+  if (de === 'enviada' && para === 'esperando') return 'negociacao'
+  if (de === 'novo' && para === 'esperando') return { nao: 'Primeiro envie a proposta: solte o cartão em "Enviada".' }
+  return { nao: 'O cartão só anda para a frente. Para mudar a cotação, abra o cartão.' }
 }
 
 // ---------------------------------------------------------------- Operação
 export type ColunaOperacao =
+  | 'para_assumir'
   | 'sem_motorista'
   | 'alocado'
   | 'trava_saida'
@@ -65,6 +78,7 @@ export type ColunaOperacao =
   | 'travado'
 
 export const COLUNAS_OPERACAO: { id: ColunaOperacao; rotulo: string; cor: string; trava?: boolean; dica: string }[] = [
+  { id: 'para_assumir', rotulo: 'Chegou do Comercial', cor: '#2f62d9', dica: 'Carga fechada: alguém da Operação precisa assumir' },
   { id: 'sem_motorista', rotulo: 'Sem motorista', cor: '#8a93a6', dica: 'Falta alocar motorista' },
   { id: 'alocado', rotulo: 'Motorista alocado', cor: '#4a5aa8', dica: 'Motorista definido, fiscal ainda não começou' },
   { id: 'trava_saida', rotulo: 'Fiscal · saída', cor: '#5b7fd6', trava: true, dica: 'CT-e, vale-pedágio, CIOT e MDF-e' },
@@ -84,6 +98,7 @@ export interface ProblemaOp { detalhe: string | null; criado_em: string }
 export interface OpQuadro {
   status: string
   pessoa_alocada_id: string | null
+  assumida_por?: string | null
   entregue_em?: string | null
   comprovante_entrega_path?: string | null
   finalizada_em?: string | null
@@ -128,6 +143,10 @@ export function donoDoErro(d: DocOp): Dono {
 
 const ROTULO_DOC: Record<string, string> = { cte: 'CT-e', vpo: 'Vale-pedágio', ciot: 'CIOT', mdfe: 'MDF-e' }
 
+/** Veio do Comercial e ninguém da Operação assumiu. Com motorista alocado já tem gente cuidando (operações antigas nunca gravaram quem assumiu). */
+export const esperaAssumir = (o: { status: string; assumida_por?: string | null; pessoa_alocada_id?: string | null }): boolean =>
+  o.status === 'aguardando_assumir' || (o.status === 'alocando_motorista' && !o.assumida_por && !o.pessoa_alocada_id)
+
 export function posicaoOperacao(o: OpQuadro, agora = new Date()): PosicaoOperacao | null {
   if (o.status === 'cancelada') return null
   const cte = docVigente(o.docs, 'cte'), mdfe = docVigente(o.docs, 'mdfe'), atm = docVigente(o.docs, 'atm')
@@ -167,6 +186,7 @@ export function posicaoOperacao(o: OpQuadro, agora = new Date()): PosicaoOperaca
   if (STATUS_TRANSITO.has(o.status) || o.link?.estou_aqui_em) return { ...base, coluna: 'transito' }
   if (o.status === 'carregando' || o.link?.cheguei_em) return { ...base, coluna: 'carregando' }
   if (!faltamSaida.length) return { ...base, coluna: 'liberado' }
+  if (esperaAssumir(o)) return { ...base, coluna: 'para_assumir' }
   if (!o.pessoa_alocada_id) return { ...base, coluna: 'sem_motorista' }
   if (fiscalConcluidas === 0 && !STATUS_FISCAL.has(o.status)) return { ...base, coluna: 'alocado', faltam: faltamSaida }
   return { ...base, coluna: 'trava_saida', faltam: faltamSaida }

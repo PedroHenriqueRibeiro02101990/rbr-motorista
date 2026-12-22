@@ -2,10 +2,10 @@ import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { SEGMENTOS_RADAR } from '../lib/radar'
 import {
-  RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, resumoConversa, retornoVencido, rotuloStatus,
-  type Acesso, type Conversa, type FilaTrab, type ItemTrab, type Resultado,
+  RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, resumoConversa, retornoVencido, rotuloStatus, travaEnvio,
+  type Acesso, type Conversa, type EstadoEnvio, type FilaTrab, type ItemTrab, type Resultado,
 } from '../lib/prospeccaoTrab'
-import { dispensarSugestao, lerConversa, lerFila, liberar, pedirSugestao, pegar, registrar, virarLead } from '../lib/prospeccaoTrabDb'
+import { dispensarSugestao, enviarEmailFicha, lerConversa, lerEnvio, lerFila, liberar, pedirSugestao, pegar, registrar, virarLead } from '../lib/prospeccaoTrabDb'
 
 // Prospecção · Meu dia (protótipo aprovado de 19/12): fila do dia pela nota, ficha com ligar / WhatsApp / e-mail, resultado e anotação,
 // reserva por pessoa. O banco decide tudo (papel, reserva, não contatar, horário); a tela só mostra.
@@ -131,9 +131,10 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   const [quando, setQuando] = useState('')
   const [contato, setContato] = useState('')
   const [ocupado, setOcupado] = useState(false)
+  const [escrever, setEscrever] = useState(0)
   const [conversa, setConversa] = useState<Conversa>({ mensagens: [], sugestao: null })
   const tel = i.telefone ?? i.whatsapp
-  const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA), mail = linkEmail(i.email, 'Transporte de cargas - RBR Cargo')
+  const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA)
   const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
 
   async function rodar(fn: () => Promise<void>, ok: string) {
@@ -180,11 +181,11 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
         {!minha ? (
           <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: AC }}>Pegar esta empresa</button>
         ) : (<>
-          <ConversaSugestao i={i} podeEditar={podeEditar} aviso={aviso} onConversa={setConversa} />
+          <ConversaSugestao i={i} podeEditar={podeEditar} escrever={escrever} aviso={aviso} onConversa={setConversa} />
           <div className="grid grid-cols-3 gap-1.5 my-2.5">
             {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
             {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
-            {mail ? <a href={mail} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</span>}
+            <button type="button" disabled={!podeEditar} onClick={() => setEscrever((n) => n + 1)} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</button>
           </div>
           {podeEditar ? (<>
             <b className="text-[13px]">Resultado</b>
@@ -215,9 +216,11 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
 const fmtQuando = (iso: string) => { const d = new Date(iso); return `${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` }
 
 /** Conversa da empresa + quadro "Sugestão do agente" (igual ao aprovado na Caixa de e-mail do Radar). Sem IA ligada mostra um modelo, marcado como modelo. */
-function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; podeEditar: boolean; aviso: (m: string) => void; onConversa: (c: Conversa) => void }) {
+function ConversaSugestao({ i, podeEditar, escrever, aviso, onConversa }: { i: ItemTrab; podeEditar: boolean; escrever: number; aviso: (m: string) => void; onConversa: (c: Conversa) => void }) {
   const [c, setC] = useState<Conversa | null>(null)
-  const [edit, setEdit] = useState<{ assunto: string; corpo: string } | null>(null)
+  const [edit, setEdit] = useState<{ para: string; assunto: string; corpo: string } | null>(null)
+  const [envio, setEnvio] = useState<EstadoEnvio | null>(null)
+  const [erroEnvio, setErroEnvio] = useState('')
   const [dispensou, setDispensou] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const carregar = useCallback(() => { void lerConversa(i.cnpj).then((x) => { setC(x); onConversa(x) }) }, [i.cnpj, onConversa])
@@ -225,6 +228,9 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
   // pedido na fila: confere sozinho a cada 8 s até a IA devolver o texto
   const naFila = c?.sugestao?.status === 'pendente' || c?.sugestao?.status === 'lendo'
   useEffect(() => { if (!naFila) return; const t = setInterval(carregar, 8000); return () => clearInterval(t) }, [naFila, carregar])
+  useEffect(() => { void lerEnvio().then(setEnvio) }, [])
+  // botão "E-mail" da ficha: abre a mesma caixa de escrever
+  useEffect(() => { if (escrever > 0 && c) setEdit((x) => x ?? { para: i.email ?? '', assunto: rascunhoModelo(c.mensagens).assunto, corpo: c.sugestao?.status === 'ok' && c.sugestao.texto ? c.sugestao.texto : rascunhoModelo(c.mensagens).corpo }) }, [escrever, c, i.email])
   if (!c) return <div className="text-[12px] my-2" style={{ color: MUDO }}>Carregando a conversa…</div>
 
   const modelo = rascunhoModelo(c.mensagens)
@@ -234,9 +240,20 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
   const porque = ia ? (ia.motivo ?? 'Sugestão da IA.') : modelo.motivo
   const tipo = c.mensagens.some((m) => m.direcao === 'eles') ? 'resposta' : 'primeiro_contato'
   const btn = 'rounded-[10px] px-3 py-2 text-[13px] font-semibold'
-  const mail = edit ? linkEmail(i.email, edit.assunto, edit.corpo) : null
+  const mail = edit ? linkEmail(edit.para || i.email, edit.assunto, edit.corpo) : null
   const zap = edit ? linkWhatsapp(i.whatsapp ?? i.telefone, edit.corpo) : null
 
+  const trava = edit ? travaEnvio(envio, edit.para, edit.assunto, edit.corpo) : null
+
+  async function enviar() {
+    if (!edit || trava) return
+    setOcupado(true); setErroEnvio('')
+    try {
+      const { teste } = await enviarEmailFicha({ cnpj: i.cnpj, para: edit.para.trim(), assunto: edit.assunto, corpo: edit.corpo })
+      aviso(teste ? 'Enviado em modo teste: foi só para os e-mails de teste.' : `E-mail enviado para ${edit.para.trim()}.`)
+      setEdit(null); setDispensou(true); carregar()
+    } catch (e) { setErroEnvio(e instanceof Error ? e.message : 'Não consegui enviar agora.') } finally { setOcupado(false) }
+  }
   async function outra() {
     setOcupado(true)
     try { await pedirSugestao(i.cnpj, tipo); aviso('Pedido feito. A IA responde quando o Agente do PC estiver ligado.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
@@ -275,7 +292,7 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
           <pre className="whitespace-pre-wrap text-[13px] my-2" style={{ fontFamily: 'inherit' }}>{texto}</pre>
           {!ia && <p className="text-[11px] mb-2" style={{ color: MUDO }}>{naFila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : s?.status === 'erro' ? 'A IA não conseguiu escrever desta vez. Este é o texto-modelo; tente "Outra versão".' : 'Este é o texto-modelo. Toque em "Outra versão" para a IA escrever.'}</p>}
           <div className="flex gap-1.5 flex-wrap">
-            <button type="button" onClick={() => setEdit({ assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: AC }}>Usar e editar</button>
+            <button type="button" onClick={() => setEdit({ para: i.email ?? '', assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: AC }}>Usar e editar</button>
             <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border bg-white disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>{naFila ? 'Na fila…' : 'Outra versão'}</button>
             <button type="button" onClick={() => void dispensar()} className="text-[12px] underline px-2" style={{ color: MUDO }}>Dispensar</button>
           </div>
@@ -283,19 +300,29 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
       )}
       {edit && (
         <div className="rounded-[14px] border p-3 flex flex-col gap-2" style={{ borderColor: LINHA }}>
-          <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
-          <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={7} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
-          <div className="flex gap-1.5 flex-wrap">
-            {mail ? <a href={mail} className={`${btn} text-white`} style={{ background: AC }}>Abrir no e-mail</a> : <span className={`${btn} text-white opacity-50`} style={{ background: AC }}>Sem e-mail</span>}
-            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Abrir no WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>Sem WhatsApp</span>}
-            <button type="button" onClick={() => void navigator.clipboard?.writeText(edit.corpo).then(() => aviso('Texto copiado.'), () => aviso('Não consegui copiar.'))} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Copiar</button>
+          <div className="text-[12px]" style={{ color: MUDO }}>De: <b style={{ color: TINTA }}>{envio?.de ?? 'caixa da RBR'}</b></div>
+          <label className="flex items-center gap-2 text-[12px]" style={{ color: MUDO }}>Para
+            <input type="email" value={edit.para} onChange={(e) => setEdit({ ...edit, para: e.target.value })} placeholder="e-mail do cliente" className={`${campo} flex-1 min-w-0`} style={{ borderColor: LINHA, color: TINTA }} /></label>
+          <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" placeholder="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={8} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          <div className="flex gap-2 items-center flex-wrap">
+            <button type="button" disabled={ocupado || !!trava} onClick={() => void enviar()} className={`${btn} px-5 text-white disabled:opacity-50`} style={{ background: AC }}>{ocupado ? 'Enviando…' : 'Enviar e-mail'}</button>
+            <button type="button" onClick={() => setEdit(null)} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Voltar</button>
           </div>
-          <div className="flex gap-1.5 flex-wrap items-center text-[12px]" style={{ color: MUDO }}>
-            Depois de mandar:
-            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('email')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar e-mail</button>
-            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('whatsapp')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar WhatsApp</button>
-            <button type="button" onClick={() => setEdit(null)} className="underline ml-auto">Voltar</button>
-          </div>
+          {(erroEnvio || trava) ? <p className="text-[12px]" role={erroEnvio ? 'alert' : undefined} style={{ color: erroEnvio ? 'var(--rbr-danger)' : MUDO }}>{erroEnvio || trava}</p>
+            : envio?.teste && <p className="text-[12px]" style={{ color: MUDO }}>Modo teste: vai só para os e-mails de teste, não para o cliente.</p>}
+          <details className="text-[12px]" style={{ color: MUDO }}>
+            <summary className="cursor-pointer">Mandar por fora do sistema</summary>
+            <div className="flex gap-x-3 gap-y-1 flex-wrap mt-1.5">
+              {zap && <a href={zap} target="_blank" rel="noopener noreferrer" className="underline">Abrir no WhatsApp</a>}
+              {mail && <a href={mail} className="underline">Abrir no meu e-mail</a>}
+              <button type="button" onClick={() => void navigator.clipboard?.writeText(edit.corpo).then(() => aviso('Texto copiado.'), () => aviso('Não consegui copiar.'))} className="underline">Copiar</button>
+            </div>
+            <div className="flex gap-x-3 gap-y-1 flex-wrap mt-1.5">Depois de mandar:
+              <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('whatsapp')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar WhatsApp</button>
+              <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('email')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar e-mail</button>
+            </div>
+          </details>
         </div>
       )}
     </div>

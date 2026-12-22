@@ -1,13 +1,25 @@
 // Prévia sem login (build com VITE_DEMO=true): troca o fetch do Supabase por dados inventados e abre uma sessão de mentira.
 // Nada sai do navegador: o endereço do "banco" é demo.invalid e as chaves são falsas.
 import { supabase } from '@rbr/shared/supabaseClient'
-import { FX, RPC, USER } from './dadosDemo'
+import { aoGravar, FUNCOES, FX, RPC, USER } from './dadosDemo'
 
 const SESSAO_FALSA = () => {
   const exp = Math.floor(Date.now() / 1000) + 86400
   const b64 = (o: unknown) => btoa(JSON.stringify(o)).replace(/=+$/, '').replace(/\+/g, '-').replace(/\//g, '_')
   const jwt = `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: USER, role: 'authenticated', exp })}.demo`
   return { exp, jwt, user: { id: USER, aud: 'authenticated', email: 'demo@exemplo.invalid', app_metadata: {}, user_metadata: {} } }
+}
+
+type Linha = Record<string, unknown>
+/** Filtros simples do banco (igual, lista, nulo, diferente). Coluna que a linha inventada não tem, ou outro filtro, deixa passar. */
+function casa(l: Linha, coluna: string, filtro: string): boolean {
+  if (!(coluna in l)) return true
+  const v = String(l[coluna])
+  if (filtro === 'is.null') return l[coluna] == null
+  if (filtro.startsWith('eq.')) return v === filtro.slice(3)
+  if (filtro.startsWith('neq.')) return v !== filtro.slice(4)
+  if (filtro.startsWith('in.(')) return filtro.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, '')).includes(v)
+  return true
 }
 
 export async function ativarDemo(): Promise<void> {
@@ -21,16 +33,17 @@ export async function ativarDemo(): Promise<void> {
     const cab = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     if (url.pathname.startsWith('/auth/v1/user')) return resp(s.user)
     if (url.pathname.startsWith('/auth/v1/')) return resp({ access_token: s.jwt, refresh_token: 'r', expires_in: 86400, expires_at: s.exp, token_type: 'bearer', user: s.user })
-    if (url.pathname.startsWith('/rest/v1/rpc/')) { const f = (RPC as Record<string, () => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f() : null) }
+    if (url.pathname.startsWith('/rest/v1/rpc/')) { const f = (RPC as Record<string, (a: unknown) => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f(JSON.parse(String(init?.body ?? '{}'))) : null) }
+    if (url.pathname.startsWith('/functions/v1/')) { const f = (FUNCOES as Record<string, (a: unknown) => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f(JSON.parse(String(init?.body ?? '{}'))) : {}) }
     if (url.pathname.startsWith('/rest/v1/')) {
       if (metodo !== 'GET' && metodo !== 'HEAD') {
         // Gravar: muda só a memória da aba, para o cartão andar no Quadro; recarregar a página volta tudo.
         const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '')
         const alvo = ((FX as Record<string, Record<string, unknown>[]>)[url.pathname.split('/').pop() ?? ''] ?? []).find((l) => id && l.id === id)
-        if (metodo === 'PATCH' && alvo) Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() })
+        if (metodo === 'PATCH' && alvo) { Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() }); aoGravar(url.pathname.split('/').pop() ?? '', alvo) }
         return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(alvo ?? {}) : resp(alvo ? [alvo] : [], 201)
       }
-      const linhas = (FX as Record<string, unknown[]>)[url.pathname.split('/').pop() ?? ''] ?? []
+      const linhas = ((FX as Record<string, Linha[]>)[url.pathname.split('/').pop() ?? ''] ?? []).filter((l) => [...url.searchParams].every(([k, v]) => casa(l, k, v)))
       const objeto = (cab.get('accept') ?? '').includes('vnd.pgrst.object')
       if (objeto) return linhas.length ? resp(linhas[0]) : resp({ code: 'PGRST116', message: 'sem linhas' }, 406)
       return resp(linhas, 200, { 'content-range': `0-${Math.max(0, linhas.length - 1)}/${linhas.length}` })

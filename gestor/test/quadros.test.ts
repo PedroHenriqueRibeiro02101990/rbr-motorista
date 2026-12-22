@@ -1,7 +1,7 @@
 // node --test gestor/test/quadros.test.ts   (dados de exemplo; nada vem de produção)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { colunaComercial, podeMoverComercial, posicaoOperacao, problemaAberto, type OpQuadro } from '../src/lib/quadros.ts'
+import { colunaComercial, aoSoltarComercial, posicaoOperacao, problemaAberto, type OpQuadro } from '../src/lib/quadros.ts'
 
 const AGORA = new Date('2026-12-02T20:00:00Z')
 const horasAtras = (h: number) => new Date(AGORA.getTime() - h * 3_600_000).toISOString()
@@ -20,11 +20,21 @@ test('comercial: ganha e perdida somem do quadro depois de 30 dias; cancelada nu
   assert.equal(colunaComercial({ status: 'perdida', valor_total: 1, updated_at: horasAtras(1), perdida_em: horasAtras(24 * 40) }, AGORA), null)
   assert.equal(colunaComercial({ status: 'rascunho', valor_total: 1, updated_at: horasAtras(1), cancelada_em: horasAtras(1) }, AGORA), null)
 })
-test('comercial: só ganha e perdida são movidas por pessoa', () => {
-  assert.equal(podeMoverComercial('novo', 'perdida'), true)
-  assert.equal(podeMoverComercial('enviada', 'ganha'), true)
-  assert.equal(podeMoverComercial('novo', 'enviada'), false)
-  assert.equal(podeMoverComercial('ganha', 'perdida'), false)
+test('comercial: arrastado para Negociação fica lá antes das 48 h', () => {
+  assert.equal(colunaComercial({ status: 'enviada', valor_total: 1, updated_at: horasAtras(1), em_negociacao_em: horasAtras(1) }, AGORA), 'esperando')
+})
+test('comercial: o que acontece ao soltar o cartão em cada coluna', () => {
+  assert.equal(aoSoltarComercial('prospeccao', 'conversa'), 'conversou')
+  assert.equal(aoSoltarComercial('conversa', 'novo'), 'cotar')
+  assert.equal(aoSoltarComercial('novo', 'enviada'), 'enviada')
+  assert.equal(aoSoltarComercial('enviada', 'esperando'), 'negociacao')
+  assert.equal(aoSoltarComercial('enviada', 'ganha'), 'ganha')
+  assert.equal(aoSoltarComercial('novo', 'perdida'), 'perdida')
+  // não anda, mas sempre diz por quê
+  for (const [de, para] of [['prospeccao', 'ganha'], ['conversa', 'prospeccao'], ['novo', 'esperando'], ['esperando', 'enviada'], ['ganha', 'perdida'], ['perdida', 'novo']] as const) {
+    const r = aoSoltarComercial(de, para)
+    assert.ok(typeof r === 'object' && r.nao.length > 10, `${de} para ${para}`)
+  }
 })
 
 const ciotVpoOk = { ciot: '520048038432', ciot_verificador: '1483', ciot_ambiente: 'producao', vpo_idvpo: '96670000000000000001', vpo_valor: 630.96 }
@@ -39,8 +49,12 @@ test('operação: caso da OP-beee — 4 de 4 emitidos com status parado em aguar
   assert.equal(p.coluna, 'liberado')
   assert.equal(p.fiscalConcluidas, 4)
 })
+test('operação: chegou do Comercial e ninguém assumiu fica na primeira coluna; assumida segue para "Sem motorista"', () => {
+  assert.equal(posicaoOperacao(op({ pessoa_alocada_id: null }), AGORA)!.coluna, 'para_assumir')
+  assert.equal(posicaoOperacao(op({ pessoa_alocada_id: null, assumida_por: 'p9' }), AGORA)!.coluna, 'sem_motorista')
+  assert.equal(posicaoOperacao(op({ pessoa_alocada_id: 'p1' }), AGORA)!.coluna, 'alocado', 'antiga, já com motorista, não volta para a fila')
+})
 test('operação: sem motorista, alocado e trava fiscal de saída com o que falta', () => {
-  assert.equal(posicaoOperacao(op({ pessoa_alocada_id: null }), AGORA)!.coluna, 'sem_motorista')
   assert.equal(posicaoOperacao(op({}), AGORA)!.coluna, 'alocado')
   const t = posicaoOperacao(op({ status: 'aguardando_liberacao_fiscal', docs: [emitidos[0]] }), AGORA)!
   assert.equal(t.coluna, 'trava_saida')

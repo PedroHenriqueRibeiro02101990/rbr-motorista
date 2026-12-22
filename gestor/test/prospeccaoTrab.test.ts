@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, type ItemTrab } from '../src/lib/prospeccaoTrab.ts'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, type ItemTrab, travaEnvio } from '../src/lib/prospeccaoTrab.ts'
 
 test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
   assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
@@ -54,4 +54,14 @@ test('resumoConversa junta só o que eles disseram, cortado', () => {
 test('linkEmail com corpo', () => {
   assert.equal(linkEmail('a@b.com', 'Oi', 'Texto 1'), 'mailto:a@b.com?subject=Oi&body=Texto%201')
   assert.equal(linkEmail('inválido', 'Oi'), null)
+})
+
+test('botão Enviar e-mail: só acende com envio ligado, senha cadastrada e campos preenchidos', () => {
+  const ok = { ligado: true, teste: false, de: 'a@rbr.invalid', tem_senha: true }
+  const texto = 'Oi, tudo bem? Segue a cotação.'
+  assert.equal(travaEnvio(ok, 'cliente@exemplo.com.br', 'Cotação', texto), null)
+  assert.match(travaEnvio({ ...ok, ligado: false }, 'cliente@exemplo.com.br', 'Cotação', texto)!, /desligado/)
+  assert.match(travaEnvio({ ...ok, tem_senha: false }, 'cliente@exemplo.com.br', 'Cotação', texto)!, /senha/)
+  assert.match(travaEnvio(ok, 'a@x.com, b@x.com', 'Cotação', texto)!, /e-mail do cliente/)
+  assert.ok(travaEnvio(null, 'cliente@exemplo.com.br', 'Cotação', texto))
 })

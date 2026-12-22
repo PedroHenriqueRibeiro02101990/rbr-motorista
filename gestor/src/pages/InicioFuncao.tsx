@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
+import { esperaAssumir } from '../lib/quadros'
 import { formatMoney, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
 import FrotaMap, { type FrotaMapPonto } from '@rbr/shared/FrotaMap'
 import { COR_SINAL, type CargaMapa } from '../components/mapa/MapaOperacional'
@@ -10,7 +11,7 @@ import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 // Início de cada função (visuais Inicio-Operacao, Inicio-Fiscal e Vendedor-Inicio). Só apresentação: os números vêm das mesmas
 // tabelas que as outras telas leem, e o banco (RLS) decide o que cada pessoa enxerga. Metas: o desenho mostra progresso, mas
 // ainda não há apuração dos indicadores; a barra aparece sem preenchimento e com o aviso.
-type Op = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; coleta_prevista: string | null; pessoa_alocada_id: string | null; liberada_em: string | null }
+type Op = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; coleta_prevista: string | null; pessoa_alocada_id: string | null; assumida_por: string | null; liberada_em: string | null }
 type Cot = { id: string; status: string; cidade_origem: string | null; cidade_destino: string | null; origem: string; valor_total: number | null; margem_ajustada: number | null; cliente_id: string | null; created_at: string; updated_at: string }
 type Cli = { id: string; razao_social: string | null; nome_fantasia: string | null }
 type Meta = { funcao: string; descricao: string | null; indicador: string; valor_meta: number | null; ativa: boolean }
@@ -108,7 +109,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
     let vivo = true
     void (async () => {
       const [o, c, m, mp] = await Promise.all([
-        supabase.from('operacoes').select('id, status, cotacao_id, cliente_id, coleta_prevista, pessoa_alocada_id, liberada_em').not('status', 'in', `(${ENCERRADAS.join(',')})`).is('deleted_at', null).eq('eh_teste', false).limit(300),
+        supabase.from('operacoes').select('id, status, cotacao_id, cliente_id, coleta_prevista, pessoa_alocada_id, assumida_por, liberada_em').not('status', 'in', `(${ENCERRADAS.join(',')})`).is('deleted_at', null).eq('eh_teste', false).limit(300),
         supabase.from('cotacoes').select('id, status, cidade_origem, cidade_destino, origem, valor_total, margem_ajustada, cliente_id, created_at, updated_at').in('status', ['rascunho', 'enviada', 'convertida', 'perdida']).is('cancelada_em', null).eq('eh_teste', false).order('updated_at', { ascending: false }).limit(300),
         supabase.from('metas' as never).select('funcao, descricao, indicador, valor_meta, ativa'),
         supabase.rpc('mapa_operacional'),
@@ -189,11 +190,11 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
   )
 
   if (funcao === 'operacao') {
-    const paraAssumir = lista.filter((x) => x.status === 'aguardando_assumir')
+    const paraAssumir = lista.filter(esperaAssumir)
     const devolvidas = lista.filter((x) => x.status === 'devolvida_pelo_fiscal')
     const emViagem = lista.filter((x) => EM_VIAGEM.includes(x.status) && x.status !== 'liberada_coleta')
     const semSinal = cargas.filter((c) => c.sinal === 'alerta')
-    const incompletas = porUrgencia(lista.filter((x) => !x.pessoa_alocada_id && !['aguardando_assumir'].includes(x.status)))
+    const incompletas = porUrgencia(lista.filter((x) => !x.pessoa_alocada_id && !esperaAssumir(x)))
     const prox = maisProxima(paraAssumir)
     const contar = (...st: string[]) => lista.filter((x) => st.includes(x.status)).length
     const coletaViagem = lista.filter((x) => ['liberada_coleta', 'carregando', 'em_transito', 'em_viagem', 'finalizando'].includes(x.status))
@@ -212,7 +213,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </div>
         )}
         <div className="grid gap-3 md:grid-cols-4">
-          <Kpi rotulo="Para assumir" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : paraAssumir.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
+          <Kpi rotulo="Chegou do Comercial" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : paraAssumir.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Devolvidas" valor={devolvidas.length} cor="#b42318" nota="corrigir e reenviar" />
           <Kpi rotulo="Em viagem" valor={emViagem.length} nota={semSinal.length ? `${semSinal.length} sem sinal` : 'sem atrasos de sinal'} />
           <Kpi rotulo="Para finalizar" valor={paraFinalizar} cor="#1a6b3c" nota="entregues, esperando finalizar" />
