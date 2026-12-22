@@ -93,7 +93,7 @@ export const DIAS_FINALIZADAS_NO_QUADRO = 15
 
 export type Dono = 'Cliente' | 'Motorista' | 'Eduardo' | 'Karen' | 'Alan' | 'Pedro'
 export interface DocOp extends DocFiscal { tipo: string; encerrado_em?: string | null; mensagem_erro?: string | null; atualizado_em?: string | null; exigido?: boolean | null }
-export interface LinkOp { cheguei_em?: string | null; carregado_em?: string | null; chegou_cliente_em?: string | null; descarregado_em?: string | null; estou_aqui_em?: string | null; canhoto_em?: string | null; canhoto_path?: string | null; ultima_abertura_em?: string | null; revogado_em?: string | null }
+export interface LinkOp { cheguei_em?: string | null; carregado_em?: string | null; chegou_cliente_em?: string | null; descarregado_em?: string | null; estou_aqui_em?: string | null; canhoto_em?: string | null; canhoto_path?: string | null; ultima_abertura_em?: string | null; revogado_em?: string | null; enviado_em?: string | null; dispensado_em?: string | null }
 export interface ProblemaOp { detalhe: string | null; criado_em: string }
 export interface OpQuadro {
   status: string

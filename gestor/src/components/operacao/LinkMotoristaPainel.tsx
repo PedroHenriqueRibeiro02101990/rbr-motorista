@@ -13,6 +13,8 @@ import { mostrarToast } from '../../lib/toast'
 type LinkRow = {
   codigo: string
   revogado_em: string | null
+  enviado_em?: string | null
+  dispensado_em?: string | null
   aberturas: number
   primeira_abertura_em: string | null
   ultima_abertura_em: string | null
@@ -83,7 +85,7 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
 
   useAoVivo(() => void carregar())
 
-  if (!link) return null // sem link, quem manda é o próximo passo, no topo
+  if (!link || link.dispensado_em) return null // sem link, quem manda é o próximo passo, no topo
 
   const verFoto = (caminho: string | null | undefined) => caminho && fotos[caminho] ? <a className="underline" href={fotos[caminho]} target="_blank" rel="noreferrer">abrir foto ↗</a> : null
   const linha = (rotulo: string, valor: string | null, extra?: React.ReactNode) => (
@@ -111,6 +113,7 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
 
       {link && (
         <div className="flex flex-col gap-1.5 rounded-xl px-3 py-2.5" style={{ background: 'var(--rbr-muted-bg)' }}>
+          {link.enviado_em && linha('Link enviado', formatDateTime(link.enviado_em))}
           {linha('Abriu o link', link.primeira_abertura_em ? `${formatDateTime(link.primeira_abertura_em)}${link.aberturas > 1 ? ` · ${link.aberturas}x, última ${formatDateTime(link.ultima_abertura_em)}` : ''}` : 'ainda não abriu')}
           {linha(
             'Última localização',

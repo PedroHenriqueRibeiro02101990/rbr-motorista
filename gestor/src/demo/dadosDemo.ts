@@ -17,7 +17,7 @@ const operacao = (id, cotacao_id, cliente_id, extra = {}) => ({ id, cotacao_id, 
 const mot = (id, nome, cidade, uf, extra = {}) => ({ id, auth_user_id: null, nome, papel: 'titular_motorista', titular_id: null, status: 'ativo', aprovacao_status: 'aprovado', rntrc_status: 'ativo', cnh_validade: '2029-05-10', cnh_categoria: 'E', cpf: '00000000000', data_nascimento: '1980-01-01', pix: 'demo', celular: '11900000000', cidade, uf, status_online: false, email: null, deleted_at: null, ...extra })
 const vei = (id, placa, titular_id, tipo_veiculo, extra = {}) => ({ id, placa, titular_id, tipo_veiculo, quantidade_eixos: 3, e_reboque: false, ativo: true, deleted_at: null, aprovacao_status: 'aprovado', rntrc_status: 'ativo', tara_kg: 8000, capacidade_carga: 32000, crlv_exercicio: 2026, seguro_veiculo_vencimento: null, is_veiculo_proprio: false, uf_licenciamento: 'SP', updated_at: null, ...extra })
 const OPF = (n) => `00000000-0000-4000-8000-000000000${n}`
-const linkNovo = (operacao_id) => ({ id: `lk-${operacao_id}`, codigo: operacao_id, operacao_id, revogado_em: null, aberturas: 0, primeira_abertura_em: null, ultima_abertura_em: null, ultima_lat: null, ultima_lng: null, ultima_localizacao_em: null, cheguei_em: null, carregado_em: null, carregado_path: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, descarregado_path: null, canhoto_em: null, canhoto_path: null })
+const linkNovo = (operacao_id) => ({ id: `lk-${operacao_id}`, codigo: operacao_id, operacao_id, revogado_em: null, enviado_em: null, dispensado_em: null, aberturas: 0, primeira_abertura_em: null, ultima_abertura_em: null, ultima_lat: null, ultima_lng: null, ultima_localizacao_em: null, cheguei_em: null, carregado_em: null, carregado_path: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, descarregado_path: null, canhoto_em: null, canhoto_path: null })
 const novoConvite = (id, codigo, nome, celular) => ({ id, codigo, nome, celular, criado_em: h(0), expira_em: h(-168), aberto_em: null, pix: null, aceite_nome: null, aceite_cpf: null, aceite_texto: null, aceite_ip: null, assinatura_path: null, concluido_em: null, conferido_em: null, revogado_em: null, cadastro_convites_arquivos: [] })
 export const FX = {
   parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
@@ -77,7 +77,7 @@ FX.cotacoes.push(cot('k12', 380, 'convertida', 'c2', 'São Paulo/SP', 'Belo Hori
 ;[['396', 'k10', 'c3', 'em_transito', 'mot-2', 'v3', 'v4', { cheguei_em: h(9), carregado_em: h(7), estou_aqui_em: h(2) }], ['391', 'k11', 'c4', 'entregue', 'mot-3', 'v5', null, { cheguei_em: h(30), carregado_em: h(27), chegou_cliente_em: h(6), descarregado_em: h(4) }]].forEach(([n, k, c, status, m, v, r, link]) => {
   FX.operacoes.push(operacao(OPF(n), k, c, { status, pessoa_alocada_id: m, veiculo_id: v, assumida_por: 'pes-2', liberada_em: h(32), coleta_em: link.cheguei_em, entregue_em: link.descarregado_em ?? null, updated_at: h(2), created_at: h(24 * 5) }))
   if (r) FX.operacao_reboques.push({ operacao_id: OPF(n), veiculo_id: r, ordem: 1 })
-  FX.links_motorista.push({ ...linkNovo(OPF(n)), ...link, aberturas: 6, primeira_abertura_em: h(31), ultima_abertura_em: h(2) })
+  FX.links_motorista.push({ ...linkNovo(OPF(n)), enviado_em: h(32), ...link, aberturas: 6, primeira_abertura_em: h(31), ultima_abertura_em: h(2) })
   FX.condicoes_pagamento_operacao.push({ operacao_id: OPF(n), valor_total_contrato: 8000, valor_adiantamento: 6400 })
   FX.operacao_nfes.push({ ...FX.operacao_nfes[0], id: `nf${n}`, operacao_id: OPF(n) })
   FX.operacao_ciot_vpo.push({ ...FX.operacao_ciot_vpo[0], operacao_id: OPF(n) })
@@ -175,7 +175,8 @@ export const RPC = {
   confirmar_cadastro_por_documentos: (a) => { const m = a.p_payload.motorista ?? {}, id = crypto.randomUUID(); FX.pessoas.push(mot(id, m.nome ?? 'Motorista novo', m.cidade ?? 'São Paulo', m.uf ?? 'SP', { cpf: m.cpf, cnh_categoria: m.cnh_categoria })); const v = a.p_payload.cavalo; if (v) FX.veiculos.push(vei(`v-${id}`, v.placa, id, 'Cavalo')); return { motorista_id: id, cavalo_id: v ? `v-${id}` : undefined, avisos: [] } },
   gerar_link_proposta: () => 'exemplo-da-previa',
   marcar_aviso_lido: (a) => { for (const n of FX.notificacoes) if (!a.p_aviso || n.id === a.p_aviso) n.status_entrega = 'confirmado_lido'; return null },
-  obter_link_motorista: (a) => linkDe(a.p_operacao_id).codigo,
+  obter_link_motorista: (a) => { const l = linkDe(a.p_operacao_id); l.dispensado_em = null; l.enviado_em ??= h(0); return l.codigo },
+  dispensar_link_motorista: (a) => { const l = linkDe(a.p_operacao_id); if (!l.enviado_em) l.dispensado_em = h(0); return null },
   avancar_em_nome_do_motorista: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); Object.assign(o, { status: a.p_status, updated_at: h(0), ...(a.p_status === 'entregue' ? { entregue_em: h(0) } : {}) }); return null },
   ...RPC_CAIXA,
   ...criarRadarDemo({ LIVRES, MINHAS, item, h, IA_PRONTA }),
