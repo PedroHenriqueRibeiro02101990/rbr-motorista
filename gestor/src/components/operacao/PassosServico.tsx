@@ -37,7 +37,7 @@ export default function PassosServico({ status }: { status: string }) {
           {i > 0 && <span className="w-3.5 h-0.5" style={{ background: i <= atual ? '#1a9b57' : '#d5d9e6' }} />}
           <span
             className="text-[12px] font-extrabold rounded-full px-3 py-1.5 border"
-            style={i < atual ? { background: '#1a9b57', color: '#fff', borderColor: '#1a9b57' } : i === atual ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
+            style={i < atual ? { background: '#1a9b57', color: '#fff', borderColor: '#1a9b57' } : i === atual ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
           >
             {i < atual ? '✓ ' : ''}
             {e}

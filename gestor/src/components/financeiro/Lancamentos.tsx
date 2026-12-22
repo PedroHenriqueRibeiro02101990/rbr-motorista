@@ -234,7 +234,7 @@ export default function Lancamentos({
                       {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{l.dias_atraso} dia(s) de atraso</div>}
                     </td>
                     <td className="p-3 min-w-[140px]">
-                      <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>
+                      <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>
                       <div className="text-[11px] text-[color:var(--rbr-muted)] md:hidden truncate max-w-[220px]">{l.descricao}</div>
                     </td>
                     <td className="p-3 hidden md:table-cell">

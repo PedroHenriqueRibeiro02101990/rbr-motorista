@@ -1600,7 +1600,7 @@ export default function Cadastros() {
             onClick={() => setTab(t.value)}
             className="text-[13px] font-bold px-4 py-2 rounded-lg"
             style={{
-              background: tab === t.value ? '#1c2559' : 'transparent',
+              background: tab === t.value ? 'var(--rbr-navy)' : 'transparent',
               color: tab === t.value ? '#fff' : '#4a5275',
             }}
           >

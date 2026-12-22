@@ -45,8 +45,6 @@ export const ABAS_CONTROLE: Aba[] = [
   ] },
 ]
 
-const NAVY = '#1E2761', MARINHO = '#12173D', OURO = '#B8863B', OURO_CLARO = '#D3A55A'
-
 export default function ControleApp({ papel, pessoaId }: { papel: string; pessoaId: string }) {
   const [params] = useSearchParams()
   const nav = useNavigate()
@@ -61,28 +59,28 @@ export default function ControleApp({ papel, pessoaId }: { papel: string; pessoa
 
   return (
     <div className="flex flex-col gap-3" data-testid="controle">
-      <div className="rounded-[16px] px-4 py-3.5 text-white" style={{ background: `linear-gradient(135deg, ${MARINHO}, ${NAVY})` }}>
+      <div className="rounded-[14px] px-4 pt-3.5 bg-white border" style={{ borderColor: 'var(--linha)' }}>
         <div className="flex items-center gap-2 flex-wrap">
-          <Link to="/configuracoes" className="text-[13px] font-semibold" style={{ color: OURO_CLARO }}>← Configurações</Link>
-          <span className="text-[11px] font-bold rounded-full px-2 py-0.5" style={{ background: OURO, color: MARINHO }}>só Pedro</span>
+          <Link to="/configuracoes" className="text-[13px] font-semibold" style={{ color: 'var(--mudo)' }}>← Configurações</Link>
+          <span className="text-[11px] font-semibold rounded-full px-2 py-0.5" style={{ background: '#f0f2f5', color: 'var(--mudo)' }}>só Pedro</span>
         </div>
         <h1 className="text-[20px] font-bold mt-1" style={{ fontFamily: 'Archivo, sans-serif' }}>Prospecção · Controle</h1>
-        <p className="text-[13px] opacity-80">{aba.sub}</p>
-        <nav aria-label="Abas do Controle" className="flex gap-1.5 flex-wrap mt-2.5">
+        <p className="text-[13px]" style={{ color: 'var(--mudo)' }}>{aba.sub}</p>
+        <nav aria-label="Abas do Controle" className="flex gap-1 overflow-x-auto rbr-sem-barra mt-2 -mx-2">
           {ABAS_CONTROLE.map((a) => (
             <button key={a.id} type="button" onClick={() => ir(a.id)} aria-current={a.id === aba.id ? 'page' : undefined}
-              className="rounded-full px-3 py-1.5 text-[13px] font-semibold"
-              style={a.id === aba.id ? { background: OURO_CLARO, color: MARINHO } : { background: 'rgba(255,255,255,.12)', color: '#fff' }}>{a.nome}</button>
+              className="px-2.5 py-2.5 text-[13px] font-semibold whitespace-nowrap border-b-2"
+              style={a.id === aba.id ? { color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { color: 'var(--mudo)', borderColor: 'transparent' }}>{a.nome}</button>
           ))}
-          <Link to="/prospeccao" className="rounded-full px-3 py-1.5 text-[13px] font-semibold ml-auto" style={{ background: 'rgba(255,255,255,.12)', color: '#fff' }}>Meu dia →</Link>
+          <Link to="/prospeccao" className="px-2.5 py-2.5 text-[13px] font-semibold ml-auto whitespace-nowrap" style={{ color: 'var(--ac-texto)' }}>Meu dia →</Link>
         </nav>
       </div>
       {aba.partes.length > 1 && (
         <div className="flex gap-1.5 flex-wrap" role="tablist" aria-label="Partes">
           {aba.partes.map((p) => (
             <button key={p.id} type="button" role="tab" aria-selected={p.id === parte.id} onClick={() => ir(aba.id, p.id)}
-              className="rounded-full px-3 py-1.5 text-[13px] font-semibold border"
-              style={p.id === parte.id ? { background: NAVY, color: '#fff', borderColor: NAVY } : { background: '#fff', color: NAVY, borderColor: '#e3e6f0' }}>{p.nome}</button>
+              className="rounded-lg px-3 py-1.5 text-[13px] font-medium"
+              style={p.id === parte.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)' } : { color: 'var(--mudo)' }}>{p.nome}</button>
           ))}
         </div>
       )}

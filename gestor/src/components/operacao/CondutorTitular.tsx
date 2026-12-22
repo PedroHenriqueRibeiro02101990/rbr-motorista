@@ -91,7 +91,7 @@ export default function CondutorTitular({ operacaoId, motoristaNome, onSalvo }: 
       </div>
       {erro && <div className="text-xs rounded-lg px-3 py-2" style={{ background: '#fbe3e1', color: '#7d1a12' }}>{erro}</div>}
       <div className="flex justify-end">
-        <button type="button" onClick={() => void salvar()} disabled={!mudou || salvando} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white disabled:opacity-50 disabled:cursor-not-allowed" style={{ background: '#1c2559' }}>
+        <button type="button" onClick={() => void salvar()} disabled={!mudou || salvando} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white disabled:opacity-50 disabled:cursor-not-allowed" style={{ background: 'var(--rbr-navy)' }}>
           {salvando ? 'Salvando…' : 'Salvar condutor e titular'}
         </button>
       </div>

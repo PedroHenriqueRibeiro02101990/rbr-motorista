@@ -4,7 +4,6 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { haQuanto } from '../components/inicio/util'
 import Cotacao from './Cotacao'
-import RelatorioComercial from './RelatorioComercial'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import { numeroServico } from '../lib/numeroServico'
@@ -30,14 +29,13 @@ import {
 // na Operação (saída e baixa). Visual igual ao Funil de Serviços (colunas cinza, cartões brancos).
 
 type Quadro = 'comercial' | 'operacao'
-const CINZA = '#eceef6'
+const CINZA = '#f0f2f5'
 // Tabelas do link do motorista ainda não estão nos tipos gerados do banco (migration 20261202-0100).
 type Resp = { data: unknown; error: { message: string } | null }
 type Q = PromiseLike<Resp> & { in: (k: string, v: string[]) => Q; order: (c: string, o: { ascending: boolean }) => Q; limit: (n: number) => Q }
 const db = supabase as unknown as { from: (t: string) => { select: (c: string) => Q } }
-// Cartão do protótipo: branco, borda fina e faixa dourada à esquerda (verde = ganha, vermelho = perdida).
-const SOMBRA = 'border border-[#e3e6f0] border-l-4 border-l-[#B8863B]'
-const FAIXA: Record<string, string> = { ganha: '#2a8a5a', perdida: '#b44' }
+// Cartão: branco, borda fina, sem faixa colorida. A cor da etapa fica só no pontinho do título da coluna.
+const SOMBRA = 'border border-[color:var(--linha)]'
 const POR_COLUNA = 8
 
 function nomeCliente(c?: { razao_social: string | null; nome_fantasia: string | null } | null) {
@@ -52,15 +50,16 @@ function Coluna({ rotulo, cor, n, trava, perigo, alvo, onSoltar, children }: { r
   const fundo = perigo ? '#fdeceb' : trava ? 'repeating-linear-gradient(135deg, #eef0fa 0 10px, #e4e8f4 10px 20px)' : CINZA
   return (
     <div
-      className="rounded-[14px] p-2 flex flex-col gap-2 min-h-[120px] flex-shrink-0 w-[230px]"
-      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', boxShadow: cor ? `inset 0 4px 0 ${cor}` : undefined, paddingTop: cor ? 12 : undefined, outline: sobre && alvo ? '2px solid #1E2761' : undefined }}
+      className="rounded-[14px] p-2 flex flex-col gap-2 min-h-[120px] flex-shrink-0 w-[230px] lg:w-auto lg:flex-1 lg:min-w-[184px]"
+      style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: sobre && alvo ? '2px solid var(--ac)' : undefined }}
       onDragOver={alvo ? (e) => { e.preventDefault(); setSobre(true) } : undefined}
       onDragLeave={alvo ? () => setSobre(false) : undefined}
       onDrop={alvo ? (e) => { setSobre(false); onSoltar?.(e) } : undefined}
     >
-      <h3 className="flex items-center justify-between px-1.5 pt-1 text-[13px] font-bold" style={{ color: perigo ? '#b42318' : '#1E2761' }}>
-        <span className="truncate">{trava ? '🔒 ' : ''}{rotulo}</span>
-        <span className="text-[11px] font-semibold text-white rounded-full px-2 ml-2" style={{ background: perigo ? '#b42318' : '#1E2761' }}>{n}</span>
+      <h3 className="flex items-center justify-between px-1.5 pt-1 text-[13px] font-bold" style={{ color: perigo ? '#b42318' : 'var(--tinta)' }}>
+        {cor && <span aria-hidden className="w-2 h-2 rounded-full flex-shrink-0 mr-1.5" style={{ background: cor }} />}
+        <span className="truncate flex-1">{trava ? '🔒 ' : ''}{rotulo}</span>
+        <span className="text-[12px] font-semibold ml-2" style={{ color: perigo ? '#b42318' : 'var(--mudo)' }}>{n}</span>
       </h3>
       {children}
     </div>
@@ -72,11 +71,10 @@ function Faixa({ itens }: { itens: { rotulo: string; valor: string; nota?: strin
   return (
     <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5" aria-label="Resumo do Quadro">
       {itens.map((t) => (
-        <div key={t.rotulo} className="rounded-[16px] px-4 py-3 text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#12173D 0%,#1E2761 70%,#2b3680 100%)', boxShadow: '0 6px 18px rgba(18,23,61,.18)' }}>
-          <span aria-hidden className="absolute -right-6 -top-6 w-20 h-20 rounded-full" style={{ background: 'radial-gradient(circle,rgba(211,165,90,.35),transparent 70%)' }} />
-          <div className="text-[11px] font-semibold tracking-wide uppercase" style={{ color: '#aab2dd' }}>{t.rotulo}</div>
-          <div className="text-[24px] leading-tight font-extrabold" style={{ color: t.alerta ? '#ffb4a8' : '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{t.valor}</div>
-          {t.nota && <div className="text-[11px]" style={{ color: '#c9cff0' }}>{t.nota}</div>}
+        <div key={t.rotulo} className="rounded-[12px] px-4 py-3 bg-white border" style={{ borderColor: 'var(--linha)' }}>
+          <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>{t.rotulo}</div>
+          <div className="text-[22px] leading-tight font-bold" style={{ color: t.alerta ? 'var(--rbr-danger)' : 'var(--tinta)', fontFamily: 'Archivo, sans-serif' }}>{t.valor}</div>
+          {t.nota && <div className="text-[11px]" style={{ color: 'var(--mudo)' }}>{t.nota}</div>}
         </div>
       ))}
     </div>
@@ -183,7 +181,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
             return (
               <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={cartoes.length} dica={col.dica} alvo={false} onSoltar={() => undefined}>
                 {cartoes.slice(0, POR_COLUNA).map((a) => (
-                  <div key={a.chave} className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(18,23,61,.14)]`}>
+                  <div key={a.chave} className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(31,36,48,.08)]`}>
                     <button type="button" onClick={() => nav(a.ir)} className="text-left w-full">
                       <b className="block text-[13px] truncate">{a.titulo}</b>
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
@@ -192,7 +190,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                         <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(a.atualizada)}</span>
                       </div>
                     </button>
-                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1 text-white" style={{ background: '#B8863B' }}>+ Nova cotação</button>}
+                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1.5" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>+ Nova cotação</button>}
                   </div>
                 ))}
                 <Mais n={cartoes.length - POR_COLUNA} />
@@ -211,12 +209,11 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     draggable={aberta}
                     onDragStart={(e) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(c.id) }}
                     onDragEnd={() => setArrastando(null)}
-                    className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(18,23,61,.14)] ${aberta ? 'cursor-grab' : ''}`}
-                    style={FAIXA[c.coluna] ? { borderLeftColor: FAIXA[c.coluna] } : undefined}
+                    className={`bg-white rounded-[12px] p-[10px] ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(31,36,48,.08)] ${aberta ? 'cursor-grab' : ''}`}
                   >
                     <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-bold" style={{ color: '#B8863B', fontFamily: 'Archivo, sans-serif' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
+                        <span className="text-[11px] font-medium" style={{ color: 'var(--mudo)' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
                         {c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={gestor ? `Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%` : `Margem ${f.nome}`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
                       </div>
                       <b className="block text-[13px] truncate">{c.cliente}</b>
@@ -225,8 +222,8 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     </button>
                     {aberta && (
                       <div className="flex gap-1.5 mt-2">
-                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ background: '#dff3e8', color: '#1f6e47' }}>Ganha</button>
-                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ background: '#fbe3e3', color: '#9a2a2a' }}>Perdida</button>
+                        <button type="button" onClick={() => mover(c.id, 'ganha')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ border: '1px solid var(--linha)', color: '#1f6e47' }}>Ganha</button>
+                        <button type="button" onClick={() => mover(c.id, 'perdida')} className="flex-1 text-[11px] font-semibold rounded-lg py-1" style={{ border: '1px solid var(--linha)', color: '#9a2a2a' }}>Perdida</button>
                       </div>
                     )}
                   </div>
@@ -266,7 +263,7 @@ function JanelaPerdida({ cartao, onFechar, onFeito }: { cartao: CartaoCom; onFec
         <label className="text-[12px] font-bold" style={{ color: '#4a5275' }}>Por que perdemos?</label>
         <div className="grid grid-cols-2 gap-2">
           {Object.entries(MOTIVO_PERDA_LABEL).map(([k, v]) => (
-            <button key={k} type="button" onClick={() => setMotivo(k)} aria-pressed={motivo === k} className="text-[13px] font-bold rounded-xl px-3 py-2 border text-left" style={motivo === k ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>{v}</button>
+            <button key={k} type="button" onClick={() => setMotivo(k)} aria-pressed={motivo === k} className="text-[13px] font-bold rounded-xl px-3 py-2 border text-left" style={motivo === k ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>{v}</button>
           ))}
         </div>
         <textarea value={detalhe} onChange={(e) => setDetalhe(e.target.value)} rows={3} placeholder="Detalhe (opcional, obrigatório em Outro)" className="border rounded-xl px-3 py-2 text-[13px]" style={{ borderColor: 'var(--rbr-border)' }} />
@@ -356,7 +353,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
   const cartao = (c: CartaoOp) => (
     <button key={c.id} type="button" onClick={() => nav(`/operacoes?op=${c.id}`)} className={`text-left bg-white rounded-xl px-3 py-2.5 ${SOMBRA}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: '#1c2559' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
+        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
         <span className="flex gap-0.5" title={`Fiscal de saída: ${c.pos.fiscalConcluidas} de 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < c.pos.fiscalConcluidas ? '#1a9b57' : '#cfd5e6' }} />)}
         </span>
@@ -413,7 +410,7 @@ function QuadroOperacao({ testes, recarga }: { testes: boolean; recarga: number 
 // ------------------------------------------------------------------ Página
 export default function Quadros() {
   const nav = useNavigate()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   const [papel, setPapel] = useState<string | null>(null)
   const [testes, setTestes] = useState(false)
   const [recarga, setRecarga] = useState(0)
@@ -430,21 +427,13 @@ export default function Quadros() {
     return () => window.clearInterval(t)
   }, [atualizar])
 
-  const [relatorio, setRelatorio] = useState(false)
-  const botao = 'text-[13px] font-semibold px-3.5 py-2 rounded-[10px]'
   return (
     <div className="flex flex-col gap-3 min-w-0">
       {quadro === 'operacao' && <h1 className="text-[22px] leading-tight text-[color:var(--rbr-navy-dark)]">Quadro da Operação</h1>}
-      {quadro === 'comercial' && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <button type="button" onClick={() => nav('/cotacao?nova=1')} className={`${botao} text-white`} style={{ background: '#B8863B' }}>+ Nova cotação</button>
-          <div className="inline-flex rounded-[10px] overflow-hidden bg-white border" style={{ borderColor: '#e3e6f0' }} role="group" aria-label="Vista">
-            {([['colunas', 'Colunas'], ['lista', 'Lista de cotações']] as const).map(([v, r]) => (
-              <button key={v} type="button" onClick={() => setParams({ q: 'comercial', ...(v === 'lista' ? { vista: 'lista' } : {}) })} aria-pressed={(v === 'lista') === lista} className="text-[12px] font-semibold px-3 py-2" style={(v === 'lista') === lista ? { background: '#1E2761', color: '#fff' } : { color: '#6b7090' }}>{r}</button>
-            ))}
-          </div>
-          <span className="flex-1" />
-          <button type="button" onClick={() => setRelatorio(true)} className={`${botao} bg-white border`} style={{ borderColor: '#1E2761', color: '#1E2761' }}>📊 Relatório</button>
+      {quadro === 'comercial' && !lista && (
+        <div className="flex items-center justify-between gap-2">
+          <h1 className="text-[20px] font-bold">Quadro</h1>
+          <button type="button" onClick={() => nav('/cotacao?nova=1')} className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white" style={{ background: 'var(--ac)' }}>+ Nova cotação</button>
         </div>
       )}
       {quadro === 'comercial' && lista ? <Cotacao /> : quadro === 'comercial' ? <QuadroComercial gestor={papel === 'gestor_rbr'} testes={testes} recarga={recarga} /> : <QuadroOperacao testes={testes} recarga={recarga} />}
@@ -453,11 +442,6 @@ export default function Quadros() {
           <label className="flex items-center gap-1.5"><input type="checkbox" checked={testes} onChange={(e) => setTestes(e.target.checked)} /> Mostrar testes</label>
           <button type="button" onClick={atualizar} className="underline">Atualizar</button>
         </div>
-      )}
-      {relatorio && (
-        <PainelSobreposto titulo="Relatório do Comercial" onFechar={() => setRelatorio(false)} largura={760} rodape={false}>
-          <RelatorioComercial />
-        </PainelSobreposto>
       )}
     </div>
   )

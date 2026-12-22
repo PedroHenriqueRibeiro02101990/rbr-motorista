@@ -82,7 +82,7 @@ export default function Financeiro() {
                 onClick={() => ir(a.id)}
                 className="text-[13px] font-semibold px-3 py-2.5 -mb-px border-b-2 whitespace-nowrap"
                 style={{
-                  borderColor: ativa ? 'var(--rbr-gold)' : 'transparent',
+                  borderColor: ativa ? 'var(--rbr-navy)' : 'transparent',
                   color: ativa ? 'var(--rbr-navy-dark)' : 'var(--rbr-muted)',
                 }}
                 aria-current={ativa ? 'page' : undefined}

@@ -11,7 +11,7 @@ export const COLUNAS_COMERCIAL: { id: ColunaComercial; rotulo: string; cor: stri
   { id: 'prospeccao', rotulo: 'Prospecção', cor: '#6b7bd6', dica: 'Empresa reservada, ainda sem conversa' },
   { id: 'conversa', rotulo: 'Em conversa', cor: '#2f9aa8', dica: 'Já conversou: falta criar a cotação' },
   { id: 'novo', rotulo: 'Criar cotação', cor: '#8a93a6', dica: 'Pedido registrado, preço sendo montado' },
-  { id: 'enviada', rotulo: 'Cotação enviada', cor: '#1c2559', dica: 'Enviada há menos de 2 dias' },
+  { id: 'enviada', rotulo: 'Cotação enviada', cor: '#5b7fd6', dica: 'Enviada há menos de 2 dias' },
   { id: 'esperando', rotulo: 'Negociação', cor: '#b0601a', dica: 'Enviada há 2 dias ou mais, sem resposta' },
   { id: 'ganha', rotulo: 'Ganha → operação', cor: '#1a9b57', dica: 'Virou operação (últimos 30 dias)' },
   { id: 'perdida', rotulo: 'Perdida', cor: '#d64545', dica: 'Com motivo (últimos 30 dias)' },
@@ -67,12 +67,12 @@ export type ColunaOperacao =
 export const COLUNAS_OPERACAO: { id: ColunaOperacao; rotulo: string; cor: string; trava?: boolean; dica: string }[] = [
   { id: 'sem_motorista', rotulo: 'Sem motorista', cor: '#8a93a6', dica: 'Falta alocar motorista' },
   { id: 'alocado', rotulo: 'Motorista alocado', cor: '#4a5aa8', dica: 'Motorista definido, fiscal ainda não começou' },
-  { id: 'trava_saida', rotulo: 'Fiscal · saída', cor: '#1c2559', trava: true, dica: 'CT-e, vale-pedágio, CIOT e MDF-e' },
+  { id: 'trava_saida', rotulo: 'Fiscal · saída', cor: '#5b7fd6', trava: true, dica: 'CT-e, vale-pedágio, CIOT e MDF-e' },
   { id: 'liberado', rotulo: 'Liberado para coleta', cor: '#1a9b57', dica: 'Documentos emitidos' },
   { id: 'carregando', rotulo: 'Carregando', cor: '#e0a21c', dica: 'Motorista tocou "Cheguei para carregar"' },
   { id: 'transito', rotulo: 'Em trânsito', cor: '#2f7fd1', dica: 'Saiu com a carga' },
   { id: 'aguardando_canhoto', rotulo: 'Entregue · falta canhoto', cor: '#b0601a', dica: 'Cobrar a foto do canhoto' },
-  { id: 'trava_baixa', rotulo: 'Fiscal · baixa', cor: '#1c2559', trava: true, dica: 'Encerrar o MDF-e' },
+  { id: 'trava_baixa', rotulo: 'Fiscal · baixa', cor: '#5b7fd6', trava: true, dica: 'Encerrar o MDF-e' },
   { id: 'finalizada', rotulo: 'Finalizada', cor: '#1a6b3c', dica: 'Últimos 15 dias' },
 ]
 export const DIAS_FINALIZADAS_NO_QUADRO = 15

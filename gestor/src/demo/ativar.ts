@@ -32,8 +32,24 @@ export async function ativarDemo(): Promise<void> {
     return resp({})
   }
   await supabase.auth.setSession({ access_token: s.jwt, refresh_token: 'demo' })
+  // Só na prévia: o Pedro compara a cor de destaque antes de escolher.
+  const CORES: [string, string, string, string][] = [['Azul', '#2f62d9', '#eef3fe', '#2450b8'], ['Verde', '#0f7b5f', '#e9f6f1', '#0b5f49'], ['Grafite', '#39414f', '#eef0f3', '#2b313c']]
   const faixa = document.createElement('div')
-  faixa.textContent = 'PRÉVIA COM DADOS INVENTADOS · nada é gravado · sem login'
-  faixa.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#B8863B;color:#fff;font:600 12px/1 "IBM Plex Sans",sans-serif;text-align:center;padding:7px 8px;pointer-events:none')
+  faixa.append('Prévia, dados inventados · Cor:')
+  const botoes = CORES.map(([nome, ac, suave, texto]) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = nome
+    b.onclick = () => {
+      const r = document.documentElement.style
+      r.setProperty('--ac', ac); r.setProperty('--ac-suave', suave); r.setProperty('--ac-texto', texto)
+      botoes.forEach((x) => x.setAttribute('style', estilo(x === b, x === b ? ac : '')))
+    }
+    faixa.appendChild(b)
+    return b
+  })
+  const estilo = (on: boolean, cor: string) => `margin-left:6px;padding:5px 10px;border-radius:999px;font:inherit;cursor:pointer;border:1px solid ${on ? cor : '#d5d9e0'};background:${on ? cor : '#fff'};color:${on ? '#fff' : '#1f2430'}`
+  botoes[0].click()
+  faixa.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fff;border-top:1px solid #e6e8ec;color:#687082;font:500 12px/1 "IBM Plex Sans",sans-serif;text-align:center;padding:6px 8px')
   document.body.appendChild(faixa)
 }

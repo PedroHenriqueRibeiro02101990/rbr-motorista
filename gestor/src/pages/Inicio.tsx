@@ -312,7 +312,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
           onClick={() => escolherVisao(f.id)}
           aria-pressed={visao === f.id}
           className="text-[12px] font-bold px-3 py-1.5 rounded-full border"
-          style={visao === f.id ? { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)', boxShadow: '0 1px 3px rgba(28,37,89,0.12)' } : { background: 'transparent', color: 'var(--rbr-muted)', borderColor: 'transparent' }}
+          style={visao === f.id ? { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)', boxShadow: '0 1px 3px rgba(28,37,89,0.12)' } : { background: 'transparent', color: 'var(--rbr-muted)', borderColor: 'transparent' }}
         >
           {f.rotulo}
         </button>
@@ -381,7 +381,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                 <div className="text-[15px] font-extrabold truncate">{x.cliente}</div>
                 <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>{x.rota}</div>
               </div>
-              <Link to={`/operacoes?op=${x.id}`} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white" style={{ background: '#1c2559' }}>Rever e liberar</Link>
+              <Link to={`/operacoes?op=${x.id}`} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white" style={{ background: 'var(--rbr-navy)' }}>Rever e liberar</Link>
             </div>
           ))}
         </section>
@@ -442,7 +442,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                 ['coletas', 'Coletas e entregas'],
               ] as [Aba, string][]
             ).map(([v, l]) => (
-              <button key={v} onClick={() => setAba(v)} className="text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors" style={aba === v ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
+              <button key={v} onClick={() => setAba(v)} className="text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors" style={aba === v ? { background: 'var(--rbr-navy)', color: '#fff' } : { color: '#4a5275' }}>
                 {l}
               </button>
             ))}
@@ -527,7 +527,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                           {c.origem} → {c.destino}
                           {c.motorista ? ` · ${c.motorista}` : ''}
                         </div>
-                        <button type="button" onClick={() => setSel({ tipo: 'viagem', id: c.id })} className={botao} style={{ background: '#1c2559' }}>
+                        <button type="button" onClick={() => setSel({ tipo: 'viagem', id: c.id })} className={botao} style={{ background: 'var(--rbr-navy)' }}>
                           Abrir serviço
                         </button>
                       </div>
@@ -541,7 +541,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                         <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
                           {c.origem} → {c.destino}
                         </div>
-                        <Link to="/operacoes" className={botao} style={{ background: '#1c2559' }}>
+                        <Link to="/operacoes" className={botao} style={{ background: 'var(--rbr-navy)' }}>
                           Escolher motorista
                         </Link>
                       </div>
@@ -552,7 +552,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                           <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COR_SINAL.atencao }} />
                           {naoLidos === 1 ? '1 aviso não lido' : `${naoLidos} avisos não lidos`}
                         </div>
-                        <Link to="/avisos" className={botao} style={{ background: '#1c2559' }}>
+                        <Link to="/avisos" className={botao} style={{ background: 'var(--rbr-navy)' }}>
                           Abrir central de avisos
                         </Link>
                       </div>
@@ -581,7 +581,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                   </div>
                 )}
               </div>
-              <Link to="/operacoes" className="px-5 py-3.5 text-[12px] font-extrabold" style={{ color: '#1c2559' }}>
+              <Link to="/operacoes" className="px-5 py-3.5 text-[12px] font-extrabold" style={{ color: 'var(--rbr-navy)' }}>
                 Ver todas as operações →
               </Link>
             </>

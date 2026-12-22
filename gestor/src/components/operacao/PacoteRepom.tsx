@@ -30,7 +30,7 @@ export default function PacoteRepom({ d }: { d: DetalheOperacao }) {
               <div className="font-bold truncate">{l.valor || <span style={{ color: '#8a91ad' }}>em branco</span>}</div>
               {l.aviso && <div className="text-[11px]" style={{ color: '#7a5200' }}>{l.aviso}</div>}
             </div>
-            <button type="button" disabled={!l.valor} onClick={() => void copiar(l.rotulo, l.valor)} className="text-[11px] font-extrabold px-3 py-1.5 rounded-[10px] border bg-white disabled:opacity-40 disabled:cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
+            <button type="button" disabled={!l.valor} onClick={() => void copiar(l.rotulo, l.valor)} className="text-[11px] font-extrabold px-3 py-1.5 rounded-[10px] border bg-white disabled:opacity-40 disabled:cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
               {copiado === l.rotulo ? 'Copiado' : 'Copiar'}
             </button>
           </div>

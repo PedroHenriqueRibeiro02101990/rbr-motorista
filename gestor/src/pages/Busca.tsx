@@ -107,9 +107,9 @@ export default function Busca() {
           Cada pessoa encontra só o que é da sua função.
         </div>
       </div>
-      <form onSubmit={(e) => void buscar(e)} className="flex items-center gap-2.5 bg-white border-[1.5px] rounded-xl px-3 py-2.5" style={{ borderColor: '#1c2559' }}>
+      <form onSubmit={(e) => void buscar(e)} className="flex items-center gap-2.5 bg-white border-[1.5px] rounded-xl px-3 py-2.5" style={{ borderColor: 'var(--rbr-navy)' }}>
         <input value={texto} onChange={(e) => setTexto(e.target.value)} className="flex-1 min-w-0 outline-none text-[14px] font-semibold bg-transparent" placeholder="Cliente, CNPJ ou cidade (ex.: Santos)" aria-label="Buscar" autoFocus />
-        <button type="submit" disabled={carregando} className="text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] text-white disabled:opacity-60" style={{ background: '#1c2559' }}>
+        <button type="submit" disabled={carregando} className="text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] text-white disabled:opacity-60" style={{ background: 'var(--rbr-navy)' }}>
           {carregando ? 'Buscando…' : 'Buscar'}
         </button>
       </form>
@@ -138,7 +138,7 @@ export default function Busca() {
           )}
         </div>
       )}
-      <div className="rounded-2xl px-4 py-3 text-[12px]" style={{ background: '#eef0fa', color: '#1c2559', border: '1px solid #d5d9e6' }}>
+      <div className="rounded-2xl px-4 py-3 text-[12px]" style={{ background: '#eef0fa', color: 'var(--rbr-navy)', border: '1px solid #d5d9e6' }}>
         <b>O que a busca faz:</b> acha e leva até a tela. Ainda não interpreta frase livre nem responde com IA. Toda a visibilidade é a do banco: a busca não abre brecha.
       </div>
     </div>

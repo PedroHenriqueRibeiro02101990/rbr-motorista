@@ -66,7 +66,7 @@ export default function Avisos() {
             ['resolvidas', 'Resolvidas'],
           ] as const
         ).map(([v, l]) => (
-          <button key={v} type="button" onClick={() => setAba(v)} aria-pressed={aba === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={aba === v ? { background: '#1c2559', color: '#fff' } : { color: '#4a5275' }}>
+          <button key={v} type="button" onClick={() => setAba(v)} aria-pressed={aba === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={aba === v ? { background: 'var(--rbr-navy)', color: '#fff' } : { color: '#4a5275' }}>
             {l}
           </button>
         ))}
@@ -92,7 +92,7 @@ export default function Avisos() {
                   </div>
                   <div className="flex items-center gap-3 mt-1">
                     {i.referencia_id && (
-                      <Link to={`/operacoes?op=${i.referencia_id}`} className="text-[13px] font-bold px-4 py-2 rounded-[10px] text-white" style={{ background: '#1c2559' }}>
+                      <Link to={`/operacoes?op=${i.referencia_id}`} className="text-[13px] font-bold px-4 py-2 rounded-[10px] text-white" style={{ background: 'var(--rbr-navy)' }}>
                         Abrir operação →
                       </Link>
                     )}

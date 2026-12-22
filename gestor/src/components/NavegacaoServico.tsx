@@ -74,7 +74,7 @@ export default function NavegacaoServico({
               className="text-[13px] font-bold px-4 py-1.5 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed"
               style={
                 d.atual
-                  ? { background: '#1c2559', color: '#fff' }
+                  ? { background: 'var(--rbr-navy)', color: '#fff' }
                   : { color: '#4a5275' }
               }
             >

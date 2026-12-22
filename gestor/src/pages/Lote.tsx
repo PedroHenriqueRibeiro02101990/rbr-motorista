@@ -96,7 +96,7 @@ export default function Lote() {
           <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">{titulo}</h1>
           <div className="text-[13px]" style={{ color: '#4a5275' }}>Cada viagem é uma operação com o seu CT-e, CIOT e MDF-e.</div>
         </div>
-        <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-extrabold px-5 py-3 rounded-xl text-white opacity-50 cursor-not-allowed" style={{ background: '#1c2559' }}>
+        <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-extrabold px-5 py-3 rounded-xl text-white opacity-50 cursor-not-allowed" style={{ background: 'var(--rbr-navy)' }}>
           Alocar vários motoristas
         </button>
       </div>
@@ -135,7 +135,7 @@ export default function Lote() {
                   </span>
                   <span className="text-[11px] font-extrabold tabular-nums">{v.feitos} de {v.total}</span>
                 </span>
-                <button type="button" onClick={() => nav(`/operacoes?op=${v.id}`)} className="text-[12px] font-extrabold px-3.5 py-1.5 rounded-[10px] border bg-white justify-self-end" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
+                <button type="button" onClick={() => nav(`/operacoes?op=${v.id}`)} className="text-[12px] font-extrabold px-3.5 py-1.5 rounded-[10px] border bg-white justify-self-end" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
                   {sem ? 'Alocar' : 'Abrir'}
                 </button>
               </div>

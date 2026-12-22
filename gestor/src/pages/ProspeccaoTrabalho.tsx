@@ -12,10 +12,9 @@ import { dispensarSugestao, lerConversa, lerFila, liberar, pedirSugestao, pegar,
 // O Controle (só gestor) fica na engrenagem de Configurações: tela única /controle (Prospecção · Controle).
 const MSG_WA = 'Olá, tudo bem? Aqui é da RBR Cargo, transportadora de carga fechada (truck e carreta). Posso falar com quem cuida do transporte de cargas da empresa?'
 const UFS = ['AC', 'AL', 'AM', 'AP', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MG', 'MS', 'MT', 'PA', 'PB', 'PE', 'PI', 'PR', 'RJ', 'RN', 'RO', 'RR', 'RS', 'SC', 'SE', 'SP', 'TO']
-const NAVY = '#1E2761', OURO = '#B8863B', LINHA = '#e3e6f0', MUDO = '#6b7090'
+const AC = 'var(--ac)', AC_TEXTO = 'var(--ac-texto)', TINTA = 'var(--tinta)', LINHA = 'var(--linha)', MUDO = 'var(--mudo)'
 const cartao = 'bg-white rounded-[14px] border p-3'
 const campo = 'border rounded-[10px] px-2.5 py-2 text-[14px] bg-white'
-const iniciais = (n: string) => n.split(/\s+/).filter((p) => p.length > 2).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || n.slice(0, 2).toUpperCase()
 const notaTxt = (n: number | null) => (n == null ? '—' : (n / 10).toFixed(1).replace('.', ','))
 
 export default function ProspeccaoTrabalho({ acesso }: { acesso: Acesso }) {
@@ -62,24 +61,23 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
     <div className="flex flex-col gap-2.5">
       {erro && <div role="alert" className="rounded-[10px] px-4 py-3 text-sm" style={{ background: '#fdecec', color: '#8a1c1c' }}>{erro}</div>}
       {fila && !fila.horario_ok && <div role="status" className="rounded-[10px] px-4 py-2 text-[13px] font-semibold" style={{ background: '#fbefd6', color: '#8a5f14' }}>Fora do horário de ligar (segunda a sexta, 7h às 21h). Dá para preparar a lista e mandar WhatsApp ou e-mail.</div>}
-      <div className="rounded-[20px] p-4 md:p-5 text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#12173D 0%,#1E2761 65%,#2b3680 100%)', boxShadow: '0 10px 28px rgba(18,23,61,.22)' }}>
-        <span aria-hidden className="absolute -right-10 -top-12 w-44 h-44 rounded-full" style={{ background: 'radial-gradient(circle,rgba(211,165,90,.4),transparent 70%)' }} />
-        <div className="flex items-center gap-2 flex-wrap relative">
-          <h2 className="text-[22px] md:text-[26px] font-extrabold" style={{ fontFamily: 'Archivo, sans-serif' }}>Meu dia</h2>
+      <div className="rounded-[14px] p-4 bg-white border" style={{ borderColor: LINHA }}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <h2 className="text-[20px] font-bold" style={{ fontFamily: 'Archivo, sans-serif' }}>Meu dia</h2>
           {emTeste && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>em teste: só o Pedro vê</span>}
         </div>
-        <p className="text-[13px] mt-0.5 relative" style={{ color: '#c9cff0' }}>As melhores empresas primeiro. Quem pega uma empresa fica com ela reservada.</p>
+        <p className="text-[13px] mt-0.5" style={{ color: MUDO }}>As melhores empresas primeiro. Quem pega uma empresa fica com ela reservada.</p>
         {fila && (
-          <div className="grid grid-cols-3 gap-2 mt-3 relative">
+          <div className="grid grid-cols-3 gap-3 mt-3">
             {([['Reservadas por você', `${fila.reservas_abertas} de ${fila.reservas_max}`], ['Retornos vencidos', String(minhas.filter((m) => retornoVencido(m, agora)).length)], ['Livres na fila', String(livres.length)]] as const).map(([t, v]) => (
-              <div key={t} className="rounded-[12px] px-3 py-2" style={{ background: 'rgba(255,255,255,.08)', border: '1px solid rgba(255,255,255,.12)' }}>
-                <div className="text-[10px] font-semibold uppercase tracking-wide" style={{ color: '#aab2dd' }}>{t}</div>
-                <div className="text-[18px] font-extrabold" style={{ color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{v}</div>
+              <div key={t}>
+                <div className="text-[12px]" style={{ color: MUDO }}>{t}</div>
+                <div className="text-[18px] font-bold" style={{ color: TINTA, fontFamily: 'Archivo, sans-serif' }}>{v}</div>
               </div>
             ))}
           </div>
         )}
-        {fila && <div className="h-1.5 rounded-full mt-3 relative" style={{ background: 'rgba(255,255,255,.15)' }}><div className="h-full rounded-full" style={{ width: `${Math.min(100, (fila.reservas_abertas / Math.max(1, fila.reservas_max)) * 100)}%`, background: 'linear-gradient(90deg,#B8863B,#D3A55A)' }} /></div>}
+        {fila && <div className="h-1 rounded-full mt-3" style={{ background: '#eceef2' }}><div className="h-full rounded-full" style={{ width: `${Math.min(100, (fila.reservas_abertas / Math.max(1, fila.reservas_max)) * 100)}%`, background: AC }} /></div>}
       </div>
       <div className="flex gap-2 flex-wrap items-center">
         <select value={uf} onChange={(e) => setUf(e.target.value)} className={`${campo} rounded-full`} style={{ borderColor: LINHA }} aria-label="Estado">
@@ -94,25 +92,31 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
         {gestor && <label className="text-[13px] flex items-center gap-1.5"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} />Ver a fila de todos</label>}
       </div>
 
-      <div className="flex flex-col gap-2">
-        {linhas.length === 0 && <div className={`${cartao} py-4 text-sm`} style={{ borderColor: LINHA, color: MUDO }}>Nenhuma empresa com esses filtros.</div>}
-        {linhas.map(({ i, minha }, k) => (
-          <button key={i.cnpj} type="button" onClick={() => setAberta(i.cnpj)} className="w-full text-left flex items-center gap-3 p-3 bg-white rounded-[16px] border transition-shadow hover:shadow-[0_8px_20px_rgba(18,23,61,.14)]" style={{ borderColor: minha ? '#D3A55A' : LINHA, borderLeftWidth: 4, borderLeftColor: minha ? OURO : NAVY, boxShadow: '0 1px 3px rgba(18,23,61,.08)' }} data-k={k}>
-            <span className="w-[38px] h-[38px] rounded-full grid place-items-center flex-shrink-0 text-[14px] font-extrabold" style={{ background: NAVY, color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{iniciais(i.empresa)}</span>
-            <span className="flex-1 min-w-0">
-              <b className="block text-[14px] truncate">{i.empresa}</b>
-              <small className="block truncate" style={{ color: MUDO }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento].filter(Boolean).join(' · ')}</small>
-              {minha && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>🔒 {i.responsavel_nome && todos ? `reservada para ${i.responsavel_nome}` : 'reservada para você'}</span>}
-              {minha && retornoVencido(i, agora) && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5 ml-1" style={{ background: '#fbe3e3', color: '#9a2a2a' }}>retorno vencido</span>}
-            </span>
-            <span className="relative w-[46px] h-[46px] rounded-full grid place-items-center flex-shrink-0" aria-label={`Nota ${notaTxt(i.nota)} de 10`} style={{ background: `conic-gradient(${OURO} ${(i.nota ?? 0) * 3.6}deg, #e8eaf3 0)` }}>
-              <span className="w-[36px] h-[36px] rounded-full bg-white grid place-items-center text-[14px] font-extrabold" style={{ color: NAVY, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
-            </span>
-          </button>
-        ))}
+      <div className="bg-white rounded-[14px] border overflow-hidden" style={{ borderColor: LINHA }}>
+        {linhas.length === 0 && <div className="p-4 text-sm" style={{ color: MUDO }}>Nenhuma empresa com esses filtros.</div>}
+        {linhas.map(({ i, minha }, k) => {
+          const vencido = minha && retornoVencido(i, agora)
+          return (
+            <button key={i.cnpj} type="button" onClick={() => setAberta(i.cnpj)} className="w-full text-left flex items-center gap-4 px-4 py-3 transition-colors hover:bg-[#f7f8fa]" style={{ borderTop: k ? `1px solid ${LINHA}` : undefined }}>
+              <span className="w-[38px] flex-shrink-0 text-[17px] font-bold tabular-nums" aria-label={`Nota ${notaTxt(i.nota)} de 10`} style={{ color: (i.nota ?? 0) >= 85 ? AC_TEXTO : TINTA, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
+              <span className="flex-1 min-w-0">
+                <b className="block text-[14px] font-semibold truncate">{i.empresa}</b>
+                <small className="block text-[13px] truncate" style={{ color: MUDO }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento].filter(Boolean).join(' · ')}</small>
+              </span>
+              <span className="hidden md:block flex-1 min-w-0 text-[13px] truncate" style={{ color: MUDO }}>{i.ultima_anotacao ?? ''}</span>
+              <span className="flex gap-1.5 flex-shrink-0 items-center">
+                {vencido && <span className="text-[12px] font-semibold rounded-full px-2.5 py-0.5" style={{ background: '#fbe9e9', color: '#9a2a2a' }}>retorno vencido</span>}
+                {minha
+                  ? <span className={`text-[12px] font-semibold rounded-full px-2.5 py-0.5 ${vencido ? 'hidden md:inline' : ''}`} style={{ background: 'var(--ac-suave)', color: AC_TEXTO }}>{i.responsavel_nome && todos ? i.responsavel_nome : 'Sua'}</span>
+                  : <span className="text-[12px] px-2.5" style={{ color: MUDO }}>Livre</span>}
+                <span aria-hidden style={{ color: '#b4bac6' }}>›</span>
+              </span>
+            </button>
+          )
+        })}
       </div>
       {sel && <Ficha i={sel.i} minha={sel.minha} onFechar={() => setAberta(null)} onPegar={() => void pegarEmpresa(sel.i)} onFeito={() => { setAberta(null); void ler() }} aviso={setMsg} podeEditar={!todos || !sel.i.responsavel_nome} />}
-      {msg && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[10px] text-sm font-semibold text-white z-[60]" style={{ background: NAVY }}>{msg}</div>}
+      {msg && <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[10px] text-sm font-semibold text-white z-[60]" style={{ background: TINTA }}>{msg}</div>}
     </div>
   )
 }
@@ -151,18 +155,17 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   const btn = 'rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-center'
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: 'rgba(18,23,61,.6)' }} onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}>
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: 'rgba(31,36,48,.4)' }} onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}>
       <div className="bg-white w-full max-w-[560px] max-h-[90vh] overflow-auto rounded-t-[18px] md:rounded-[18px] p-4" role="dialog" aria-label={i.empresa}>
-        <div className="-mx-4 -mt-4 mb-3 px-4 pt-4 pb-3 rounded-t-[18px] text-white relative overflow-hidden" style={{ background: 'linear-gradient(135deg,#12173D 0%,#1E2761 70%,#2b3680 100%)' }}>
-          <span aria-hidden className="absolute -right-8 -top-10 w-36 h-36 rounded-full" style={{ background: 'radial-gradient(circle,rgba(211,165,90,.4),transparent 70%)' }} />
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 w-8 h-8 rounded-full text-white" style={{ background: 'rgba(255,255,255,.14)' }}>✕</button>
+        <div className="-mx-4 -mt-4 mb-3 px-4 pt-4 pb-3 relative border-b" style={{ borderColor: LINHA }}>
+          <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 w-8 h-8 rounded-full" style={{ background: '#f0f2f5', color: MUDO }}>✕</button>
           <div className="flex items-center gap-3 relative pr-10">
-            <span className="w-[52px] h-[52px] rounded-full grid place-items-center flex-shrink-0" style={{ background: `conic-gradient(#D3A55A ${(i.nota ?? 0) * 3.6}deg, rgba(255,255,255,.18) 0)` }} aria-label={`Nota ${notaTxt(i.nota)} de 10`}>
-              <span className="w-[42px] h-[42px] rounded-full grid place-items-center text-[15px] font-extrabold" style={{ background: '#12173D', color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
+            <span className="w-[52px] h-[52px] rounded-full grid place-items-center flex-shrink-0" style={{ background: `conic-gradient(var(--ac) ${(i.nota ?? 0) * 3.6}deg, #eceef2 0)` }} aria-label={`Nota ${notaTxt(i.nota)} de 10`}>
+              <span className="w-[45px] h-[45px] rounded-full bg-white grid place-items-center text-[15px] font-bold" style={{ color: TINTA, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
             </span>
             <div className="min-w-0">
-              <h2 className="text-[19px] font-extrabold leading-tight" style={{ fontFamily: 'Archivo, sans-serif' }}>{i.empresa}</h2>
-              <small style={{ color: '#c9cff0' }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento].filter(Boolean).join(' · ')}{minha ? ` · ${rotuloStatus(i.status)}` : ''}</small>
+              <h2 className="text-[18px] font-bold leading-tight" style={{ fontFamily: 'Archivo, sans-serif' }}>{i.empresa}</h2>
+              <small style={{ color: MUDO }}>{[i.municipio && `${i.municipio} ${i.uf ?? ''}`.trim(), i.segmento].filter(Boolean).join(' · ')}{minha ? ` · ${rotuloStatus(i.status)}` : ''}</small>
             </div>
           </div>
         </div>
@@ -175,19 +178,19 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
           {minha && i.ultima_anotacao && <div className="mt-1 text-[13px]"><b>Última anotação:</b> {i.ultima_anotacao}</div>}
         </div>
         {!minha ? (
-          <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: OURO }}>Pegar esta empresa</button>
+          <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: AC }}>Pegar esta empresa</button>
         ) : (<>
           <ConversaSugestao i={i} podeEditar={podeEditar} aviso={aviso} onConversa={setConversa} />
           <div className="grid grid-cols-3 gap-1.5 my-2.5">
-            {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: NAVY }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: NAVY }}>Ligar</span>}
-            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} text-white`} style={{ background: OURO }}>WhatsApp</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: OURO }}>WhatsApp</span>}
-            {mail ? <a href={mail} className={`${btn} border`} style={{ borderColor: NAVY, color: NAVY }}>E-mail</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: NAVY, color: NAVY }}>E-mail</span>}
+            {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
+            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
+            {mail ? <a href={mail} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</span>}
           </div>
           {podeEditar ? (<>
             <b className="text-[13px]">Resultado</b>
             <div className="flex gap-1.5 flex-wrap my-1.5">
               {([...RESULTADOS_LIGACAO.map((r) => r.valor), 'virou_lead'] as Escolha[]).map((v) => (
-                <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: NAVY, color: '#fff', borderColor: NAVY } : { background: '#fff', color: NAVY, borderColor: NAVY }}>{ROTULO_RES[v]}</button>
+                <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: 'var(--ac-suave)', color: AC_TEXTO, borderColor: AC } : { background: '#fff', color: TINTA, borderColor: LINHA }}>{ROTULO_RES[v]}</button>
               ))}
             </div>
             {resultado === 'ligar_depois' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Quando
@@ -197,9 +200,9 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
             {resultado === 'nao_contatar' && <p className="text-[12px] mb-1.5" style={{ color: MUDO }}>A empresa e os telefones dela saem da fila para sempre (LGPD).</p>}
             <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={3} placeholder="Anotação" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
             <div className="flex gap-2 flex-wrap items-center mt-2.5">
-              <button type="button" disabled={ocupado} onClick={() => void salvar()} className={`${btn} text-white disabled:opacity-50`} style={{ background: OURO }}>Salvar</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('whatsapp')()} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Mandei WhatsApp</button>
-              <button type="button" disabled={ocupado} onClick={() => void toque('email')()} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Mandei e-mail</button>
+              <button type="button" disabled={ocupado} onClick={() => void salvar()} className={`${btn} text-white disabled:opacity-50`} style={{ background: AC }}>Salvar</button>
+              <button type="button" disabled={ocupado} onClick={() => void toque('whatsapp')()} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Mandei WhatsApp</button>
+              <button type="button" disabled={ocupado} onClick={() => void toque('email')()} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Mandei e-mail</button>
               <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="text-[12px] underline ml-auto" style={{ color: MUDO }}>Devolver para a fila</button>
             </div>
           </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
@@ -253,7 +256,7 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
       {c.mensagens.length > 0 && (
         <div className="flex flex-col gap-1.5" aria-label="Conversa">
           {c.mensagens.slice(0, 4).reverse().map((m, k) => (
-            <div key={k} className="rounded-[12px] border px-3 py-2 text-[13px]" style={m.direcao === 'nos' ? { background: '#F5F6FA', borderColor: LINHA, marginRight: 24 } : { background: '#fff', borderColor: LINHA, marginLeft: 24 }}>
+            <div key={k} className="rounded-[12px] border px-3 py-2 text-[13px]" style={m.direcao === 'nos' ? { background: '#f7f8fa', borderColor: LINHA, marginRight: 24 } : { background: '#fff', borderColor: LINHA, marginLeft: 24 }}>
               <div className="flex justify-between gap-2 text-[11px] font-semibold" style={{ color: MUDO }}><span>{m.direcao === 'nos' ? 'RBR' : (m.de ?? i.empresa).replace(/<.*>/, '').trim()} · {m.canal === 'email' ? 'e-mail' : m.canal === 'ligacao' ? 'ligação' : m.canal}</span><span>{fmtQuando(m.quando)}</span></div>
               <div className="whitespace-pre-wrap mt-0.5">{m.texto}</div>
             </div>
@@ -261,19 +264,19 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
         </div>
       )}
       {podeEditar && !dispensou && !edit && (
-        <div className="rounded-[14px] border p-3" style={{ borderColor: '#D3A55A', background: 'linear-gradient(180deg,#f8efdc,#fffaf1)' }}>
+        <div className="rounded-[14px] border p-3" style={{ borderColor: 'transparent', background: 'var(--ac-suave)' }}>
           <div className="flex items-start gap-2.5">
-            <span className="w-8 h-8 rounded-full flex-shrink-0 grid place-items-center text-white text-[14px]" style={{ background: `conic-gradient(${OURO},${NAVY},${OURO})` }} aria-hidden>✦</span>
+            <span className="w-8 h-8 rounded-full flex-shrink-0 grid place-items-center text-[14px] bg-white" style={{ color: AC }} aria-hidden>✦</span>
             <div className="min-w-0">
-              <b className="block text-[14px]" style={{ color: NAVY }}>Sugestão do agente{ia ? '' : ' · modelo'}</b>
+              <b className="block text-[14px]" style={{ color: TINTA }}>Sugestão do agente{ia ? '' : ' · modelo'}</b>
               <small className="block" style={{ color: MUDO }}>{porque}</small>
             </div>
           </div>
           <pre className="whitespace-pre-wrap text-[13px] my-2" style={{ fontFamily: 'inherit' }}>{texto}</pre>
           {!ia && <p className="text-[11px] mb-2" style={{ color: MUDO }}>{naFila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : s?.status === 'erro' ? 'A IA não conseguiu escrever desta vez. Este é o texto-modelo; tente "Outra versão".' : 'Este é o texto-modelo. Toque em "Outra versão" para a IA escrever.'}</p>}
           <div className="flex gap-1.5 flex-wrap">
-            <button type="button" onClick={() => setEdit({ assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: NAVY }}>Usar e editar</button>
-            <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: NAVY }}>{naFila ? 'Na fila…' : 'Outra versão'}</button>
+            <button type="button" onClick={() => setEdit({ assunto: modelo.assunto, corpo: texto })} className={`${btn} text-white`} style={{ background: AC }}>Usar e editar</button>
+            <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border bg-white disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>{naFila ? 'Na fila…' : 'Outra versão'}</button>
             <button type="button" onClick={() => void dispensar()} className="text-[12px] underline px-2" style={{ color: MUDO }}>Dispensar</button>
           </div>
         </div>
@@ -283,14 +286,14 @@ function ConversaSugestao({ i, podeEditar, aviso, onConversa }: { i: ItemTrab; p
           <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
           <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={7} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
           <div className="flex gap-1.5 flex-wrap">
-            {mail ? <a href={mail} className={`${btn} text-white`} style={{ background: NAVY }}>Abrir no e-mail</a> : <span className={`${btn} text-white opacity-50`} style={{ background: NAVY }}>Sem e-mail</span>}
-            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} text-white`} style={{ background: OURO }}>Abrir no WhatsApp</a> : <span className={`${btn} text-white opacity-50`} style={{ background: OURO }}>Sem WhatsApp</span>}
-            <button type="button" onClick={() => void navigator.clipboard?.writeText(edit.corpo).then(() => aviso('Texto copiado.'), () => aviso('Não consegui copiar.'))} className={`${btn} border`} style={{ borderColor: LINHA, color: NAVY }}>Copiar</button>
+            {mail ? <a href={mail} className={`${btn} text-white`} style={{ background: AC }}>Abrir no e-mail</a> : <span className={`${btn} text-white opacity-50`} style={{ background: AC }}>Sem e-mail</span>}
+            {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Abrir no WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>Sem WhatsApp</span>}
+            <button type="button" onClick={() => void navigator.clipboard?.writeText(edit.corpo).then(() => aviso('Texto copiado.'), () => aviso('Não consegui copiar.'))} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Copiar</button>
           </div>
           <div className="flex gap-1.5 flex-wrap items-center text-[12px]" style={{ color: MUDO }}>
             Depois de mandar:
-            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('email')} className="underline font-semibold" style={{ color: NAVY }}>registrar e-mail</button>
-            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('whatsapp')} className="underline font-semibold" style={{ color: NAVY }}>registrar WhatsApp</button>
+            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('email')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar e-mail</button>
+            <button type="button" disabled={ocupado} onClick={() => void registrarEnvio('whatsapp')} className="underline font-semibold" style={{ color: AC_TEXTO }}>registrar WhatsApp</button>
             <button type="button" onClick={() => setEdit(null)} className="underline ml-auto">Voltar</button>
           </div>
         </div>

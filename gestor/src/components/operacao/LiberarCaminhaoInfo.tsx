@@ -18,7 +18,7 @@ export default function LiberarCaminhaoInfo() {
             <span className="text-[10px] font-extrabold rounded-full px-2 py-0.5" style={{ background: '#eef0fa' }}>e-mail</span>
           </div>
           <div style={{ color: 'var(--rbr-muted)' }}>Pré-visualização do e-mail (motorista, veículo, saída, previsão, documentos e botão Acompanhar a viagem).</div>
-          <button type="button" disabled className="self-start text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white cursor-not-allowed opacity-50" style={{ background: '#1c2559' }}>Acompanhar a viagem</button>
+          <button type="button" disabled className="self-start text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white cursor-not-allowed opacity-50" style={{ background: 'var(--rbr-navy)' }}>Acompanhar a viagem</button>
           <div className="text-[11px]" style={{ color: '#8a91ad' }}>Ainda não disponível: o aviso por e-mail e o link de acompanhamento do cliente não existem no sistema.</div>
         </div>
       ))}

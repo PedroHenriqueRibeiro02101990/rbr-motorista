@@ -54,9 +54,9 @@ export default function MeusClientes() {
   const q = busca.trim().toLowerCase()
   const lista = linhas.filter((l) => (filtro === 'todos' ? true : filtro === 'ativos' ? !l.reativar : filtro === 'reativar' ? l.reativar : l.novo) && (!q || `${l.c.razao_social ?? ''} ${l.c.nome_fantasia ?? ''}`.toLowerCase().includes(q)))
 
-  const NAVY = '#1E2761', LINHA = '#e3e6f0'
+  const TINTA = 'var(--tinta)', LINHA = 'var(--linha)'
   const pill = (id: Filtro, rotulo: string) => (
-    <button key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="text-[13px] font-semibold px-3.5 py-2 rounded-full border whitespace-nowrap" style={filtro === id ? { background: NAVY, color: '#fff', borderColor: NAVY } : { background: '#fff', color: NAVY, borderColor: LINHA }}>
+    <button key={id} type="button" onClick={() => setFiltro(id)} aria-pressed={filtro === id} className="text-[13px] font-semibold px-3.5 py-2 rounded-full border whitespace-nowrap" style={filtro === id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'transparent' } : { background: '#fff', color: 'var(--mudo)', borderColor: LINHA }}>
       {rotulo} · {cont(id)}
     </button>
   )
@@ -66,7 +66,7 @@ export default function MeusClientes() {
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar cliente" aria-label="Buscar clientes" className="flex-1 min-w-0 text-[14px] bg-white border rounded-[10px] px-2.5 py-2" style={{ borderColor: LINHA }} />
-        <Link to="/cadastros?aba=clientes" className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white whitespace-nowrap" style={{ background: '#B8863B' }}>+ Novo cliente</Link>
+        <Link to="/cadastros?aba=clientes" className="text-[13px] font-semibold px-3.5 py-2 rounded-[10px] text-white whitespace-nowrap" style={{ background: 'var(--ac)' }}>+ Novo cliente</Link>
       </div>
       <div className="flex items-center gap-1.5 overflow-x-auto rbr-sem-barra">
         {pill('todos', 'Todos')}
@@ -75,7 +75,7 @@ export default function MeusClientes() {
         {pill('novos', 'Novos')}
       </div>
       {erro && <div className="text-xs text-[color:var(--rbr-danger)]">{erro}</div>}
-      <div className="bg-white border rounded-[14px] px-3" style={{ borderColor: LINHA, boxShadow: '0 1px 3px rgba(18,23,61,.08)' }}>
+      <div className="bg-white border rounded-[14px] px-3" style={{ borderColor: LINHA }}>
         {clis === null ? (
           <div className="p-8 text-center text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
         ) : lista.length === 0 ? (
@@ -86,16 +86,16 @@ export default function MeusClientes() {
             const zap = soDigitos(l.c.celular_whatsapp)
             return (
               <div key={l.c.id} className="flex items-center gap-2.5 py-2.5" style={{ borderTop: i ? `1px solid ${LINHA}` : undefined }}>
-                <span className="w-[38px] h-[38px] rounded-full grid place-items-center flex-shrink-0 text-[14px] font-extrabold" style={{ background: NAVY, color: '#D3A55A', fontFamily: 'Archivo, sans-serif' }}>{nome[0]?.toUpperCase()}</span>
+                <span className="w-[38px] h-[38px] rounded-full grid place-items-center flex-shrink-0 text-[13px] font-semibold" style={{ background: '#f0f2f5', color: 'var(--mudo)' }}>{nome[0]?.toUpperCase()}</span>
                 <div className="flex-1 min-w-0">
                   <b className="block text-[14px] truncate">{nome}</b>
                   <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{ha(l)}{l.noMes > 0 ? ` · ${formatMoney(l.noMes)} no mês` : ''}</small>
                   {l.reativar && <span className="inline-block text-[11px] font-semibold rounded-full px-2 py-0.5 mt-0.5" style={{ background: '#fbefd6', color: '#8a5f14' }}>sem cotação há mais de 30 dias — reativar</span>}
                 </div>
                 {l.reativar && zap && (
-                  <a href={`https://wa.me/${zap.startsWith('55') ? zap : `55${zap}`}`} target="_blank" rel="noreferrer" className="hidden sm:inline-block text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] border" style={{ borderColor: NAVY, color: NAVY }}>Mensagem</a>
+                  <a href={`https://wa.me/${zap.startsWith('55') ? zap : `55${zap}`}`} target="_blank" rel="noreferrer" className="hidden sm:inline-block text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] border" style={{ borderColor: LINHA, color: TINTA }}>Mensagem</a>
                 )}
-                <button type="button" onClick={() => nav(`/cotacao?nova=1&cliente=${l.c.id}`)} className="text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] text-white whitespace-nowrap" style={{ background: '#B8863B' }}>Nova cotação</button>
+                <button type="button" onClick={() => nav(`/cotacao?nova=1&cliente=${l.c.id}`)} className="text-[12px] font-semibold px-2.5 py-1.5 rounded-[10px] whitespace-nowrap" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>Nova cotação</button>
               </div>
             )
           })

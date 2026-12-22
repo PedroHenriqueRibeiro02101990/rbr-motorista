@@ -75,6 +75,8 @@ export default function PainelPendencias({
 
   if (erro) return null
   if (itens === null) return null
+  // Cotações: sem pendência, a caixa vazia só ocupava a tela.
+  if (itens.length === 0 && modulo === 'cotacoes') return null
 
   // Filtro por tipo (grupo): só aparece quando há mais de um tipo pendente.
   const grupos = [...new Set(itens.map((i) => i.grupo).filter((g): g is string => !!g))]

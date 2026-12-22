@@ -200,7 +200,7 @@ export default function MotoristasSugeridos({
         <div className="flex items-center gap-2 flex-wrap">
           <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar por nome ou cidade" className="border rounded-xl px-3 py-2 text-[13px] bg-white flex-1 min-w-[160px]" style={{ borderColor: 'var(--rbr-border)' }} />
           {([['Aprovados', true], ['Todos', false]] as const).map(([r, v]) => (
-            <button key={r} type="button" onClick={() => setSoAprovados(v)} aria-pressed={soAprovados === v} className="text-[12px] font-bold px-3.5 py-1.5 rounded-full border" style={soAprovados === v ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>{r}</button>
+            <button key={r} type="button" onClick={() => setSoAprovados(v)} aria-pressed={soAprovados === v} className="text-[12px] font-bold px-3.5 py-1.5 rounded-full border" style={soAprovados === v ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>{r}</button>
           ))}
           {['Disponíveis', 'Perto da coleta', 'Com rastreador'].map((r) => (
             <button key={r} type="button" disabled title="Ainda não disponível" className="text-[12px] font-bold px-3.5 py-1.5 rounded-full border bg-white opacity-50 cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)' }}>{r}</button>
@@ -255,7 +255,7 @@ export default function MotoristasSugeridos({
                     onClick={() => setEscolhido(chave)}
                     disabled={!s.apto || !!avisandoId}
                     className="text-[12px] font-bold px-3.5 py-2 rounded-[10px] disabled:cursor-not-allowed whitespace-nowrap border"
-                    style={!s.apto ? { background: '#e9ecf4', color: '#8a91ad', borderColor: '#e9ecf4' } : escolhido === chave ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}
+                    style={!s.apto ? { background: '#e9ecf4', color: '#8a91ad', borderColor: '#e9ecf4' } : escolhido === chave ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}
                   >
                     {!s.apto ? 'Bloqueado' : escolhido === chave ? 'Escolhido' : 'Escolher'}
                   </button>
@@ -303,7 +303,7 @@ export default function MotoristasSugeridos({
                     onClick={() => void avisar(e)}
                     disabled={!e.apto || !!e.ja_avisado_em || !!avisandoId}
                     className="text-[13px] font-extrabold px-4 py-2.5 rounded-xl disabled:cursor-not-allowed"
-                    style={!e.apto || e.ja_avisado_em || avisandoId ? { background: '#e9ecf4', color: '#8a91ad' } : { background: '#1c2559', color: '#fff' }}
+                    style={!e.apto || e.ja_avisado_em || avisandoId ? { background: '#e9ecf4', color: '#8a91ad' } : { background: 'var(--rbr-navy)', color: '#fff' }}
                   >
                     {avisandoId ? 'Abrindo…' : e.ja_avisado_em ? 'Frete já enviado' : 'Enviar frete ao motorista'}
                   </button>

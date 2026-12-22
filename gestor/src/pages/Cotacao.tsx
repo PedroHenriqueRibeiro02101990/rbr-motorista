@@ -11,7 +11,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database, Json } from '@rbr/shared/database.types'
 import { formatMoney, formatDateTime, STATUS_COTACAO_LABEL, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { diasVencida } from '@rbr/shared/regrasFluxo'
-import { IconQuote, IconChevronRight, IconCheck } from '@rbr/shared/icons'
+import { IconChevronRight, IconCheck } from '@rbr/shared/icons'
 import { Obrig } from '@rbr/shared/camposObrigatorios'
 import { parseNFeXml, type EnderecoNFe } from '@rbr/shared/nfeParser'
 import CatalogoCustos from '../components/CatalogoCustos'
@@ -512,11 +512,12 @@ function calcularComposicao(
   }
 }
 
-function statusBadgeBg(status: StatusCotacao): string {
-  if (status === 'convertida') return 'var(--rbr-positive)'
-  if (status === 'perdida') return 'var(--rbr-danger)'
-  if (status === 'enviada') return 'var(--rbr-gold)'
-  return 'var(--rbr-muted)'
+// Selo claro: fundo suave e texto na cor do status.
+function statusSelo(status: StatusCotacao): { background: string; color: string } {
+  if (status === 'convertida') return { background: '#E7F5EC', color: 'var(--rbr-positive)' }
+  if (status === 'perdida') return { background: '#FBE9E9', color: 'var(--rbr-danger)' }
+  if (status === 'enviada') return { background: 'var(--ac-suave)', color: 'var(--ac-texto)' }
+  return { background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }
 }
 
 function margemBadge(margem: number | null, min: number): { bg: string; color: string; label: string } {
@@ -2444,9 +2445,8 @@ export default function Cotacao() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)] flex items-center gap-2">
-          <IconQuote width={26} height={26} style={{ color: 'var(--rbr-gold)' }} />
-          Cotação &amp; Funil
+        <h1 className="text-[20px] font-bold text-[color:var(--rbr-navy-dark)]">
+          Cotações
         </h1>
         <div className="flex items-center gap-2 flex-wrap">
           <label className="flex items-center gap-1.5 text-xs font-semibold text-[color:var(--rbr-muted)]">
@@ -2475,7 +2475,7 @@ export default function Cotacao() {
           <button
             onClick={() => setShowCatalogo((v) => !v)}
             className="text-sm font-bold px-4 py-2 rounded-xl border"
-            style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }}
+            style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy-dark)' }}
           >
             {showCatalogo ? 'Fechar tabela de custos' : 'Tabela de custos'}
           </button>
@@ -2521,8 +2521,8 @@ export default function Cotacao() {
           cabecalho={
             editingId ? (
               <span
-                className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full"
-                style={{ background: statusBadgeBg(editingStatus) }}
+                className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full"
+                style={statusSelo(editingStatus)}
               >
                 {STATUS_COTACAO_LABEL[editingStatus]}
               </span>
@@ -2579,8 +2579,8 @@ export default function Cotacao() {
           )}
 
           {/* Visual aprovado: esteira do status e cartão de preço sempre à vista (só leitura; os campos de edição seguem abaixo) */}
-          <div className="grid gap-3 md:grid-cols-[1fr_minmax(0,380px)] items-start">
-            <div className="flex flex-col gap-2 min-w-0">
+          <div className={editingId ? 'grid gap-3 md:grid-cols-[1fr_minmax(0,380px)] items-start' : 'flex flex-col gap-3'}>
+            <div className={editingId ? 'flex flex-col gap-2 min-w-0' : 'hidden'}>
               {editingId && <PassosCotacao status={editingStatus} />}
               <div className="text-[13px]" style={{ color: '#4a5275' }}>
                 {tituloRota({ ...form, tipo_cotacao: tipoCotacao }) || 'Informe origem e destino abaixo.'}
@@ -2591,6 +2591,7 @@ export default function Cotacao() {
               <QualidadePrecoCard valor={composicao?.valorFinal ?? null} margem={composicao?.margem ?? null} />
             ) : (
             <PrecoCard
+              emLinha={!editingId}
               linhas={[
                 { rotulo: 'Frete do motorista', valor: composicao?.frete ?? null },
                 { rotulo: 'Pedágio', dica: 'histórico da rota', valor: composicao?.pedagio ?? null },
@@ -4855,8 +4856,8 @@ export default function Cotacao() {
                 <div className="flex items-center justify-between mb-2.5 gap-3 flex-wrap">
                   <div className="flex items-center gap-2 flex-wrap">
                     <span
-                      className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full"
-                      style={{ background: statusBadgeBg(c.status) }}
+                      className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full"
+                      style={statusSelo(c.status)}
                     >
                       {STATUS_COTACAO_LABEL[c.status]}
                     </span>
@@ -4872,7 +4873,7 @@ export default function Cotacao() {
                     <IconChevronRight width={16} height={16} style={{ color: 'var(--rbr-muted)' }} />
                   </div>
                 </div>
-                <div className="text-[15px] font-bold mb-1"><span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroServico(c.numero_servico)}</span>{tituloRota(c)}</div>
+                <div className="text-[15px] font-bold mb-1"><span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroServico(c.numero_servico)}</span>{tituloRota(c)}</div>
                 <div className="text-xs text-[color:var(--rbr-muted)]">
                   {c.clienteNome ?? 'Cliente a confirmar'} · criada em {formatDateTime(c.created_at)}
                 </div>

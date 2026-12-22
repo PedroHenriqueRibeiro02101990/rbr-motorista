@@ -105,7 +105,7 @@ async function rodar(browser, nome, vp, rotas) {
     ['4c-ficha-modelo', '/prospeccao', async (p) => { modoConv = 'modelo'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) }],
     ['4d-ficha-na-fila', '/prospeccao', async (p) => { modoConv = 'modelo'; await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(500); await p.getByRole('button', { name: 'Outra versão' }).click(); await p.waitForTimeout(700); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded() }],
     ['5-clientes', '/meus-clientes'],
-    ['6-relatorio', '/quadros?q=comercial', async (p) => { await p.getByText('📊 Relatório').click(); await p.waitForTimeout(800) }],
+    ['6-relatorio', '/relatorio-comercial'],
     ['7-config', '/configuracoes'],
     ['8-lead-cotacao', '/prospeccao', async (p) => {
       await p.getByText('Agro Sul Grãos').first().click(); await p.waitForTimeout(300)
@@ -123,7 +123,7 @@ async function rodar(browser, nome, vp, rotas) {
       ['01-quadro', '/quadros?q=comercial'],
       ['02-lista-de-cotacoes', '/quadros?q=comercial&vista=lista'],
       ['03-nova-cotacao', '/cotacao?nova=1'],
-      ['04-relatorio', '/quadros?q=comercial', async (p) => { await p.getByText('📊 Relatório').click(); await p.waitForTimeout(800) }],
+      ['04-relatorio', '/relatorio-comercial'],
       ['05-meu-dia', '/prospeccao'],
       ['06-ficha-com-sugestao-da-ia', '/prospeccao', async (p) => { modoConv = 'ia'; await cl(p); await p.getByText('Sugestão do agente').scrollIntoViewIfNeeded(); await p.waitForTimeout(200) }],
       ['07-ficha-editar-texto', '/prospeccao', async (p) => { modoConv = 'ia'; await cl(p); await p.getByRole('button', { name: 'Usar e editar' }).click(); await p.waitForTimeout(300); await p.getByLabel('Assunto').scrollIntoViewIfNeeded() }],

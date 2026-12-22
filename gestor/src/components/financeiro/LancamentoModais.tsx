@@ -671,7 +671,7 @@ export function LancamentoForm({
               </button>
             ))}
           </div>
-          <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-gold)', color: '#fff' }}>
+          <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
             {lendoDoc ? 'IA lendo o arquivo…' : 'Preencher com IA a partir de NF/boleto'}
             <input
               type="file"

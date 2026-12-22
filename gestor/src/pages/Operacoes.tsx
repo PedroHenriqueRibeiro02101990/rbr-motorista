@@ -702,7 +702,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         </div>
         <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
           <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#1c2559', color: '#fff' }} aria-current="page">Operação</span>
+          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: 'var(--rbr-navy)', color: '#fff' }} aria-current="page">Operação</span>
           <Link to="/fiscal" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Fiscal</Link>
         </div>
       </div>
@@ -820,11 +820,11 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas">
         {FILAS.map((f) => (
-          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: '#1c2559' }}>
+          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
             {f.rotulo} · <span className="tabular-nums">{contagem[f.id]}</span>
           </button>
         ))}
-        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: '#1c2559' }}>
+        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
           Todas · <span className="tabular-nums">{(operacoes ?? []).length}</span>
         </button>
         <label className="text-xs flex items-center gap-1.5 ml-auto text-[color:var(--rbr-muted)]">
@@ -908,7 +908,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
               >
                 <span className="min-w-0 flex-1">
                   <b className="block text-[15px] truncate text-[color:var(--rbr-navy-dark)]">
-                    <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(op.id)}</span>
+                    <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(op.id)}</span>
                     {op.clienteNome ?? 'Cliente a confirmar'}
                     {ex?.grupo && ex.sequencia != null && (ex.total ?? 1) > 1 ? ` · viagem ${ex.sequencia} de ${ex.total}` : ''}
                   </b>
@@ -948,7 +948,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                       role="button"
                       tabIndex={0}
                       className="text-[12px] font-bold px-4 py-2 rounded-[10px] text-white"
-                      style={{ background: '#1c2559' }}
+                      style={{ background: 'var(--rbr-navy)' }}
                       onClick={async (e) => {
                         e.stopPropagation()
                         const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>).call(supabase, 'assumir_operacao', { p_operacao: op.id })
@@ -959,7 +959,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                       Assumir
                     </span>
                   ) : (
-                    <span className="text-[12px] font-bold px-4 py-2 rounded-[10px] border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Abrir</span>
+                    <span className="text-[12px] font-bold px-4 py-2 rounded-[10px] border bg-white" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Abrir</span>
                   )}
                 </span>
               </button>

@@ -13,7 +13,7 @@ export default function PacoteMotorista({ d }: { d: DetalheOperacao }) {
       <summary className="cursor-pointer px-4 py-3 text-[11px] font-extrabold tracking-[0.08em] text-[color:var(--rbr-muted)]">DOCUMENTOS DO MOTORISTA ({itens.length})</summary>
       <div className="px-4 pb-4 flex flex-col gap-2">
         {itens.map((x) => (
-          <a key={x.tipo} href={x.url_pdf as string} target="_blank" rel="noreferrer" className="flex items-center justify-between text-[13px] font-bold border rounded-xl px-3 py-2" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
+          <a key={x.tipo} href={x.url_pdf as string} target="_blank" rel="noreferrer" className="flex items-center justify-between text-[13px] font-bold border rounded-xl px-3 py-2" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
             <span>{ROTULO[x.tipo]}</span>
             <span className="text-[11px]">Abrir PDF ↗</span>
           </a>

@@ -514,7 +514,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
             </Campo>
             <div className="flex gap-2 flex-wrap">
               <Botao onClick={() => salvarPagamento()}>Salvar</Botao>
-              <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-gold)', color: '#fff' }}>
+              <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
                 {ocupado === 'boleto' ? 'Lendo boleto…' : 'Anexar PDF do boleto (IA lê)'}
                 <input
                   type="file"

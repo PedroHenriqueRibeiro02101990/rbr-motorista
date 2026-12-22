@@ -25,7 +25,7 @@ export function PainelSobreposto({
   // Linhas extras do cabeçalho (resumo, navegação). O cabeçalho rola junto com o painel (não é fixo).
   fixo?: ReactNode
   cartaoProps?: HTMLAttributes<HTMLDivElement>
-  // Modo página (visual aprovado da Cotação): ocupa a área ao lado do menu, sem fundo escuro nem desfoque. O conteúdo e o fechamento são os mesmos.
+  // Modo página (visual aprovado da Cotação): ocupa a tela toda, sem fundo escuro nem desfoque. O conteúdo e o fechamento são os mesmos.
   pagina?: boolean
   children: ReactNode
 }) {
@@ -54,7 +54,7 @@ export function PainelSobreposto({
 
   return (
     <div
-      className={pagina ? 'fixed top-0 right-0 bottom-0 left-0 md:left-[220px] z-30 flex items-start justify-center overflow-y-auto px-0 pt-0 pb-0 md:px-7 md:py-6' : 'fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-0 pt-8 pb-0 md:px-3 md:py-10'}
+      className={pagina ? 'fixed top-0 right-0 bottom-0 left-0 z-30 flex items-start justify-center overflow-y-auto px-0 pt-0 pb-0 md:px-7 md:py-6' : 'fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-0 pt-8 pb-0 md:px-3 md:py-10'}
       style={pagina ? { background: 'var(--rbr-canvas)' } : { background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
     >
       <div

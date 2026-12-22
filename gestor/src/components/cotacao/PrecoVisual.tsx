@@ -10,7 +10,7 @@ export const MARGEM_VERDE_DE = 0.4 / 1.4
 const TOL = 0.0005 // arredondamento em centavos
 
 export function faixaDaMargem(m: number | null): { nome: 'vermelho' | 'amarelo' | 'verde' | null; cor: string; fundo: string } {
-  if (m == null) return { nome: null, cor: '#6b7390', fundo: '#eef0fa' }
+  if (m == null) return { nome: null, cor: '#6b7390', fundo: '#f0f2f5' }
   if (m < MARGEM_VERMELHO_ATE - TOL) return { nome: 'vermelho', cor: '#b42318', fundo: '#fbe3e1' }
   if (m < MARGEM_VERDE_DE - TOL) return { nome: 'amarelo', cor: '#7a5200', fundo: '#fff0d6' }
   return { nome: 'verde', cor: '#1a6b3c', fundo: '#d6ecdf' }
@@ -49,7 +49,29 @@ export function FaixaMargem({ margem, piso }: { margem: number | null; piso?: nu
 
 export type LinhaPreco = { rotulo: string; dica?: string; valor: number | null; verde?: boolean }
 
-export function PrecoCard({ linhas, valorCliente, margem, piso }: { linhas: LinhaPreco[]; valorCliente: number | null; margem: number | null; piso?: number | null }) {
+export function PrecoCard({ linhas, valorCliente, margem, piso, emLinha }: { linhas: LinhaPreco[]; valorCliente: number | null; margem: number | null; piso?: number | null; emLinha?: boolean }) {
+  // Cotação nova: a conta numa faixa só, no topo, para o formulário começar logo abaixo.
+  if (emLinha) {
+    const f = faixaDaMargem(margem)
+    return (
+      <div className="bg-white border rounded-2xl px-5 py-3.5 flex items-center gap-x-7 gap-y-3 flex-wrap" style={{ borderColor: 'var(--rbr-border)' }} aria-label="Preço">
+        {linhas.map((l) => (
+          <div key={l.rotulo} title={l.dica}>
+            <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>{l.rotulo.replace(' sobre o valor final', '')}</div>
+            <div className="text-[15px] font-semibold tabular-nums">{l.valor == null ? '—' : formatMoney(l.valor)}</div>
+          </div>
+        ))}
+        <div>
+          <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Lucro líquido{piso != null ? ` (mínimo ${(piso * 100).toFixed(0)}%)` : ''}</div>
+          <div className="text-[15px] font-semibold tabular-nums" style={{ color: margem == null ? undefined : f.cor }}>{margem == null ? '—' : `${(margem * 100).toFixed(1).replace('.', ',')}% · ${f.nome}`}</div>
+        </div>
+        <div className="md:ml-auto md:text-right">
+          <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Valor para o cliente</div>
+          <div className="text-[22px] leading-tight font-bold tabular-nums">{valorCliente == null ? 'R$ —' : formatMoney(valorCliente)}</div>
+        </div>
+      </div>
+    )
+  }
   return (
     <div className="bg-white border rounded-2xl p-5 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
       <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>
@@ -69,10 +91,10 @@ export function PrecoCard({ linhas, valorCliente, margem, piso }: { linhas: Linh
         ))}
       </div>
       <div className="rounded-xl px-4 py-3 flex items-center justify-between" style={{ background: '#eef0fa' }}>
-        <span className="text-[13px] font-bold" style={{ color: '#1c2559' }}>
+        <span className="text-[13px] font-bold" style={{ color: 'var(--rbr-navy)' }}>
           Valor para o cliente
         </span>
-        <span className="text-[26px] font-extrabold tabular-nums" style={{ color: '#1c2559' }}>
+        <span className="text-[26px] font-extrabold tabular-nums" style={{ color: 'var(--rbr-navy)' }}>
           {formatMoney(valorCliente)}
         </span>
       </div>
@@ -104,7 +126,7 @@ export function PassosCotacao({ status }: { status: string }) {
           {i > 0 && <span className="w-4 h-0.5" style={{ background: i <= atual ? '#1a9b57' : '#d5d9e6' }} />}
           <span
             className="text-[12px] font-extrabold rounded-full px-3 py-1.5 border"
-            style={i < atual ? { background: '#1a9b57', color: '#fff', borderColor: '#1a9b57' } : i === atual ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
+            style={i < atual ? { background: '#1a9b57', color: '#fff', borderColor: '#1a9b57' } : i === atual ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
           >
             {i < atual ? '✓ ' : ''}
             {p.rotulo}
@@ -138,7 +160,7 @@ export function ValidadeCard({ criadaEm, validadeDias }: { criadaEm: string | nu
       <div className="h-1.5 rounded-full" style={{ background: '#e9ecf4' }}>
         <div className="h-1.5 rounded-full" style={{ width: `${pct}%`, background: restam <= 2 ? '#d64545' : '#e0a21c' }} />
       </div>
-      <button type="button" disabled title="Ainda não disponível" className="self-start text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] border opacity-50 cursor-not-allowed mt-1" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>
+      <button type="button" disabled title="Ainda não disponível" className="self-start text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] border opacity-50 cursor-not-allowed mt-1" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
         Renovar por 7 dias · ainda não disponível
       </button>
     </div>
@@ -260,8 +282,8 @@ export function AprovacaoPrecoCard({ preco, sugerido, margem }: { preco: number 
         <div className="text-[13px]" style={{ color: '#8a91ad' }}>Explique o motivo para o gestor aprovar.</div>
       </div>
       <div className="flex gap-2">
-        <button type="button" disabled className="flex-1 text-[13px] font-extrabold px-4 py-2.5 rounded-xl text-white cursor-not-allowed opacity-50" style={{ background: '#1c2559' }}>Enviar ao gestor</button>
-        <button type="button" disabled className="text-[13px] font-extrabold px-4 py-2.5 rounded-xl border cursor-not-allowed opacity-50" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Aprovar</button>
+        <button type="button" disabled className="flex-1 text-[13px] font-extrabold px-4 py-2.5 rounded-xl text-white cursor-not-allowed opacity-50" style={{ background: 'var(--rbr-navy)' }}>Enviar ao gestor</button>
+        <button type="button" disabled className="text-[13px] font-extrabold px-4 py-2.5 rounded-xl border cursor-not-allowed opacity-50" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Aprovar</button>
         <button type="button" disabled className="text-[13px] font-extrabold px-4 py-2.5 rounded-xl border cursor-not-allowed opacity-50" style={{ borderColor: '#f2c4c0', color: '#b42318' }}>Recusar</button>
       </div>
       <div className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>Ainda não disponível: o pedido de aprovação e a conversa com o gestor não existem no sistema. A cotação continua podendo ser salva e enviada como hoje.</div>
@@ -281,8 +303,8 @@ export function EnviarPropostaCard({ para, rota, valor }: { para: string | null;
       <div className={off}><div className="text-[10px]">Assunto</div><div className="text-[13px] font-extrabold" style={{ color: '#8a91ad' }}>Proposta de frete {rota} · RBR Cargo</div></div>
       <div className={off + ' text-[12px]'} style={{ color: '#8a91ad' }}>Segue a proposta para o transporte {rota}, {formatMoney(valor)}. Para aceitar, é só clicar no botão do e-mail.</div>
       <div className="flex gap-2 flex-wrap">
-        <button type="button" disabled className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white cursor-not-allowed opacity-50" style={{ background: '#1c2559' }}>Enviar por e-mail</button>
-        <button type="button" disabled className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] border cursor-not-allowed opacity-50" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Baixar PDF da proposta</button>
+        <button type="button" disabled className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] text-white cursor-not-allowed opacity-50" style={{ background: 'var(--rbr-navy)' }}>Enviar por e-mail</button>
+        <button type="button" disabled className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] border cursor-not-allowed opacity-50" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Baixar PDF da proposta</button>
       </div>
       <div className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>Ainda não disponível: e-mail próprio e PDF da proposta. Use o link de aceite e o envio por WhatsApp.</div>
     </div>
@@ -297,7 +319,7 @@ export function QualidadePrecoCard({ valor, margem }: { valor: number | null; ma
   return (
     <div className="bg-white border rounded-2xl p-5 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
       <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>PREÇO PARA O CLIENTE</div>
-      <div className="rounded-xl px-4 py-3 text-center text-[30px] font-extrabold tabular-nums" style={{ background: '#eef0fa', color: '#1c2559' }}>{formatMoney(valor)}</div>
+      <div className="rounded-xl px-4 py-3 text-center text-[30px] font-extrabold tabular-nums" style={{ background: '#eef0fa', color: 'var(--rbr-navy)' }}>{formatMoney(valor)}</div>
       <div className="flex items-center justify-between text-[13px]">
         <span style={{ color: '#4a5275' }}>Qualidade do preço</span>
         <span className="text-[12px] font-extrabold rounded-full px-3 py-1" style={{ background: f.fundo, color: f.cor }}>● {rotulo}</span>

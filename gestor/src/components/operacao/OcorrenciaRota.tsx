@@ -80,7 +80,7 @@ export default function OcorrenciaRota({ operacaoId }: { operacaoId: string }) {
         <div className="flex items-center gap-2 flex-wrap">
           <div className="w-full flex flex-col gap-1.5" role="group" aria-label="Tipo da ocorrência">
             {TIPOS.map((t) => (
-              <button key={t.id} type="button" disabled={ocupado} onClick={() => setTipo(t.id)} aria-pressed={tipo === t.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left" style={tipo === t.id ? { borderColor: '#1c2559', background: '#eef0fa' } : { borderColor: 'var(--rbr-border)', background: '#fff' }}>
+              <button key={t.id} type="button" disabled={ocupado} onClick={() => setTipo(t.id)} aria-pressed={tipo === t.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left" style={tipo === t.id ? { borderColor: 'var(--rbr-navy)', background: '#eef0fa' } : { borderColor: 'var(--rbr-border)', background: '#fff' }}>
                 <b className="text-[13px]">{t.rotulo}</b>
                 <span className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>{CONSEQUENCIA[t.id]}</span>
               </button>

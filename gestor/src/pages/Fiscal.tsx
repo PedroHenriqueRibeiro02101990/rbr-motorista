@@ -1472,16 +1472,16 @@ export default function Fiscal() {
         <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
           <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
           <Link to="/operacoes" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Operação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#1c2559', color: '#fff' }} aria-current="page">Fiscal</span>
+          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: 'var(--rbr-navy)', color: '#fff' }} aria-current="page">Fiscal</span>
         </div>
       </div>
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal">
         {FILAS_FISCAL.map((f) => (
-          <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>
+          <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
             {f.rotulo} · {contFiscal(f.id)}
           </button>
         ))}
-        <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { background: '#fff', color: '#1c2559', borderColor: 'var(--rbr-border)' }}>
+        <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
           Todas · {lista.length}
         </button>
         <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white opacity-50 cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)' }}>Cancelamentos</button>
@@ -1632,7 +1632,7 @@ export default function Fiscal() {
                       )
                     }
                     className="text-[12px] font-bold px-4 py-1.5 rounded-[10px]"
-                    style={(o.status as string) === 'aguardando_liberacao_fiscal' ? { background: '#1c2559', color: '#fff' } : { background: '#fff', color: '#1c2559', border: '1px solid var(--rbr-border)' }}
+                    style={(o.status as string) === 'aguardando_liberacao_fiscal' ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}
                   >
                     Abrir
                   </button>

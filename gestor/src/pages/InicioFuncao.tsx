@@ -173,7 +173,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
     </div>
   )
   const btn = (rotulo: string, para: string, cheio: boolean) => (
-    <button type="button" onClick={() => nav(para)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] flex-shrink-0" style={cheio ? { background: '#1c2559', color: '#fff' } : { background: '#fff', color: '#1c2559', border: '1px solid var(--rbr-border)' }}>
+    <button type="button" onClick={() => nav(para)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] flex-shrink-0" style={cheio ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}>
       {rotulo}
     </button>
   )
@@ -264,7 +264,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
             {paraAssumir.length > 0 && linhaLista(`${paraAssumir.length} para assumir`, prox ? `a primeira coleta é ${quando(prox.coleta_prevista)}` : 'sem data de coleta', btn('Assumir', '/operacoes?fila=para_assumir', true))}
             {semSinal.slice(0, 3).map((c) => linhaLista(`${c.origem} → ${c.destino} sem sinal`, c.ultima ? `última posição ${haQuanto(c.ultima.em)}` : 'sem posição', null))}
             {devolvidas.length + paraAssumir.length + semSinal.length === 0 && <div className="px-4 py-6 text-[13px]" style={{ color: 'var(--rbr-muted)', borderTop: '1px solid #eef0f5' }}>Nada precisa de você agora.</div>}
-            <div className="px-4 py-3 text-[11px] font-bold" style={{ color: '#1c2559', borderTop: '1px solid #eef0f5' }}>
+            <div className="px-4 py-3 text-[11px] font-bold" style={{ color: 'var(--rbr-navy)', borderTop: '1px solid #eef0f5' }}>
               Só o gestor vê o ranking da equipe
             </div>
           </div>
@@ -375,7 +375,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
             </span>
           </div>
           <div className="h-2 rounded-full" style={{ background: '#e9ecf4' }}>
-            <div className="h-2 rounded-full" style={{ width: `${metaVendas ? Math.min(100, (vendidoMes / Number(metaVendas)) * 100) : 0}%`, background: '#1c2559' }} />
+            <div className="h-2 rounded-full" style={{ width: `${metaVendas ? Math.min(100, (vendidoMes / Number(metaVendas)) * 100) : 0}%`, background: 'var(--rbr-navy)' }} />
           </div>
           {!metaVendas && <div className="text-[10px]" style={{ color: '#8a91ad' }}>Meta de vendas ainda não definida pelo gestor.</div>}
         </div>
@@ -407,7 +407,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
                       ● {preco}
                     </span>
                   )}
-                  <button type="button" disabled title="Ainda não disponível: o lembrete ao cliente não existe no sistema" className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] opacity-50 cursor-not-allowed" style={{ background: '#1c2559', color: '#fff' }}>
+                  <button type="button" disabled title="Ainda não disponível: o lembrete ao cliente não existe no sistema" className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] opacity-50 cursor-not-allowed" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
                     Enviar lembrete
                   </button>
                   {btn('Abrir', '/cotacao', false)}
@@ -445,7 +445,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
                       {formatMoney(k?.valor_total ?? null)}
                     </div>
                   </div>
-                  <span className="text-[11px] font-extrabold rounded-full px-3 py-1.5 whitespace-nowrap" style={{ background: '#eef0fa', color: '#1c2559' }}>
+                  <span className="text-[11px] font-extrabold rounded-full px-3 py-1.5 whitespace-nowrap" style={{ background: '#eef0fa', color: 'var(--rbr-navy)' }}>
                     {STATUS_OPERACAO_LABEL[x.status] ?? x.status}
                   </span>
                 </div>
