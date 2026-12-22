@@ -50,8 +50,16 @@ const MINHAS = [
   item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }),
   item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'ligar_depois', retornar_em: h(1), ultima_anotacao: 'Falar com o Renato, da expedição.' }),
 ]
+const MSGS_OUTRAS = []
+const LIVRES = [
+  item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74),
+  item('6', 'Moinho Campo Largo', 'Campo Largo', 'PR', 'Alimentos', 82), item('7', 'Papel e Embalagem Itu', 'Itu', 'SP', 'Indústria', 80), item('8', 'Fertilizantes Rondon', 'Rondonópolis', 'MT', 'Agro', 77), item('9', 'Tintas Diadema', 'Diadema', 'SP', 'Química', 71),
+]
+const tirar = (lista, cnpj) => { const k = lista.findIndex((x) => x.cnpj === cnpj); return k < 0 ? null : lista.splice(k, 1)[0] }
 export const RPC = {
-  prospeccao_trab_conversa: () => ({
+  prospeccao_trab_pegar: (a) => { const e = tirar(LIVRES, a.p_cnpj); if (!e) return { ok: false, motivo: 'indisponivel', com: null }; MINHAS.push(Object.assign(e, { status: 'reservada', tentativas: 0 })); return { ok: true } },
+  prospeccao_trab_liberar: (a) => { const e = tirar(MINHAS, a.p_cnpj); if (e) LIVRES.push(Object.assign(e, { status: 'livre' })); return null },
+  prospeccao_trab_conversa: (a) => a.p_cnpj !== '3' ? { mensagens: MSGS_OUTRAS.filter((m) => m.cnpj === a.p_cnpj).reverse(), sugestao: null } : ({
     mensagens: [...MSGS].reverse(),
     sugestao: modoConv === 'ia' ? { id: 's1', status: 'ok', criado_em: h(1), motivo: 'Pediu cotação: pede só o que falta, no máximo 2 perguntas.', texto: 'Fechou, Carla!\n\nPara já te devolver a cotação certinha, me confirma só:\n1) Endereço de coleta em Londrina e porto de entrega em Santos;\n2) Valor aproximado da mercadoria e o CNPJ.\n\nSe preferir, me chama no WhatsApp.' }
       : modoConv === 'fila' ? { id: 's2', status: 'pendente', criado_em: h(0), motivo: null, texto: null } : null,
@@ -59,6 +67,12 @@ export const RPC = {
   prospeccao_trab_pedir_sugestao: () => { modoConv = 'fila'; return { id: 's2', status: 'pendente' } },
   prospeccao_trab_envio_estado: () => ({ ligado: true, teste: false, de: 'pedro@rbrcargo.com.br', tem_senha: true }),
   prospeccao_trab_registrar: (a) => {
+    if (a.p_cnpj !== '3' && a.p_anotacao) MSGS_OUTRAS.push({ cnpj: a.p_cnpj, quando: h(0), direcao: 'nos', canal: a.p_canal, de: null, texto: a.p_anotacao })
+    const minha = MINHAS.find((x) => x.cnpj === a.p_cnpj)
+    if (minha && a.p_resultado !== 'ligar_depois') minha.tentativas = (minha.tentativas ?? 0) + 1
+    if (minha && a.p_resultado === 'atendeu') Object.assign(minha, { status: 'atendeu', retornar_em: null })
+    if (minha && a.p_resultado === 'sem_resposta') Object.assign(minha, { status: 'ligar_depois', retornar_em: h(-48) })
+    if (['sem_interesse', 'telefone_errado', 'nao_contatar'].includes(a.p_resultado)) tirar(MINHAS, a.p_cnpj)
     const t = QUADRO.find((x) => x.cnpj === a.p_cnpj)
     if (t && a.p_resultado === 'atendeu') t.status = 'atendeu'
     if (a.p_resultado === 'ligar_depois') {
@@ -83,15 +97,13 @@ export const RPC = {
   prospeccao_trab_resumo: () => ({ dias: 7, base: { total: 66652, livres_agora: 61890, nao_contatar: 112 }, funil: { virou_lead: 3 },
     por_pessoa: [{ pessoa_id: 'a', nome: 'Pedro', ligacoes: 31, whatsapp: 12, emails: 9, atendeu: 11, sem_interesse: 6, reservas_abertas: 14, leads: 2 }, { pessoa_id: 'b', nome: 'José Carlos', ligacoes: 24, whatsapp: 8, emails: 14, atendeu: 7, sem_interesse: 4, reservas_abertas: 9, leads: 1 }] }),
   prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
-  prospeccao_trab_fila: () => ({
-    horario_ok: true, reservas_abertas: 2, reservas_max: 30,
-    minhas: MINHAS,
-    livres: [item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74)],
+  prospeccao_trab_fila: (a) => ({
+    horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS, livres: LIVRES.filter((x) => (!a.p_uf || x.uf === a.p_uf) && (!a.p_cidade || x.municipio.toLowerCase() === a.p_cidade.trim().toLowerCase()) && (!a.p_segmento || x.segmento === a.p_segmento)),
   }),
 }
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
 export const FUNCOES = {
-  'prospeccao-enviar-ficha': (a) => { MSGS.push({ quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
+  'prospeccao-enviar-ficha': (a) => { const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
 }
 /** Ao fechar a cotação o banco cria a operação; aqui é a mesma coisa, só na memória da aba. */
 export function aoGravar(tabela, linha) {

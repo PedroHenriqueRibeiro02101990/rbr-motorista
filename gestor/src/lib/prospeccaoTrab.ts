@@ -71,6 +71,36 @@ export function textoRetorno(i: { status: string; retornar_em?: string | null },
   return { texto: `Ligar ${quando} às ${hora}`, tom: dias === 0 ? 'hoje' : 'futuro' }
 }
 
+/** Um passo do trabalho em sequência: a empresa e por que ela veio agora. */
+export type PassoDia = { item: ItemTrab; minha: boolean; motivo: string; tipo: 'retorno' | 'reservada' | 'nova' }
+
+/**
+ * A ordem em que o sistema entrega os leads: 1) retorno marcado que chegou a hora (o mais atrasado primeiro);
+ * 2) empresa já reservada para a pessoa e ainda sem contato; 3) a melhor nota livre da fila. `pulados` são os que a pessoa pulou nesta rodada.
+ * Já contatadas sem retorno marcado não voltam aqui: ficam no Quadro, em "Em conversa".
+ */
+export function ordemDoDia(f: Pick<FilaTrab, 'minhas' | 'livres'>, pulados: ReadonlySet<string>, agora: Date): PassoDia[] {
+  const nota = (a: ItemTrab, b: ItemTrab) => (b.nota ?? -1) - (a.nota ?? -1)
+  const nv = (i: ItemTrab) => (i.nota == null ? '' : ` (nota ${(i.nota / 10).toFixed(1).replace('.', ',')})`)
+  const minhas = f.minhas.filter((i) => !pulados.has(i.cnpj))
+  const deMinhas = new Set(f.minhas.map((i) => i.cnpj))
+  return [
+    ...minhas.filter((i) => retornoVencido(i, agora)).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
+      .map((item): PassoDia => ({ item, minha: true, tipo: 'retorno', motivo: textoRetorno(item, agora)!.texto })),
+    ...minhas.filter((i) => i.status === 'reservada' && !i.tentativas).sort(nota)
+      .map((item): PassoDia => ({ item, minha: true, tipo: 'reservada', motivo: `Reservada para você${nv(item)}` })),
+    ...f.livres.filter((i) => !pulados.has(i.cnpj) && !deMinhas.has(i.cnpj)).sort(nota)
+      .map((item): PassoDia => ({ item, minha: false, tipo: 'nova', motivo: `Melhor nota livre da fila${nv(item)}` })),
+  ]
+}
+
+/** O caminho sugerido agora: ligar no horário; fora dele (ou sem telefone), WhatsApp e depois e-mail. */
+export function canalSugerido(i: ItemTrab, horarioOk: boolean): 'ligacao' | 'whatsapp' | 'email' {
+  if (horarioOk && telefoneNacional(i.telefone ?? i.whatsapp)) return 'ligacao'
+  if (telefoneNacional(i.whatsapp)) return 'whatsapp'
+  return i.email ? 'email' : 'ligacao'
+}
+
 /** Data no formato do campo datetime-local, na hora de quem usa. */
 export function paraCampo(d: Date): string {
   const p = (n: number) => String(n).padStart(2, '0')

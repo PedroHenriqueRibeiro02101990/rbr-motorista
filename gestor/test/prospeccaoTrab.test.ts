@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio } from '../src/lib/prospeccaoTrab.ts'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio, ordemDoDia, canalSugerido } from '../src/lib/prospeccaoTrab.ts'
 
 test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
   assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
@@ -81,4 +81,27 @@ test('atalhos do retorno pulam o fim de semana e o campo usa a hora local', () =
   const util = atalhosRetorno(sexta).find((a) => a.rotulo === 'Próximo dia útil')!.quando
   assert.equal(util.getDate(), 21); assert.equal(util.getDay(), 1)
   assert.equal(paraCampo(new Date(2026, 0, 5, 9, 7)), '2026-01-05T09:07')
+})
+
+test('ordem do dia: retorno que venceu, depois reservada sem contato, depois a melhor livre', () => {
+  const agora = new Date('2026-12-22T15:00:00-03:00')
+  const e = (cnpj: string, nota: number, x: Partial<ItemTrab> = {}) => ({ cnpj, empresa: cnpj, nota, status: 'livre', telefone: '1133334444', whatsapp: null, email: null, ...x }) as ItemTrab
+  const minhas = [
+    e('reservada', 70, { status: 'reservada', tentativas: 0 }),
+    e('ja-falei', 99, { status: 'reservada', tentativas: 1 }),
+    e('em-conversa', 98, { status: 'atendeu', tentativas: 1 }),
+    e('retorno-futuro', 97, { status: 'ligar_depois', retornar_em: '2026-12-22T16:00:00-03:00' }),
+    e('retorno-hoje', 60, { status: 'ligar_depois', retornar_em: '2026-12-22T14:00:00-03:00' }),
+    e('retorno-velho', 50, { status: 'ligar_depois', retornar_em: '2026-12-20T09:00:00-03:00' }),
+  ]
+  const livres = [e('livre-80', 80), e('livre-90', 90), e('reservada', 70)]
+  assert.deepEqual(ordemDoDia({ minhas, livres }, new Set(), agora).map((p) => p.item.cnpj), ['retorno-velho', 'retorno-hoje', 'reservada', 'livre-90', 'livre-80'])
+  assert.deepEqual(ordemDoDia({ minhas, livres }, new Set(['retorno-velho', 'reservada', 'livre-90']), agora).map((p) => p.item.cnpj), ['retorno-hoje', 'livre-80'])
+})
+
+test('canal sugerido: liga no horário; fora dele WhatsApp, depois e-mail', () => {
+  const i = { telefone: '1133334444', whatsapp: '11988887777', email: 'a@b.com' } as ItemTrab
+  assert.equal(canalSugerido(i, true), 'ligacao')
+  assert.equal(canalSugerido(i, false), 'whatsapp')
+  assert.equal(canalSugerido({ ...i, whatsapp: null }, false), 'email')
 })

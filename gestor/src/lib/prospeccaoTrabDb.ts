@@ -11,8 +11,8 @@ export async function lerAcesso(): Promise<Acesso> {
   if (error) return { papel: null, em_teste: false } // função ainda não aplicada ou sem sessão: não mostra nada
   return data as Acesso
 }
-export async function lerFila(f: { uf?: string; cidade?: string; segmento?: string; todos?: boolean }): Promise<FilaTrab> {
-  const { data, error } = await db.rpc('prospeccao_trab_fila', { p_uf: f.uf || null, p_cidade: f.cidade || null, p_segmento: f.segmento || null, p_limite: 20, p_todos: !!f.todos })
+export async function lerFila(f: { uf?: string; cidade?: string; segmento?: string; todos?: boolean; limite?: number }): Promise<FilaTrab> {
+  const { data, error } = await db.rpc('prospeccao_trab_fila', { p_uf: f.uf || null, p_cidade: f.cidade || null, p_segmento: f.segmento || null, p_limite: Math.min(50, f.limite ?? 20), p_todos: !!f.todos })
   falha(error)
   return data as FilaTrab
 }
