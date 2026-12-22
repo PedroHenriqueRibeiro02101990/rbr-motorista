@@ -149,7 +149,7 @@ export default function App() {
           <Route path="/pessoas" element={<Navigate to="/cadastros?aba=motoristas" replace />} />
           <Route path="/financeiro" element={<Financeiro />} />
           <Route path="/mapa" element={<Mapa />} />
-          <Route path="/fiscal" element={<Fiscal />} />
+          <Route path="/fiscal" element={<Fiscal gestor={pessoa} />} />
           <Route path="/saude-fiscal" element={<SaudeFiscal />} />
           <Route path="/avisos" element={<Avisos />} />
           <Route path="/busca" element={<Busca />} />

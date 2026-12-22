@@ -4,6 +4,8 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import NfesCliente, { resumoNfes } from './NfesCliente'
 import { RepomNoFiscal } from './EmitirRepom'
+import CiotNoFiscal from './CiotNoFiscal'
+import type { Pessoa } from '../../lib/operacaoDetalhe'
 import CartaoFiscalManual from './CartaoFiscalManual'
 import SubirPdfManual from './SubirPdfManual'
 import FinalizarViagem from './FinalizarViagem'
@@ -79,6 +81,7 @@ function Tabela({ cab, linhas }: { cab: [string, string, string]; linhas: Linha[
 }
 
 export interface PropsFiscalV3 {
+  gestor: Pessoa
   operacaoId: string
   status: string
   entregueEm: string | null
@@ -270,6 +273,9 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
             </div>
           </div>
+        </details>
+        <details className="panel" style={{ display: 'block', marginTop: 12 }}><summary>Prazos, piso do frete e CIOT do parceiro</summary>
+          <div style={{ marginTop: 12 }}><CiotNoFiscal operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
         </details>
       </section>
 

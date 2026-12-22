@@ -25,6 +25,8 @@ import { estiloDeteccao, rotuloDocumento } from '@rbr/shared/DocumentoCliente'
 import ConferenciaEmissaoModal, { type TipoConferencia } from '../components/operacao/ConferenciaEmissaoModal'
 import NfesCliente from '../components/operacao/NfesCliente'
 import CiotEfrete from '../components/operacao/CiotEfrete'
+import type { Pessoa } from '../lib/operacaoDetalhe'
+import CiotNoFiscal from '../components/operacao/CiotNoFiscal'
 import CartaoVpo from '../components/operacao/CartaoVpo'
 import { useAoVivo } from '../lib/aoVivo'
 import { filaDoFiscal, type FilaFiscal } from '../lib/quadros'
@@ -170,7 +172,7 @@ function BlocoErro({ erro, avisos }: { erro: DetalheErro | null; avisos?: RegraF
   )
 }
 
-export default function Fiscal() {
+export default function Fiscal({ gestor }: { gestor: Pessoa }) {
   const [params, setParams] = useSearchParams()
   const [operacoes, setOperacoes] = useState<OperacaoEnriquecida[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -724,6 +726,7 @@ export default function Fiscal() {
           <div key={op.id} className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
             <BlocoErro erro={erroCard ?? null} avisos={avisosRbrPorOperacao[op.id]} />
             <FiscalV3Painel
+              gestor={gestor}
               operacaoId={op.id}
               foco={op.id === opAbertaId ? docPedido : null}
               status={op.status as string}
@@ -1318,6 +1321,8 @@ export default function Fiscal() {
           {ofereceCteMdfe && fiscalManualV3 && <CartaoFiscalManual operacaoId={op.id} onMudou={() => void carregarDocumentos([op.id])} />}
           {ofereceCteMdfe && !fiscalManualV3 && <CiotEfrete operacaoId={op.id} ehTeste={op.eh_teste === true} docs={docs.map((d) => ({ tipo: d.tipo, status: d.status }))} />}
           {ofereceCteMdfe && !fiscalManualV3 && <CartaoVpo operacaoId={op.id} ehTeste={op.eh_teste === true} />}
+
+          {!fiscalManualV3 || !ofereceCteMdfe ? <CiotNoFiscal operacaoId={op.id} gestor={gestor} emitir comEfrete={!ofereceCteMdfe} onMudou={() => void carregarDocumentos([op.id])} /> : null}
 
           {fiscalManualV3 && <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>ACOES FISCAIS</div>}
           <div className="flex gap-2 flex-wrap">
