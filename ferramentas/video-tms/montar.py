@@ -81,8 +81,9 @@ def main(cenas, audio, saida, srt=None):
         dv, da = duracao(v), duracao(auds[i]) / VEL
         alvo = max(dv, da + PAUSA)
         ALT = int(re.search(r'(\d+)x(\d+)', subprocess.run([FF, '-i', v], capture_output=True, text=True).stderr.split('Video:')[1])[2])
+        CORTE = int(os.environ.get('CORTE_RODAPE', '54' if ALT > 1300 else '26'))  # tira a faixa "Prévia, dados inventados" das gravações
         seg = os.path.join(tmp, f'seg{i}.mp4')
-        run('-i', v, '-i', auds[i], '-vf', ('crop=iw:ih-54:0:0,pad=iw:ih+54:0:0:white,' if ALT > 1300 else '') + f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25' + titulo_filtro(roteiro[i].get('titulo'), tmp, i, ALT) + ',format=yuv420p',
+        run('-i', v, '-i', auds[i], '-vf', (f'crop=iw:ih-{CORTE}:0:0,pad=iw:ih+{CORTE}:0:0:white,' if CORTE else '') + f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25' + titulo_filtro(roteiro[i].get('titulo'), tmp, i, ALT) + ',format=yuv420p',
             '-af', (f'atempo={VEL},' if VEL != 1 else '') + 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
             '-c:a', 'aac', '-ar', '44100', '-ac', '1', seg)
         lista.append(f"file '{seg.replace(os.sep, '/')}'")
