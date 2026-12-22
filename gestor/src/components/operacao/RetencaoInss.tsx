@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
+import { whatsappLink } from '../../lib/financeiro'
+import { avisoDesconto } from '../../lib/inss'
 
 // Tarefa 3: prévia da retenção de INSS no pagamento ao parceiro (RPC calcular_retencao_inss, mesma regra do trigger
 // que grava o valor retido na condição de pagamento). Não depende da nota fiscal.
@@ -18,7 +20,7 @@ export type Retencao = {
   vencimento_recolhimento: string
 }
 
-export default function RetencaoInss({ operacaoId, frete, vpo }: { operacaoId: string; frete: number; vpo?: number | null }) {
+export default function RetencaoInss({ operacaoId, frete, vpo, titular }: { operacaoId: string; frete: number; vpo?: number | null; titular?: { nome: string | null; celular: string | null } | null }) {
   const [r, setR] = useState<Retencao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
 
@@ -66,6 +68,11 @@ export default function RetencaoInss({ operacaoId, frete, vpo }: { operacaoId: s
           </span>
         )}
       </div>
+      {r.aplica && r.inss_retido > 0 && titular && (
+        <a href={whatsappLink(titular.celular, avisoDesconto(titular.nome, r))} target="_blank" rel="noreferrer" className="self-start text-xs font-bold px-3 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--rbr-border)', color: 'var(--ac-texto)' }}>
+          Avisar o motorista do desconto
+        </a>
+      )}
       {vpo != null && vpo > 0 && <div className="text-[11px] text-[color:var(--rbr-muted)]">VPO/pedágio de {formatMoney(vpo)} fora da base: a base é só o frete.</div>}
       {r.avisos.length > 0 && (
         <ul className="text-[11px] list-disc pl-4" style={{ color: '#8A5A00' }}>

@@ -27,6 +27,7 @@ import {
   valorParaInput,
 } from '../../lib/financeiro'
 import { Aviso, Botao, Campo, Card, Chips, Modal, Vazio, inputClass, inputStyle } from './ui'
+import { ParametrosRetencao } from './InssMotoristas'
 import { EditorParcelas, PreviaRegra } from './PrazoEditor'
 import { mostrarToast } from '../../lib/toast'
 import { NATUREZA_LABEL, OpcoesCategoria } from './CategoriaOpcoes'
@@ -55,7 +56,12 @@ export default function Configuracoes({ apoio, versao, onMudou }: { apoio: Apoio
       {secao === 'prazos' && <Prazos apoio={apoio} onMudou={onMudou} />}
       {secao === 'recorrencias' && <Recorrencias apoio={apoio} versao={versao} onMudou={onMudou} />}
       {secao === 'categorias' && <Categorias apoio={apoio} onMudou={onMudou} />}
-      {secao === 'parametros' && <Parametros />}
+      {secao === 'parametros' && (
+        <>
+          <Parametros />
+          <ParametrosRetencao />
+        </>
+      )}
       {secao === 'regras' && <Regras apoio={apoio} />}
     </div>
   )

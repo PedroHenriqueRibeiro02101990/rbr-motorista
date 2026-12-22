@@ -10,17 +10,17 @@ const Documentos = lazy(() => import('../components/financeiro/Documentos'))
 const Conciliacao = lazy(() => import('../components/financeiro/Conciliacao'))
 const Resultado = lazy(() => import('../components/financeiro/Resultado'))
 const Configuracoes = lazy(() => import('../components/financeiro/Configuracoes'))
-const InssRetido = lazy(() => import('../components/financeiro/InssRetido'))
+const CaixaDia = lazy(() => import('../components/financeiro/CaixaDia'))
 
 const ABAS = [
   { id: 'geral', label: 'Visão geral' },
+  { id: 'caixa', label: 'Caixa do dia' },
   { id: 'receber', label: 'A receber' },
   { id: 'pagar', label: 'A pagar' },
   { id: 'faturas', label: 'Faturas' },
   { id: 'documentos', label: 'Notas e boletos' },
   { id: 'conciliacao', label: 'Conciliação' },
   { id: 'resultado', label: 'Resultado' },
-  { id: 'inss', label: 'INSS retido' },
   { id: 'config', label: 'Configurações' },
 ] as const
 type Aba = (typeof ABAS)[number]['id']
@@ -102,13 +102,13 @@ export default function Financeiro() {
       ) : (
         <Suspense fallback={<Carregando />}>
           {aba === 'geral' && <VisaoGeral versao={versao} apoio={apoio} ir={ir} onMudou={mudou} />}
+          {aba === 'caixa' && <CaixaDia versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'receber' && <Lancamentos key="receber" versao={versao} tipo="receber" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
           {aba === 'pagar' && <Lancamentos key="pagar" versao={versao} tipo="pagar" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
           {aba === 'faturas' && <Faturas versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'documentos' && <Documentos versao={versao} apoio={apoio} onMudou={mudou} filtroInicial={filtro} />}
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}
-          {aba === 'resultado' && <Resultado versao={versao} />}
-          {aba === 'inss' && <InssRetido />}
+          {aba === 'resultado' && <Resultado versao={versao} ir={ir} />}
           {aba === 'config' && <Configuracoes versao={versao} apoio={apoio} onMudou={mudou} />}
         </Suspense>
       )}

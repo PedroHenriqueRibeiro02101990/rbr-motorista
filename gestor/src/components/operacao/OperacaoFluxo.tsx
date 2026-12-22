@@ -1271,7 +1271,7 @@ function Pagamento({ d, salvando, executar }: { d: DetalheOperacao; salvando: bo
       <div className="text-xs">
         <b>Recebe:</b> {t?.nome ?? '—'} · {meio === 'pix' ? `PIX: ${t?.pix ?? '—'}` : `Banco ${t?.banco_codigo ?? '—'} ag. ${t?.banco_agencia ?? '—'} conta ${t?.banco_conta ?? '—'}`}
       </div>
-      <RetencaoInss operacaoId={d.operacao.id} frete={totalNum} />
+      <RetencaoInss operacaoId={d.operacao.id} frete={totalNum} titular={t} />
       {semDadosBancarios && (
         <div className="text-xs rounded-lg px-3 py-2" style={{ background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' }}>
           Faltam os dados de pagamento do transportador.{' '}

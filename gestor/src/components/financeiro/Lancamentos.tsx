@@ -5,6 +5,7 @@ import { type Apoio, type Lancamento, type TipoLanc, addDias, brl, fmtData, hoje
 import { Aviso, Botao, Card, Carregando, Chips, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './LancamentoModais'
 import ReceberDaOperacao from './ReceberDaOperacao'
+import { FaixaInss } from './InssMotoristas'
 import { NovaFaturaModal } from './Faturas'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
@@ -127,6 +128,8 @@ export default function Lancamentos({
           <Botao variante={tipo === 'receber' ? 'secundario' : 'primario'} onClick={() => setModal('novo')}>{tipo === 'pagar' ? '+ Nova conta a pagar' : '+ Outro recebimento'}</Botao>
         </div>
       </div>
+
+      {tipo === 'pagar' && <FaixaInss apoio={apoio} versao={versao} onMudou={onMudou} />}
 
       <div className="grid grid-cols-2 md:grid-cols-[1fr_200px_150px_150px] gap-2">
         <div className="relative col-span-2 md:col-span-1">
