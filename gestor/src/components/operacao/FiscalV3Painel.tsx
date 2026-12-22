@@ -97,7 +97,7 @@ export interface PropsFiscalV3 {
   onMudou: () => void
   onDevolvida: () => void
   quem?: string | null
-  /** cartão pedido por quem chamou (ex.: "falta o CIOT" na Operação) */
+  /** cartão pedido por quem chamou (atalho da Operação: /fiscal?op=…&doc=mdfe) */
   foco?: ChaveCartao | null
 }
 

@@ -31,6 +31,6 @@ test('viagem andando não acende bolinha em nenhuma aba', () => {
 })
 test('o que falta: vazio quando concluída', () => {
   assert.equal(oQueFalta({ id: 'documento', titulo: 'CT-e', estado: 'concluida' }), null)
-  assert.equal(oQueFalta({ id: 'documento', titulo: 'CT-e', estado: 'atual' }), 'Emitir o CT-e')
+  assert.equal(oQueFalta({ id: 'documento', titulo: 'CT-e', estado: 'atual' }), 'Emitir o CT-e na tela Fiscal')
   assert.equal(oQueFalta({ id: 'mdfe', titulo: 'MDF-e', estado: 'processando' }), 'aguardando o retorno')
 })

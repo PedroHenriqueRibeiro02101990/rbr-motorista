@@ -19,8 +19,6 @@ import AlocarMotorista from './AlocarMotorista'
 import { ehCavalo, faltasDoCadastro } from '../../lib/alocacao'
 import { avisarMudanca } from '../../lib/aoVivo'
 import CiotOperacao from './CiotOperacao'
-import EmitirNaOperacao, { comoEmitir, type ComoEmitir } from './EmitirNaOperacao'
-import type { ChaveCartao } from '../../lib/fiscalV3Modelo'
 import NfesCliente from './NfesCliente'
 import CiotEfrete from './CiotEfrete'
 import CartaoVpo from './CartaoVpo'
@@ -47,6 +45,7 @@ import HistoricoOperacao from './HistoricoOperacao'
 import { abaDaEtapa, sinaisDasAbas, type IdAba, type SinalAba } from '../../lib/abasOperacao'
 import CartaoGr from './CartaoGr'
 import SeguroCard from './SeguroCard'
+import { podeVerNoMenu } from '../../lib/menuPorPapel'
 import SeloProcessando from '../SeloProcessando'
 import { Modal } from '../financeiro/ui'
 import { useDocumentosAoVivo } from '../../lib/useDocumentosAoVivo'
@@ -124,9 +123,6 @@ async function erroDaFuncao(error: unknown, data: unknown): Promise<string> {
 }
 const digitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
-// Em que cartão da esteira fiscal cada etapa se resolve.
-const CARTAO_DA_ETAPA: Partial<Record<IdEtapa, ChaveCartao>> = { nota: 'cte', documento: 'cte', averbacao_allianz: 'cte', ciot: 'ciot', mdfe: 'mdfe', averbacao_sompo: 'mdfe' }
-
 // ---------------------------------------------------------------------------
 export default function OperacaoFluxo({
   operacaoId,
@@ -180,7 +176,6 @@ export default function OperacaoFluxo({
   const [fichaAberta, setFichaAberta] = useState(false)
   const [ordemAberta, setOrdemAberta] = useState(false)
   const [corrigindo, setCorrigindo] = useState(false)
-  const [foco, setFoco] = useState<ChaveCartao | null>(null)
   const [resumoAberto, setResumoAberto] = useState(false)
 
   // Assinatura do que o cabeçalho e a lista (fora desta tela) mostram da operação.
@@ -281,7 +276,6 @@ export default function OperacaoFluxo({
   const o = d.operacao
   const etapas = etapasDaOperacao(d)
   const passo = proximoPasso(d, etapas)
-  const emitir = comoEmitir(d, gestor.papel)
   const semMotorista = o.status === 'alocando_motorista'
   const linha = (e: Etapa, i: number, lista: Etapa[]) => {
     const c = conteudo(e)
@@ -292,16 +286,6 @@ export default function OperacaoFluxo({
   const editavelAlocacao = o.status === 'alocando_motorista' || o.status === 'aguardando_liberacao_fiscal'
   const agenciador = o.origem === 'agenciador' || !!o.agenciador_id
 
-  const semNota = d.notas === 0 && !['alocando_motorista', 'cancelada'].includes(o.status) && (
-      <div className="rounded-xl border bg-white px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
-        <div className="text-[13px] min-w-0">
-          <b className="font-semibold">A nota só sai no carregamento?</b>
-          <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>Mande o link e o motorista já vai carregar. O fiscal emite quando a nota chegar, antes de o caminhão sair.</div>
-        </div>
-        <button type="button" onClick={() => { onAba?.('resumo'); setTimeout(() => document.getElementById('link-motorista-painel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }} className="text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>Mandar carregar</button>
-      </div>
-    )
-
   const conteudo = (e: Etapa): { compacto?: React.ReactNode; aberto?: React.ReactNode } => {
     switch (e.id) {
       case 'motorista':
@@ -310,7 +294,15 @@ export default function OperacaoFluxo({
         const notas = <NfesCliente operacaoId={o.id} onMudou={() => void recarregar().then(() => { onChanged(); avisarMudanca() })} />
         return { compacto: <span>{d.notas === 1 ? '1 nota' : `${d.notas ?? 0} notas`}</span>, aberto: (
           <div className="flex flex-col gap-2.5">
-            {semNota}
+            {d.notas === 0 && !['alocando_motorista', 'cancelada'].includes(o.status) && (
+              <div className="rounded-xl border bg-white px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
+                <div className="text-[13px] min-w-0">
+                  <b className="font-semibold">A nota só sai no carregamento?</b>
+                  <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>Mande o link e o motorista já vai carregar. O fiscal emite quando a nota chegar, antes de o caminhão sair.</div>
+                </div>
+                <button type="button" onClick={() => { onAba?.('resumo'); setTimeout(() => document.getElementById('link-motorista-painel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }} className="text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>Mandar carregar</button>
+              </div>
+            )}
             {notas}
           </div>
         ) }
@@ -377,29 +369,21 @@ export default function OperacaoFluxo({
     return {
       compacto: doc ? <FiscalCompacto operacaoId={o.id} doc={doc} d={d!} gestor={gestor} salvando={salvando} executar={executar} recarregar={recarregar} /> : undefined,
       aberto:
-        <FiscalAberto d={d!} doc={doc} tipo={tipo} emitir={emitir} onMudou={() => void recarregar().then(() => { onChanged(); avisarMudanca() })} />,
+        <FiscalAberto operacaoId={o.id} doc={doc} tipo={tipo} papel={gestor.papel} />,
     }
   }
 
-  const mudouFiscal = () => void recarregar().then(() => { onChanged(); avisarMudanca() })
   const daAba = (a: IdAba) => etapas.filter((e) => abaDaEtapa(e.id) === a)
   const faltas = [...pendenciasLiberacao(d).bloqueiam, ...pendenciasLiberacao(d).ressalvaveis]
   const faltasLista = faltasParaLiberar(d)
   // Sem ressalva para justificar, o botão de liberar já está no topo (ContinuarCarga): não repete no fim do Resumo.
   const liberaNoTopo = pendenciasLiberacao(d).ressalvaveis.length === 0 && ['datas', 'liberar', 'liberar_e_link'].includes(acaoTopo ?? '')
-  const irParaEtapa = (id: IdEtapa, texto?: string) => {
-    const cartao = emitir === 'esteira' ? CARTAO_DA_ETAPA[id] : undefined
-    if (cartao) {
-      // CIOT e vale são a mesma etapa: abre o que a pessoa clicou; sem saber qual, o vale vem primeiro.
-      const faltaVale = id === 'ciot' && vpoAplicavel(d) && !d.ciotVpo?.vpo_idvpo && texto !== 'CIOT'
-      setFoco(null) // o mesmo atalho clicado de novo também leva ao cartão
-      setTimeout(() => setFoco(faltaVale ? 'vpo' : cartao))
-    }
+  const irParaEtapa = (id: IdEtapa) => {
     onAba?.(abaDaEtapa(id))
     // A etapa pode já estar na tela: um contorno rápido mostra para onde o clique levou.
     setTimeout(() => {
-      const alvo = document.getElementById(cartao ? 'esteira-fiscal' : `etapa-${id}`)
-      alvo?.scrollIntoView({ behavior: 'smooth', block: cartao ? 'start' : 'center' })
+      const alvo = document.getElementById(`etapa-${id}`)
+      alvo?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       alvo?.animate([{ outline: '3px solid #2f62d9', outlineOffset: '2px' }, { outline: '3px solid transparent', outlineOffset: '2px' }], { duration: 1600 })
     }, 100)
   }
@@ -431,10 +415,10 @@ export default function OperacaoFluxo({
             Próximo passo
           </span>
           <b>{passo.texto}</b>
-          {passo.etapa && passo.etapa !== 'liberar' && passo.etapa !== 'viagem' && ['documento', 'mdfe'].includes(passo.etapa) && (
-            <button type="button" onClick={() => passo.etapa && irParaEtapa(passo.etapa)} className="ml-2 text-xs underline font-semibold">
-              Emitir agora
-            </button>
+          {passo.etapa && passo.etapa !== 'liberar' && passo.etapa !== 'viagem' && ['documento', 'mdfe'].includes(passo.etapa) && podeVerNoMenu(gestor.papel, '/fiscal') && (
+            <Link to={linkFiscal(o.id, passo.etapa === 'mdfe' ? 'mdfe' : 'cte')} className="ml-2 text-xs underline font-semibold">
+              Abrir no Fiscal
+            </Link>
           )}
         </div>}
         {semMotorista && passo.etapa && (
@@ -467,7 +451,7 @@ export default function OperacaoFluxo({
           <div className="flex flex-wrap gap-1.5">
             {faltasLista.map((f) =>
               f.etapa ? (
-                <button key={f.texto} type="button" onClick={() => f.etapa && irParaEtapa(f.etapa, f.texto)} className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-white" style={{ borderColor: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700', color: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700' }}>
+                <button key={f.texto} type="button" onClick={() => f.etapa && irParaEtapa(f.etapa)} className="text-xs font-bold px-2.5 py-1 rounded-lg border bg-white" style={{ borderColor: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700', color: f.bloqueia ? 'var(--rbr-danger)' : '#9A6700' }}>
                   {f.texto} →
                 </button>
               ) : (
@@ -560,25 +544,12 @@ export default function OperacaoFluxo({
         <>
           <div className="text-xs rounded-xl px-3 py-2.5" style={faltas.length > 0 ? { background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' } : { background: '#E7F5EC', color: '#137A45' }}>
             {faltas.length > 0 ? <><b>O que falta para liberar:</b> {faltas.join('; ')}.</> : <b>Nada falta nos documentos para liberar a coleta.</b>}
+            {podeVerNoMenu(gestor.papel, '/fiscal') && <Link to={`/fiscal?op=${o.id}`} className="ml-2 font-bold underline whitespace-nowrap" style={{ color: 'var(--ac-texto)' }}>Ver esta carga no Fiscal</Link>}
           </div>
           <DivergenciasDocumentos d={d} />
-          {emitir === 'esteira' && !semMotorista ? (
-            <div id="esteira-fiscal" className="flex flex-col gap-3 bg-white border rounded-2xl p-4 scroll-mt-4" style={{ borderColor: 'var(--linha)' }}>
-              {semNota}
-              <EmitirNaOperacao d={d} modo="esteira" foco={foco} onMudou={mudouFiscal} />
-              {extras?.averbacao_allianz}
-              {ciotAplicavel(d) && (
-                <details>
-                  <summary className="cursor-pointer text-[13px] font-semibold">Prazos do CIOT, piso do frete e CIOT do parceiro</summary>
-                  <div className="pt-3"><CiotOperacao d={d} salvando={salvando} executar={executar} /></div>
-                </details>
-              )}
-            </div>
-          ) : (
-            <ol className="flex flex-col list-none m-0 p-0" aria-label="Documentos fiscais da operação">
-              {daAba('fiscal').map((e, i, l) => linha(e, i, l))}
-            </ol>
-          )}
+          <ol className="flex flex-col list-none m-0 p-0" aria-label="Documentos fiscais da operação">
+            {daAba('fiscal').map((e, i, l) => linha(e, i, l))}
+          </ol>
           <SeguroCard operacaoId={o.id} apolice={d.apolice} />
         </>
       )}
@@ -907,7 +878,10 @@ function FiscalCompacto({
   )
 }
 
-function FiscalAberto({ d, doc, tipo, emitir, onMudou }: { d: DetalheOperacao; doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse'; emitir: ComoEmitir; onMudou: () => void }) {
+// Emitir é do Fiscal (decisão do Pedro, 22/12/2026): a carga mostra a situação e leva para a mesma carga lá, no documento certo.
+const linkFiscal = (operacaoId: string, tipo: 'cte' | 'mdfe' | 'nfse' | 'vpo') => `/fiscal?op=${operacaoId}${tipo === 'nfse' ? '' : `&doc=${tipo}`}`
+
+function FiscalAberto({ operacaoId, doc, tipo, papel }: { operacaoId: string; doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse'; papel: string | null | undefined }) {
   const rotulo = tipo === 'cte' ? 'CT-e' : tipo === 'mdfe' ? 'MDF-e' : 'NFS-e'
   return (
     <div className="flex flex-col gap-2 text-xs">
@@ -916,17 +890,16 @@ function FiscalAberto({ d, doc, tipo, emitir, onMudou }: { d: DetalheOperacao; d
           {doc.status === 'bloqueado' ? 'Bloqueado' : 'Rejeitado'}: {doc.mensagem_erro}
         </div>
       )}
-      {documentoProcessando(doc) ? (
-        <span className="text-[color:var(--rbr-muted)]">Enviado; o status atualiza sozinho.</span>
-      ) : emitir === 'nfse' && tipo === 'nfse' ? (
-        <EmitirNaOperacao d={d} modo="nfse" onMudou={onMudou} />
-      ) : emitir === 'so_gestor' ? (
-        <span className="text-[color:var(--rbr-muted)]">Quem emite o {rotulo} é o gestor. Assim que sair, aparece aqui.</span>
-      ) : (
-        <Link to={`/fiscal?op=${d.operacao.id}`} className="font-bold underline self-start" style={{ color: 'var(--rbr-navy)' }}>
-          Emitir o {rotulo}
-        </Link>
-      )}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[color:var(--rbr-muted)]">
+          {documentoProcessando(doc) ? 'Enviado; o status atualiza sozinho.' : `Quem emite o ${rotulo} é o Fiscal. Assim que sair, aparece aqui.`}
+        </span>
+        {!documentoProcessando(doc) && podeVerNoMenu(papel, '/fiscal') && (
+          <Link to={linkFiscal(operacaoId, tipo)} className="font-bold underline" style={{ color: 'var(--ac-texto)' }}>
+            Abrir esta carga no Fiscal
+          </Link>
+        )}
+      </div>
     </div>
   )
 }
@@ -1186,7 +1159,7 @@ function EtapaCiot({ d, salvando, executar, onMudou }: { d: DetalheOperacao; sal
           ) : (
             <>
               falta o IDVPO (rota com pedágio, Lei 10.209/2001). Preencha na conferência do MDF-e,{' '}
-              <Link to={`/fiscal?op=${d.operacao.id}`} className="underline font-semibold">
+              <Link to={linkFiscal(d.operacao.id, 'vpo')} className="underline font-semibold">
                 na tela Fiscal
               </Link>
               .

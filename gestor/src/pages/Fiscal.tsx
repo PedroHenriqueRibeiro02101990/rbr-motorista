@@ -30,7 +30,7 @@ import { useAoVivo } from '../lib/aoVivo'
 import { filaDoFiscal, type FilaFiscal } from '../lib/quadros'
 import { carregarPosicoes, type OpBase, type Posicao } from '../lib/posicaoDb'
 import FiscalV3Painel from '../components/operacao/FiscalV3Painel'
-import { BlocoErro } from '../components/operacao/EmitirNaOperacao'
+import type { ChaveCartao } from '../lib/fiscalV3Modelo'
 import CartaoFiscalManual from '../components/operacao/CartaoFiscalManual'
 import { FISCAL_V3_HABILITADO } from '../lib/fiscalV3'
 import DemoFiscal from '../components/operacao/DemoFiscal'
@@ -157,6 +157,17 @@ function statusDocBackground(status: StatusDocumentoFiscal): string {
 const cardStyle = {
   borderColor: 'var(--rbr-border)',
   boxShadow: '0 1px 2px rgba(18,23,61,0.03), 0 6px 18px rgba(18,23,61,0.05)',
+}
+
+function BlocoErro({ erro, avisos }: { erro: DetalheErro | null; avisos?: RegraFiscal[] | null }) {
+  return (
+    <>
+      {erro && (erro.motivos?.length
+        ? <RegrasFiscais bloqueios={erro.motivos} avisos={erro.avisos} regras={erro.regras} />
+        : <div role="alert" className="text-[13px] rounded-lg px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>{erro.erro ?? 'Não deu certo. Tente de novo.'}</div>)}
+      {!!avisos?.length && <RegrasFiscais avisos={avisos.map((r) => r.mensagem)} regras={avisos} />}
+    </>
+  )
 }
 
 export default function Fiscal() {
@@ -597,6 +608,7 @@ export default function Fiscal() {
   // Teste fica fora da fila e das contagens, menos a carga aberta pelo link (senão a tela diria que ela não existe).
   const [mostrarTestes, setMostrarTestes] = useState(false)
   const opAbertaId = params.get('op')
+  const docPedido = (['cte', 'vpo', 'ciot', 'mdfe'] as const).find((x): x is ChaveCartao => x === params.get('doc')) ?? null
   const lista = (operacoes ?? []).filter((o) => mostrarTestes || o.id === opAbertaId || !ehRegistroTeste({ eh_teste: o.eh_teste, nome: o.clienteNome }))
   const numeroDe = useNumerosOperacoes(lista.map((o) => o.id))
 
@@ -630,7 +642,7 @@ export default function Fiscal() {
   // Duas vistas da mesma fila, como em Operações: Lista (padrão) ou Quadro.
   const emQuadro = params.get('vista') === 'quadro'
   const verComo = (v: 'lista' | 'quadro') => setParams((p) => { const n = new URLSearchParams(p); if (v === 'quadro') n.set('vista', v); else n.delete('vista'); return n }, { replace: true })
-  const abrirNoFiscal = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('op', id); return n }, { replace: true })
+  const abrirNoFiscal = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('op', id); n.delete('doc'); return n }, { replace: true })
   const [nomesMotoristas, setNomesMotoristas] = useState<Map<string, string>>(new Map())
   useEffect(() => {
     const ids = [...new Set((operacoes ?? []).map((o) => o.pessoa_alocada_id).filter((x): x is string => !!x))]
@@ -672,6 +684,7 @@ export default function Fiscal() {
       (prev) => {
         const n = new URLSearchParams(prev)
         n.delete('op')
+        n.delete('doc')
         return n
       },
       { replace: true },
@@ -712,6 +725,7 @@ export default function Fiscal() {
             <BlocoErro erro={erroCard ?? null} avisos={avisosRbrPorOperacao[op.id]} />
             <FiscalV3Painel
               operacaoId={op.id}
+              foco={op.id === opAbertaId ? docPedido : null}
               status={op.status as string}
               entregueEm={op.entregue_em ?? null}
               clienteNome={op.clienteNome ?? null}
