@@ -8,6 +8,7 @@ import { COR_SINAL, type CargaMapa, type MotoristaMapa } from '../components/map
 import { DetalheMotorista, DetalheViagem } from '../components/inicio/DetalheViagem'
 import { haQuanto, previsaoChegada } from '../components/inicio/util'
 import InicioFuncao from './InicioFuncao'
+import RetornosDoDia from '../components/inicio/RetornosDoDia'
 import { blocosDaFuncao, funcaoInicial, type FuncaoInicio } from '../lib/inicioPorFuncao'
 
 // Início = dashboard do dia ao vivo: mapa da frota, coluna "Hoje" e números pequenos de caixa e comercial.
@@ -287,6 +288,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
   if (funcaoTela) {
     return (
       <div className="flex flex-col gap-3">
+        {funcaoTela === 'comercial' && <RetornosDoDia />}
         <InicioFuncao funcao={funcaoTela} nome={nome} />
       </div>
     )
@@ -319,6 +321,8 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
           </button>
         </div>
       </div>
+
+      {blocos.comercial && <RetornosDoDia />}
 
       {blocos.atalhos.length > 0 && (
         <div className="flex gap-2 flex-wrap">

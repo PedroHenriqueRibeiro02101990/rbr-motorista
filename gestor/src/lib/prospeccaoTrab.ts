@@ -58,6 +58,41 @@ export function rotuloStatus(s: ItemTrab['status']): string {
 /** Retorno marcado que já venceu (o vendedor deve ver primeiro). */
 export const retornoVencido = (i: ItemTrab, agora: Date) => i.status === 'ligar_depois' && !!i.retornar_em && new Date(i.retornar_em).getTime() <= agora.getTime()
 
+/** Como o retorno marcado aparece na tela: "Ligar hoje às 14:30", "Ligar amanhã às 09:00", "Era para ligar 20/12 às 09:00". Nulo = sem retorno. */
+export function textoRetorno(i: { status: string; retornar_em?: string | null }, agora: Date): { texto: string; tom: 'vencido' | 'hoje' | 'futuro' } | null {
+  if (i.status !== 'ligar_depois' || !i.retornar_em) return null
+  const d = new Date(i.retornar_em)
+  if (Number.isNaN(d.getTime())) return null
+  const dia = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
+  const dias = Math.round((dia(d) - dia(agora)) / 86_400_000)
+  const quando = dias === 0 ? 'hoje' : dias === 1 ? 'amanhã' : dias === -1 ? 'ontem' : `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}`
+  const hora = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
+  if (d.getTime() <= agora.getTime()) return { texto: `Era para ligar ${quando} às ${hora}`, tom: 'vencido' }
+  return { texto: `Ligar ${quando} às ${hora}`, tom: dias === 0 ? 'hoje' : 'futuro' }
+}
+
+/** Data no formato do campo datetime-local, na hora de quem usa. */
+export function paraCampo(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`
+}
+
+/** Atalhos do "Ligar depois". Fim de semana pula para segunda. */
+export function atalhosRetorno(agora: Date): { rotulo: string; quando: Date }[] {
+  const em = (dias: number) => {
+    const d = new Date(agora); d.setDate(d.getDate() + dias); d.setHours(9, 0, 0, 0)
+    if (d.getDay() === 6) d.setDate(d.getDate() + 2)
+    if (d.getDay() === 0) d.setDate(d.getDate() + 1)
+    return d
+  }
+  return [
+    { rotulo: 'Daqui a 2 horas', quando: new Date(agora.getTime() + 2 * 3_600_000) },
+    { rotulo: 'Próximo dia útil', quando: em(1) },
+    { rotulo: 'Em 3 dias', quando: em(3) },
+    { rotulo: 'Em 1 semana', quando: em(7) },
+  ]
+}
+
 /** Menu: o banco devolve o papel (gestor/vendedor) ou nulo. Em teste só o Pedro recebe papel. */
 export const visibilidadeTrabalho = (a: Acesso | null) => ({ visivel: !!a?.papel, emTeste: !!a?.papel && a.em_teste })
 

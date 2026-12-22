@@ -11,6 +11,7 @@ import { numeroServico } from '../lib/numeroServico'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { assumirOperacao } from '../lib/assumirOperacao'
 import { registrar } from '../lib/prospeccaoTrabDb'
+import { textoRetorno } from '../lib/prospeccaoTrab'
 import {
   COLUNAS_COMERCIAL,
   COLUNAS_OPERACAO,
@@ -102,7 +103,7 @@ function Mais({ n }: { n: number }) {
 type CartaoCom = { id: string; numero: number | null; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean; /** só nas ganhas: como está na Operação */ naOperacao: string | null }
 
 // Cartões que ainda não são cotação: empresa reservada na Prospecção ou lead aberto. Só leitura; o trabalho é feito na Prospecção.
-type CartaoAntes = { chave: string; cnpj: string | null; coluna: ColunaComercial; titulo: string; linha: string; quem: string | null; atualizada: string; ir: string }
+type CartaoAntes = { chave: string; cnpj: string | null; coluna: ColunaComercial; titulo: string; linha: string; quem: string | null; atualizada: string; ir: string; /** "Ligar depois" marcado na ficha */ retorno: ReturnType<typeof textoRetorno>; retornarEm: string | null }
 const rotuloLead: Record<string, string> = { novo: 'Lead novo', em_contato: 'Em contato', qualificado: 'Qualificado' }
 
 async function carregarAntes(): Promise<CartaoAntes[]> {
@@ -111,15 +112,18 @@ async function carregarAntes(): Promise<CartaoAntes[]> {
   // (precisa chamar como método: solto de `supabase`, o rpc perde o `this` e falha sem avisar)
   const trab = await (supabase as unknown as { rpc: (f: string) => PromiseLike<{ data: unknown; error: unknown }> }).rpc('prospeccao_trab_quadro')
   if (!trab.error && Array.isArray(trab.data)) {
-    for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; atualizado_em: string; responsavel_nome: string | null }[]) {
+    for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; retornar_em: string | null; atualizado_em: string; responsavel_nome: string | null }[]) {
       const coluna = colunaDoTrabalho(t.status)
-      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: t.empresa, linha: [t.municipio && `${t.municipio}/${t.uf ?? ''}`, t.nota != null && `nota ${t.nota}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: '/prospeccao' })
+      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: t.empresa, linha: [t.municipio && `${t.municipio}/${t.uf ?? ''}`, t.nota != null && `nota ${t.nota}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: `/prospeccao?empresa=${t.cnpj}`, retorno: textoRetorno(t, new Date()), retornarEm: t.retornar_em })
     }
   }
   const { data: leads } = await supabase.from('leads').select('id, nome, empresa, origem, status, atualizado_em, origem_cidade, origem_uf').in('status', [...LEADS_ABERTOS]).order('atualizado_em', { ascending: false }).limit(100)
   for (const l of (leads ?? []) as unknown as { id: string; nome: string | null; empresa: string | null; origem: string | null; status: string; atualizado_em: string; origem_cidade: string | null; origem_uf: string | null }[]) {
-    saida.push({ chave: `l-${l.id}`, cnpj: null, coluna: 'conversa', titulo: l.empresa || l.nome || 'Lead', linha: [rotuloLead[l.status] ?? l.status, l.origem, l.origem_cidade && `${l.origem_cidade}/${l.origem_uf ?? ''}`].filter(Boolean).join(' · '), quem: null, atualizada: l.atualizado_em, ir: '/cotacao?nova=1' })
+    saida.push({ chave: `l-${l.id}`, cnpj: null, coluna: 'conversa', titulo: l.empresa || l.nome || 'Lead', linha: [rotuloLead[l.status] ?? l.status, l.origem, l.origem_cidade && `${l.origem_cidade}/${l.origem_uf ?? ''}`].filter(Boolean).join(' · '), quem: null, atualizada: l.atualizado_em, ir: '/cotacao?nova=1', retorno: null, retornarEm: null })
   }
+  // retorno que venceu ou é hoje sobe para o topo da coluna
+  const peso = (c: CartaoAntes) => (c.retorno && c.retorno.tom !== 'futuro' ? Date.parse(c.retornarEm!) : Infinity)
+  saida.sort((a, b) => (peso(a) === peso(b) ? 0 : peso(a) - peso(b)))
   return saida
 }
 
@@ -255,6 +259,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     <div {...abreComTeclado(() => nav(a.ir))} className="text-left w-full">
                       <b className="block text-[13px] truncate">{a.titulo}</b>
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
+                      {a.retorno && <span className="inline-block max-w-full truncate text-[10px] font-semibold rounded-full px-2 py-0.5 mt-1" style={a.retorno.tom === 'vencido' ? { background: '#fbe9e9', color: '#9a2a2a' } : { background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{a.retorno.texto.replace('Era para ligar', 'Atrasou').replace(' às ', ' ')}</span>}
                       <div className="flex items-center justify-between mt-1">
                         <span className="text-[11px]" style={{ color: '#4a5275' }}>{a.quem ?? ''}</span>
                         <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(a.atualizada)}</span>

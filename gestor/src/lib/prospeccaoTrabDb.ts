@@ -24,6 +24,13 @@ export async function liberar(cnpj: string) { falha((await db.rpc('prospeccao_tr
 export async function registrar(cnpj: string, canal: Canal, resultado: Resultado, anotacao: string, retornarEm?: Date) {
   falha((await db.rpc('prospeccao_trab_registrar', { p_cnpj: cnpj, p_canal: canal, p_resultado: resultado, p_anotacao: anotacao || null, p_retornar_em: retornarEm?.toISOString() ?? null })).error)
 }
+export type Retorno = { cnpj: string; empresa: string; municipio: string | null; uf: string | null; status: string; retornar_em: string | null; responsavel_nome: string | null }
+/** Retornos marcados ("Ligar depois"), do mais atrasado para o mais distante. Sem acesso à Prospecção o banco devolve lista vazia. */
+export async function lerRetornos(): Promise<Retorno[]> {
+  const { data, error } = await db.rpc('prospeccao_trab_quadro')
+  if (error || !Array.isArray(data)) return []
+  return (data as Retorno[]).filter((r) => r.status === 'ligar_depois' && r.retornar_em).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
+}
 export async function virarLead(cnpj: string, contato: string, obs: string): Promise<string> {
   const { data, error } = await db.rpc('prospeccao_trab_virar_lead', { p_cnpj: cnpj, p_contato: contato || null, p_obs: obs || null }); falha(error)
   return (data as { lead_id: string }).lead_id

@@ -43,7 +43,12 @@ FX.operacoes.forEach(completar)
 const QUADRO = [
     { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
     { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
+    { cnpj: '4', empresa: 'Metalúrgica Ibiporã', municipio: 'Ibiporã', uf: 'PR', nota: 79, status: 'ligar_depois', retornar_em: h(1), atualizado_em: h(26), responsavel_nome: 'Pedro' },
     { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
+]
+const MINHAS = [
+  item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }),
+  item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'ligar_depois', retornar_em: h(1), ultima_anotacao: 'Falar com o Renato, da expedição.' }),
 ]
 export const RPC = {
   prospeccao_trab_conversa: () => ({
@@ -56,6 +61,12 @@ export const RPC = {
   prospeccao_trab_registrar: (a) => {
     const t = QUADRO.find((x) => x.cnpj === a.p_cnpj)
     if (t && a.p_resultado === 'atendeu') t.status = 'atendeu'
+    if (a.p_resultado === 'ligar_depois') {
+      const m = MINHAS.find((x) => x.cnpj === a.p_cnpj)
+      if (m) Object.assign(m, { status: 'ligar_depois', retornar_em: a.p_retornar_em, ultima_anotacao: a.p_anotacao || m.ultima_anotacao })
+      const novo = { status: 'ligar_depois', retornar_em: a.p_retornar_em, atualizado_em: h(0) }
+      if (t) Object.assign(t, novo); else if (m) QUADRO.push({ cnpj: m.cnpj, empresa: m.empresa, municipio: m.municipio, uf: m.uf, nota: m.nota, responsavel_nome: 'Pedro', ...novo })
+    }
     return { ok: true }
   },
   assumir_operacao: (a) => { Object.assign(FX.operacoes.find((o) => o.id === a.p_operacao) ?? {}, { assumida_por: 'pes-1', assumida_em: h(0), updated_at: h(0) }); return null },
@@ -74,7 +85,7 @@ export const RPC = {
   prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
   prospeccao_trab_fila: () => ({
     horario_ok: true, reservas_abertas: 2, reservas_max: 30,
-    minhas: [item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }), item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'reservada' })],
+    minhas: MINHAS,
     livres: [item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74)],
   }),
 }

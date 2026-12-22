@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { SEGMENTOS_RADAR } from '../lib/radar'
 import {
-  RESULTADOS_LIGACAO, amanhaNove, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, resumoConversa, retornoVencido, rotuloStatus, travaEnvio,
+  RESULTADOS_LIGACAO, amanhaNove, atalhosRetorno, formatarTelefone, linkEmail, linkLigar, linkWhatsapp, rascunhoModelo, paraCampo, resumoConversa, textoRetorno, rotuloStatus, travaEnvio,
   type Acesso, type Conversa, type EstadoEnvio, type FilaTrab, type ItemTrab, type Resultado,
 } from '../lib/prospeccaoTrab'
 import { dispensarSugestao, enviarEmailFicha, lerConversa, lerEnvio, lerFila, liberar, pedirSugestao, pegar, registrar, virarLead } from '../lib/prospeccaoTrabDb'
@@ -32,13 +32,16 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
   const [cidade, setCidade] = useState('')
   const [segmento, setSegmento] = useState('')
   const [todos, setTodos] = useState(false)
-  const [aberta, setAberta] = useState<string | null>(null)
+  const [params] = useSearchParams()
+  const [aberta, setAberta] = useState<string | null>(() => params.get('empresa'))
 
   const ler = useCallback(async () => {
     try { setFila(await lerFila({ uf, cidade, segmento, todos })); setErro('') }
     catch (e) { setErro(e instanceof Error ? e.message : 'Não consegui ler a fila.') }
   }, [uf, cidade, segmento, todos])
   useEffect(() => { void ler() }, [ler])
+  // veio de um cartão do Quadro ou do Início que é de outra pessoa: o gestor abre com a fila de todos
+  useEffect(() => { if (gestor && fila && !todos && aberta && aberta === params.get('empresa') && ![...fila.minhas, ...fila.livres].some((i) => i.cnpj === aberta)) setTodos(true) }, [gestor, fila, todos, aberta, params])
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) }, [msg])
 
   async function pegarEmpresa(i: ItemTrab) {
@@ -56,6 +59,7 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
   const minhas = fila?.minhas ?? []
   const livres = fila?.livres ?? []
   const linhas = [...minhas.map((i) => ({ i, minha: true })), ...livres.map((i) => ({ i, minha: false }))].sort((a, b) => (b.i.nota ?? -1) - (a.i.nota ?? -1))
+  const retornos = minhas.flatMap((i) => { const r = textoRetorno(i, agora); return r ? [{ i, r }] : [] }).sort((a, b) => Date.parse(a.i.retornar_em!) - Date.parse(b.i.retornar_em!))
   const sel = linhas.find((l) => l.i.cnpj === aberta)
   return (
     <div className="flex flex-col gap-2.5">
@@ -69,7 +73,7 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
         <p className="text-[13px] mt-0.5" style={{ color: MUDO }}>As melhores empresas primeiro. Quem pega uma empresa fica com ela reservada.</p>
         {fila && (
           <div className="grid grid-cols-3 gap-3 mt-3">
-            {([['Reservadas por você', `${fila.reservas_abertas} de ${fila.reservas_max}`], ['Retornos vencidos', String(minhas.filter((m) => retornoVencido(m, agora)).length)], ['Livres na fila', String(livres.length)]] as const).map(([t, v]) => (
+            {([['Reservadas por você', `${fila.reservas_abertas} de ${fila.reservas_max}`], ['Para ligar de novo hoje', String(retornos.filter((x) => x.r.tom !== 'futuro').length)], ['Livres na fila', String(livres.length)]] as const).map(([t, v]) => (
               <div key={t}>
                 <div className="text-[12px]" style={{ color: MUDO }}>{t}</div>
                 <div className="text-[18px] font-bold" style={{ color: TINTA, fontFamily: 'Archivo, sans-serif' }}>{v}</div>
@@ -79,6 +83,19 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
         )}
         {fila && <div className="h-1 rounded-full mt-3" style={{ background: '#eceef2' }}><div className="h-full rounded-full" style={{ width: `${Math.min(100, (fila.reservas_abertas / Math.max(1, fila.reservas_max)) * 100)}%`, background: AC }} /></div>}
       </div>
+      {retornos.length > 0 && (
+        <section className="bg-white rounded-[14px] border overflow-hidden" style={{ borderColor: LINHA }} aria-label="Ligar de novo">
+          <h3 className="px-4 pt-3 pb-2 text-[14px] font-bold">Ligar de novo <span className="font-normal" style={{ color: MUDO }}>· você marcou "Ligar depois"</span></h3>
+          {retornos.map(({ i, r }) => (
+            <button key={i.cnpj} type="button" onClick={() => setAberta(i.cnpj)} className="w-full text-left flex items-center gap-3 px-4 py-2.5 border-t hover:bg-[#f7f8fa]" style={{ borderColor: LINHA }}>
+              <span className="flex-1 min-w-0"><b className="block text-[14px] font-semibold truncate">{i.empresa}</b>
+                <small className="block text-[13px] truncate" style={{ color: MUDO }}>{i.ultima_anotacao || formatarTelefone(i.telefone ?? i.whatsapp)}</small></span>
+              <SeloRetorno r={r} />
+              <span aria-hidden style={{ color: '#b4bac6' }}>›</span>
+            </button>
+          ))}
+        </section>
+      )}
       <div className="flex gap-2 flex-wrap items-center">
         <select value={uf} onChange={(e) => setUf(e.target.value)} className={`${campo} rounded-full`} style={{ borderColor: LINHA }} aria-label="Estado">
           <option value="">Estado: todos</option>
@@ -95,7 +112,7 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
       <div className="bg-white rounded-[14px] border overflow-hidden" style={{ borderColor: LINHA }}>
         {linhas.length === 0 && <div className="p-4 text-sm" style={{ color: MUDO }}>Nenhuma empresa com esses filtros.</div>}
         {linhas.map(({ i, minha }, k) => {
-          const vencido = minha && retornoVencido(i, agora)
+          const retorno = minha ? textoRetorno(i, agora) : null
           return (
             <button key={i.cnpj} type="button" onClick={() => setAberta(i.cnpj)} className="w-full text-left flex items-center gap-4 px-4 py-3 transition-colors hover:bg-[#f7f8fa]" style={{ borderTop: k ? `1px solid ${LINHA}` : undefined }}>
               <span className="w-[38px] flex-shrink-0 text-[17px] font-bold tabular-nums" aria-label={`Nota ${notaTxt(i.nota)} de 10`} style={{ color: (i.nota ?? 0) >= 85 ? AC_TEXTO : TINTA, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
@@ -105,9 +122,9 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
               </span>
               <span className="hidden md:block flex-1 min-w-0 text-[13px] truncate" style={{ color: MUDO }}>{i.ultima_anotacao ?? ''}</span>
               <span className="flex gap-1.5 flex-shrink-0 items-center">
-                {vencido && <span className="text-[12px] font-semibold rounded-full px-2.5 py-0.5" style={{ background: '#fbe9e9', color: '#9a2a2a' }}>retorno vencido</span>}
+                {retorno && <SeloRetorno r={retorno} />}
                 {minha
-                  ? <span className={`text-[12px] font-semibold rounded-full px-2.5 py-0.5 ${vencido ? 'hidden md:inline' : ''}`} style={{ background: 'var(--ac-suave)', color: AC_TEXTO }}>{i.responsavel_nome && todos ? i.responsavel_nome : 'Sua'}</span>
+                  ? <span className={`text-[12px] font-semibold rounded-full px-2.5 py-0.5 ${retorno ? 'hidden md:inline' : ''}`} style={{ background: 'var(--ac-suave)', color: AC_TEXTO }}>{i.responsavel_nome && todos ? i.responsavel_nome : 'Sua'}</span>
                   : <span className="text-[12px] px-2.5" style={{ color: MUDO }}>Livre</span>}
                 <span aria-hidden style={{ color: '#b4bac6' }}>›</span>
               </span>
@@ -121,6 +138,11 @@ function Trabalho({ gestor, emTeste }: { gestor: boolean; emTeste: boolean }) {
   )
 }
 
+function SeloRetorno({ r }: { r: NonNullable<ReturnType<typeof textoRetorno>> }) {
+  const cor = r.tom === 'vencido' ? { background: '#fbe9e9', color: '#9a2a2a' } : r.tom === 'hoje' ? { background: 'var(--ac-suave)', color: AC_TEXTO } : { background: '#f0f2f5', color: MUDO }
+  return <span className="text-[12px] font-semibold rounded-full px-2.5 py-0.5 whitespace-nowrap flex-shrink-0" style={cor}>{r.texto}</span>
+}
+
 type Escolha = Resultado | 'virou_lead'
 const ROTULO_RES: Record<string, string> = { atendeu: 'Atendeu', sem_resposta: 'Não atendeu', ligar_depois: 'Ligar depois', sem_interesse: 'Sem interesse', telefone_errado: 'Telefone errado', nao_contatar: 'Não contatar', virou_lead: 'Virou lead' }
 
@@ -128,7 +150,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   const nav = useNavigate()
   const [resultado, setResultado] = useState<Escolha>('atendeu')
   const [nota, setNota] = useState('')
-  const [quando, setQuando] = useState('')
+  const [quando, setQuando] = useState(() => paraCampo(amanhaNove(new Date())))
   const [contato, setContato] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const [escrever, setEscrever] = useState(0)
@@ -150,7 +172,9 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
       return
     }
     const r = resultado
-    await rodar(() => registrar(i.cnpj, 'ligacao', r, nota, r === 'ligar_depois' ? (quando ? new Date(quando) : amanhaNove(new Date())) : undefined), 'Ligação registrada.')
+    const volta = r === 'ligar_depois' ? (quando ? new Date(quando) : amanhaNove(new Date())) : undefined
+    if (volta && volta.getTime() <= Date.now()) return aviso('Escolha um dia e hora que ainda não passaram.')
+    await rodar(() => registrar(i.cnpj, 'ligacao', r, nota, volta), volta ? `Retorno marcado. ${textoRetorno({ status: 'ligar_depois', retornar_em: volta.toISOString() }, new Date())!.texto}.` : 'Ligação registrada.')
   }
   const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
   const btn = 'rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-center'
@@ -162,7 +186,7 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
 
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: 'rgba(31,36,48,.4)' }} onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}>
-      <div className="bg-white w-full max-w-[560px] max-h-[90vh] overflow-auto rounded-t-[18px] md:rounded-[18px] p-4" role="dialog" aria-label={i.empresa}>
+      <div className={`bg-white w-full ${minha ? 'max-w-[1180px]' : 'max-w-[560px]'} max-h-[92vh] overflow-auto rounded-t-[18px] md:rounded-[18px] p-4`} role="dialog" aria-label={i.empresa}>
         <div className="-mx-4 -mt-4 mb-3 px-4 pt-4 pb-3 sticky -top-4 z-10 bg-white border-b" style={{ borderColor: LINHA }}>
           <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute z-10 right-3 top-3 w-9 h-9 rounded-full cursor-pointer" style={{ background: '#f0f2f5', color: MUDO }}>✕</button>
           <div className="flex items-center gap-3 relative pr-10">
@@ -175,7 +199,8 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
             </div>
           </div>
         </div>
-        <div className={`${cartao} my-2.5 text-[14px] flex flex-col gap-0.5`} style={{ borderColor: LINHA }}>
+        <div className={minha ? 'flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-5 lg:gap-y-3 lg:grid-rows-[auto_1fr] lg:items-start' : ''}>
+        <div className={`${cartao} text-[14px] flex flex-col gap-0.5 lg:col-start-2 lg:row-start-1`} style={{ borderColor: LINHA }}>
           {tel && <div>📞 {formatarTelefone(tel)}</div>}
           {i.whatsapp && <div>💬 {formatarTelefone(i.whatsapp)}</div>}
           {i.email && <div>✉️ {i.email}</div>}
@@ -184,10 +209,11 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
           {minha && i.ultima_anotacao && <div className="mt-1 text-[13px]"><b>Última anotação:</b> {i.ultima_anotacao}</div>}
         </div>
         {!minha ? (
-          <button type="button" onClick={onPegar} className={`${btn} w-full text-white`} style={{ background: AC }}>Pegar esta empresa</button>
+          <button type="button" onClick={onPegar} className={`${btn} w-full text-white mt-2.5`} style={{ background: AC }}>Pegar esta empresa</button>
         ) : (<>
-          <ConversaSugestao i={i} podeEditar={podeEditar} escrever={escrever} aviso={aviso} onConversa={setConversa} />
-          <div className="grid grid-cols-3 gap-1.5 my-2.5">
+          <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2"><ConversaSugestao i={i} podeEditar={podeEditar} escrever={escrever} aviso={aviso} onConversa={setConversa} /></div>
+          <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+          <div className="grid grid-cols-3 gap-1.5 mb-3">
             {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
             {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
             <button type="button" disabled={!podeEditar} onClick={() => setEscrever((n) => n + 1)} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</button>
@@ -199,8 +225,14 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
                 <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: 'var(--ac-suave)', color: AC_TEXTO, borderColor: AC } : { background: '#fff', color: TINTA, borderColor: LINHA }}>{ROTULO_RES[v]}</button>
               ))}
             </div>
-            {resultado === 'ligar_depois' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Quando
-              <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className={campo} style={{ borderColor: LINHA }} /></label>}
+            {resultado === 'ligar_depois' && <div className="mb-2 flex flex-col gap-1.5">
+              <div className="flex gap-1.5 flex-wrap">
+                {atalhosRetorno(new Date()).map((a) => <button key={a.rotulo} type="button" onClick={() => setQuando(paraCampo(a.quando))} className="rounded-full px-3 py-1.5 text-[12px] font-semibold border bg-white" style={{ borderColor: LINHA, color: TINTA }}>{a.rotulo}</button>)}
+              </div>
+              <label className="text-[12px] font-semibold flex flex-col gap-1">Quando
+                <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className={campo} style={{ borderColor: LINHA }} /></label>
+              <p className="text-[12px]" style={{ color: MUDO }}>No dia, a empresa aparece em <b>Início</b> e no topo de <b>Meu dia</b> e do <b>Quadro</b>.</p>
+            </div>}
             {resultado === 'virou_lead' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Nome de quem conversou
               <input value={contato} onChange={(e) => setContato(e.target.value)} className={campo} style={{ borderColor: LINHA }} /><span className="font-normal" style={{ color: MUDO }}>Só vira lead depois de uma conversa. Em seguida abre a cotação.</span></label>}
             {resultado === 'nao_contatar' && <p className="text-[12px] mb-1.5" style={{ color: MUDO }}>A empresa e os telefones dela saem da fila para sempre (LGPD).</p>}
@@ -212,7 +244,9 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
               <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="text-[12px] underline ml-auto" style={{ color: MUDO }}>Devolver para a fila</button>
             </div>
           </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
+          </div>
         </>)}
+        </div>
       </div>
     </div>
   )
@@ -274,7 +308,7 @@ function ConversaSugestao({ i, podeEditar, escrever, aviso, onConversa }: { i: I
   }
 
   return (
-    <div className="my-2.5 flex flex-col gap-2">
+    <div className="flex flex-col gap-2">
       {c.mensagens.length > 0 && (
         <div className="flex flex-col gap-1.5" aria-label="Conversa">
           {c.mensagens.slice(0, 4).reverse().map((m, k) => (
@@ -309,7 +343,7 @@ function ConversaSugestao({ i, podeEditar, escrever, aviso, onConversa }: { i: I
           <label className="flex items-center gap-2 text-[12px]" style={{ color: MUDO }}>Para
             <input type="email" value={edit.para} onChange={(e) => setEdit({ ...edit, para: e.target.value })} placeholder="e-mail do cliente" className={`${campo} flex-1 min-w-0`} style={{ borderColor: LINHA, color: TINTA }} /></label>
           <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" placeholder="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
-          <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={8} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={12} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
           <div className="flex gap-2 items-center flex-wrap">
             <button type="button" disabled={ocupado || !!trava} onClick={() => void enviar()} className={`${btn} px-5 text-white disabled:opacity-50`} style={{ background: AC }}>{ocupado ? 'Enviando…' : 'Enviar e-mail'}</button>
             <button type="button" onClick={() => setEdit(null)} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>Voltar</button>

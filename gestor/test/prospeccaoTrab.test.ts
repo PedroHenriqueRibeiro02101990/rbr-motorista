@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, type ItemTrab, travaEnvio } from '../src/lib/prospeccaoTrab.ts'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio } from '../src/lib/prospeccaoTrab.ts'
 
 test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
   assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
@@ -64,4 +64,21 @@ test('botão Enviar e-mail: só acende com envio ligado, senha cadastrada e camp
   assert.match(travaEnvio({ ...ok, tem_senha: false }, 'cliente@exemplo.com.br', 'Cotação', texto)!, /senha/)
   assert.match(travaEnvio(ok, 'a@x.com, b@x.com', 'Cotação', texto)!, /e-mail do cliente/)
   assert.ok(travaEnvio(null, 'cliente@exemplo.com.br', 'Cotação', texto))
+})
+
+test('retorno marcado: vencido, hoje, amanhã e outro dia', () => {
+  const agora = new Date(2026, 11, 22, 10, 0)
+  const r = (d: Date) => textoRetorno({ status: 'ligar_depois', retornar_em: d.toISOString() }, agora)
+  assert.deepEqual(r(new Date(2026, 11, 21, 9, 0)), { texto: 'Era para ligar ontem às 09:00', tom: 'vencido' })
+  assert.deepEqual(r(new Date(2026, 11, 22, 14, 30)), { texto: 'Ligar hoje às 14:30', tom: 'hoje' })
+  assert.deepEqual(r(new Date(2026, 11, 23, 9, 0)), { texto: 'Ligar amanhã às 09:00', tom: 'futuro' })
+  assert.deepEqual(r(new Date(2026, 11, 28, 9, 0)), { texto: 'Ligar 28/12 às 09:00', tom: 'futuro' })
+  assert.equal(textoRetorno({ status: 'reservada', retornar_em: agora.toISOString() }, agora), null)
+})
+
+test('atalhos do retorno pulam o fim de semana e o campo usa a hora local', () => {
+  const sexta = new Date(2026, 11, 18, 15, 0)
+  const util = atalhosRetorno(sexta).find((a) => a.rotulo === 'Próximo dia útil')!.quando
+  assert.equal(util.getDate(), 21); assert.equal(util.getDay(), 1)
+  assert.equal(paraCampo(new Date(2026, 0, 5, 9, 7)), '2026-01-05T09:07')
 })
