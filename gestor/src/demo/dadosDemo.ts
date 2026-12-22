@@ -2,6 +2,7 @@
 // Dados INVENTADOS da prévia sem login (VITE_DEMO=true). Nenhuma chamada vai ao banco real; empresas, pessoas e valores são fictícios.
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
 import { enviarCaixa, RPC_CAIXA } from './caixaDemo'
+import { criarRadarDemo } from './radarDemo'
 export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
 const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o.split('/')[0], uf_origem: o.split('/')[1], cidade_destino: d.split('/')[0], uf_destino: d.split('/')[1], origem: null, validade_dias: 10, lucro_pct: 0.4, aliquota_imposto_pct: 0.12, pedagio: 0, tabela_antt: 'A', preco_modo: 'lucro_pct', forma_recebimento: 'boleto', qtd_veiculos: 1, tipo_cotacao: 'carga_unica', valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
@@ -42,26 +43,28 @@ const MSGS = [
 const completar = (o) => Object.assign(o, { clientes: FX.clientes.find((c) => c.id === o.cliente_id), cotacoes: FX.cotacoes.find((c) => c.id === o.cotacao_id) })
 FX.operacoes.forEach(completar)
 const QUADRO = [
-    { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Anápolis', uf: 'GO', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
-    { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Passos', uf: 'MG', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
+    { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Atibaia', uf: 'SP', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
+    { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Serra Negra', uf: 'SP', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
     { cnpj: '4', empresa: 'Metalúrgica Ibiporã', municipio: 'Ibiporã', uf: 'PR', nota: 79, status: 'ligar_depois', retornar_em: h(1), atualizado_em: h(26), responsavel_nome: 'Pedro' },
     { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
 ]
 const MINHAS = [
-  item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'Agro', 92, { status: 'reservada', responsavel_nome: null }),
-  item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'Indústria', 79, { status: 'ligar_depois', retornar_em: h(1), ultima_anotacao: 'Falar com o Renato, da expedição.' }),
+  item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'atacadistas', 92, { status: 'reservada', responsavel_nome: null }),
+  item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'metalurgia', 79, { status: 'ligar_depois', retornar_em: h(1), ultima_anotacao: 'Falar com o Renato, da expedição.' }),
 ]
 const MSGS_OUTRAS = []
 const LIVRES = [
-  item('1', 'Frigorífico Vale Verde', 'Anápolis', 'GO', 'Alimentos', 88), item('2', 'Laticínios Serra', 'Passos', 'MG', 'Alimentos', 85), item('5', 'Cerâmica Tatuí', 'Tatuí', 'SP', 'Indústria', 74),
-  item('6', 'Moinho Campo Largo', 'Campo Largo', 'PR', 'Alimentos', 82), item('7', 'Papel e Embalagem Itu', 'Itu', 'SP', 'Indústria', 80), item('8', 'Fertilizantes Rondon', 'Rondonópolis', 'MT', 'Agro', 77), item('9', 'Tintas Diadema', 'Diadema', 'SP', 'Química', 71),
+  item('1', 'Frigorífico Vale Verde', 'ATIBAIA', 'SP', 'alimentos', 88), item('2', 'Laticínios Serra', 'SERRA NEGRA', 'SP', 'alimentos', 85), item('5', 'Cerâmica Tatuí', 'TATUI', 'SP', 'ceramica', 74),
+  item('6', 'Moinho Campo Largo', 'JUNDIAI', 'SP', 'alimentos', 82), item('7', 'Papel e Embalagem Itu', 'ITU', 'SP', 'papel_embalagens', 80), item('8', 'Fertilizantes Rondon', 'PAULINIA', 'SP', 'atacadistas', 77), item('9', 'Tintas Diadema', 'DIADEMA', 'SP', 'atacadistas', 71),
 ]
 const tirar = (lista, cnpj) => { const k = lista.findIndex((x) => x.cnpj === cnpj); return k < 0 ? null : lista.splice(k, 1)[0] }
+const IA_PRONTA = new Map() // cnpj -> hora do pedido feito no Radar
 export const RPC = {
   ...RPC_CAIXA,
+  ...criarRadarDemo({ LIVRES, MINHAS, item, h, IA_PRONTA }),
   prospeccao_trab_pegar: (a) => { const e = tirar(LIVRES, a.p_cnpj); if (!e) return { ok: false, motivo: 'indisponivel', com: null }; MINHAS.push(Object.assign(e, { status: 'reservada', tentativas: 0 })); return { ok: true } },
   prospeccao_trab_liberar: (a) => { const e = tirar(MINHAS, a.p_cnpj); if (e) LIVRES.push(Object.assign(e, { status: 'livre' })); return null },
-  prospeccao_trab_conversa: (a) => a.p_cnpj !== '3' ? { mensagens: MSGS_OUTRAS.filter((m) => m.cnpj === a.p_cnpj).reverse(), sugestao: null } : ({
+  prospeccao_trab_conversa: (a) => a.p_cnpj !== '3' ? { mensagens: MSGS_OUTRAS.filter((m) => m.cnpj === a.p_cnpj).reverse(), sugestao: IA_PRONTA.get(a.p_cnpj) ?? null } : ({
     mensagens: [...MSGS].reverse(),
     sugestao: modoConv === 'ia' ? { id: 's1', status: 'ok', criado_em: h(1), motivo: 'Pediu cotação: pede só o que falta, no máximo 2 perguntas.', texto: 'Fechou, Carla!\n\nPara já te devolver a cotação certinha, me confirma só:\n1) Endereço de coleta em Londrina e porto de entrega em Santos;\n2) Valor aproximado da mercadoria e o CNPJ.\n\nSe preferir, me chama no WhatsApp.' }
       : modoConv === 'fila' ? { id: 's2', status: 'pendente', criado_em: h(0), motivo: null, texto: null } : null,
@@ -71,6 +74,7 @@ export const RPC = {
   prospeccao_trab_registrar: (a) => {
     if (a.p_cnpj !== '3' && a.p_anotacao) MSGS_OUTRAS.push({ cnpj: a.p_cnpj, quando: h(0), direcao: 'nos', canal: a.p_canal, de: null, texto: a.p_anotacao })
     const minha = MINHAS.find((x) => x.cnpj === a.p_cnpj)
+    if (minha) Object.assign(minha, { ultimo_canal: a.p_canal, ultimo_em: h(0), ultima_anotacao: a.p_anotacao || minha.ultima_anotacao })
     if (minha && a.p_resultado !== 'ligar_depois') minha.tentativas = (minha.tentativas ?? 0) + 1
     if (minha && a.p_resultado === 'atendeu') Object.assign(minha, { status: 'atendeu', retornar_em: null })
     if (minha && a.p_resultado === 'sem_resposta') Object.assign(minha, { status: 'ligar_depois', retornar_em: h(-48) })
@@ -100,7 +104,7 @@ export const RPC = {
     por_pessoa: [{ pessoa_id: 'a', nome: 'Pedro', ligacoes: 31, whatsapp: 12, emails: 9, atendeu: 11, sem_interesse: 6, reservas_abertas: 14, leads: 2 }, { pessoa_id: 'b', nome: 'José Carlos', ligacoes: 24, whatsapp: 8, emails: 14, atendeu: 7, sem_interesse: 4, reservas_abertas: 9, leads: 1 }] }),
   prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
   prospeccao_trab_fila: (a) => ({
-    horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS, livres: LIVRES.filter((x) => (!a.p_uf || x.uf === a.p_uf) && (!a.p_cidade || x.municipio.toLowerCase() === a.p_cidade.trim().toLowerCase()) && (!a.p_segmento || x.segmento === a.p_segmento)),
+    horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS, livres: LIVRES.filter((x) => (!a.p_cidade || x.municipio === a.p_cidade) && (!a.p_segmento || x.segmento === a.p_segmento)).sort((x, y) => y.nota - x.nota).slice(0, a.p_limite ?? 20),
   }),
 }
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.

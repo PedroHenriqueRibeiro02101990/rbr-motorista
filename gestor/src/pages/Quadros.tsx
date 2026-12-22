@@ -1,3 +1,4 @@
+import { nomeCidade, nomeEmpresa } from '../lib/radarVendedor'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
@@ -114,7 +115,7 @@ async function carregarAntes(): Promise<CartaoAntes[]> {
   if (!trab.error && Array.isArray(trab.data)) {
     for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; retornar_em: string | null; atualizado_em: string; responsavel_nome: string | null }[]) {
       const coluna = colunaDoTrabalho(t.status)
-      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: t.empresa, linha: [t.municipio && `${t.municipio}/${t.uf ?? ''}`, t.nota != null && `nota ${t.nota}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: `/prospeccao?empresa=${t.cnpj}`, retorno: textoRetorno(t, new Date()), retornarEm: t.retornar_em })
+      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: nomeEmpresa(t.empresa), linha: [t.municipio && `${nomeCidade(t.municipio)}/${t.uf ?? ''}`, t.nota != null && `nota ${(t.nota / 10).toFixed(1).replace('.', ',')}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: `/prospeccao?empresa=${t.cnpj}`, retorno: textoRetorno(t, new Date()), retornarEm: t.retornar_em })
     }
   }
   const { data: leads } = await supabase.from('leads').select('id, nome, empresa, origem, status, atualizado_em, origem_cidade, origem_uf').in('status', [...LEADS_ABERTOS]).order('atualizado_em', { ascending: false }).limit(100)

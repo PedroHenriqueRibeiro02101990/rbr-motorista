@@ -29,14 +29,14 @@ test('cada função vê só os grupos dela', () => {
   assert.deepEqual(rotulos(null), ['Início'])
 })
 
-test('Prospecção · Meu dia só aparece quando o banco libera, vem depois do Quadro e Radar/Robôs/Para ligar saíram do menu', () => {
+test('Prospecção só aparece quando o banco libera, vem depois do Quadro e Radar/Robôs/Para ligar saíram do menu', () => {
   assert.ok(!rotas('gestor_rbr').includes('/prospeccao'))
   const m = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true } })
   const com = m.find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção · Meu dia', 'E-mails', 'Cotações', 'Relatório'])
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção', 'E-mails', 'Cotações', 'Relatório'])
   assert.equal(com[1].to, '/prospeccao')
   const c = montarMenu('comercial', { trabalho: { visivel: true, emTeste: false } }).find((g) => g.id === 'comercial')!.itens
-  assert.equal(c[1].label, 'Prospecção · Meu dia')
+  assert.equal(c[1].label, 'Prospecção')
   for (const fora of ['/radar', '/central', '/fila-sdr']) assert.ok(!com.some((i) => i.to === fora), fora)
 })
 

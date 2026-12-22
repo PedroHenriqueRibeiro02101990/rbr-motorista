@@ -2,6 +2,7 @@
 import { db } from './prospeccaoDb'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { mensagemClara } from './mensagemClara'
+import { chaveCidade, legivel } from './radarVendedor'
 import type { Acesso, Canal, EstadoEnvio, FilaTrab, Resultado } from './prospeccaoTrab'
 
 const falha = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
@@ -12,9 +13,10 @@ export async function lerAcesso(): Promise<Acesso> {
   return data as Acesso
 }
 export async function lerFila(f: { uf?: string; cidade?: string; segmento?: string; todos?: boolean; limite?: number }): Promise<FilaTrab> {
-  const { data, error } = await db.rpc('prospeccao_trab_fila', { p_uf: f.uf || null, p_cidade: f.cidade || null, p_segmento: f.segmento || null, p_limite: Math.min(50, f.limite ?? 20), p_todos: !!f.todos })
+  const { data, error } = await db.rpc('prospeccao_trab_fila', { p_uf: f.uf || null, p_cidade: chaveCidade(f.cidade ?? '') || null, p_segmento: f.segmento || null, p_limite: Math.min(50, f.limite ?? 20), p_todos: !!f.todos })
   falha(error)
-  return data as FilaTrab
+  const r = data as FilaTrab
+  return { ...r, minhas: r.minhas.map(legivel), livres: r.livres.map(legivel) }
 }
 export async function pegar(cnpj: string): Promise<{ ok: boolean; motivo?: string; com?: string | null }> {
   const { data, error } = await db.rpc('prospeccao_trab_pegar', { p_cnpj: cnpj }); falha(error)
@@ -29,7 +31,7 @@ export type Retorno = { cnpj: string; empresa: string; municipio: string | null;
 export async function lerRetornos(): Promise<Retorno[]> {
   const { data, error } = await db.rpc('prospeccao_trab_quadro')
   if (error || !Array.isArray(data)) return []
-  return (data as Retorno[]).filter((r) => r.status === 'ligar_depois' && r.retornar_em).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
+  return (data as Retorno[]).map(legivel).filter((r) => r.status === 'ligar_depois' && r.retornar_em).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
 }
 export async function virarLead(cnpj: string, contato: string, obs: string): Promise<string> {
   const { data, error } = await db.rpc('prospeccao_trab_virar_lead', { p_cnpj: cnpj, p_contato: contato || null, p_obs: obs || null }); falha(error)

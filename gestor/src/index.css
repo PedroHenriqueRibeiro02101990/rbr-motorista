@@ -66,3 +66,9 @@ h3,
 .rbr-proto h1, .rbr-proto h2, .rbr-proto h3 { font-family: Archivo, sans-serif; }
 .rbr-sem-barra { scrollbar-width: none; }
 .rbr-sem-barra::-webkit-scrollbar { display: none; }
+/* Radar do vendedor: a varredura só aparece enquanto busca. */
+.radar-varredura { animation: radar-gira 1.4s linear infinite; }
+@keyframes radar-gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .radar-varredura { animation: none; } }
+/* Barra de ação no pé da tela aberta: a bolinha de ajuda sai da frente dos botões. */
+body:has([data-barra-acao]) [data-ajuda] { display: none; }

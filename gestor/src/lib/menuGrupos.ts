@@ -18,10 +18,10 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       id: 'comercial',
       label: 'Comercial',
       itens: [
-        // Decisão do Pedro (21/12): Comercial = Quadro, Cotações, Relatório (mais Prospecção · Meu dia e E-mails quando liberados).
+        // Decisão do Pedro (21/12): Comercial = Quadro, Cotações, Relatório (mais Prospecção e E-mails quando liberados).
         // Cliente não é mais item do menu: fica só em Cadastros e aparece na cotação e no Quadro.
         { to: '/quadros?q=comercial', label: 'Quadro', tambem: ['/cotacao'] },
-        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: 'Prospecção · Meu dia' }, { to: '/emails', label: 'E-mails' }] : []),
+        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: 'Prospecção' }, { to: '/emails', label: 'E-mails' }] : []),
         { to: '/quadros?q=comercial&vista=lista', label: 'Cotações', tambem: ['/cotacao'] },
         { to: '/relatorio-comercial', label: 'Relatório' },
       ],

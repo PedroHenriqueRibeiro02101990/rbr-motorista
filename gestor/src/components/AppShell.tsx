@@ -192,7 +192,7 @@ export default function AppShell({
       <main className="flex-1 w-full max-w-[1480px] mx-auto px-3 py-3 md:px-5 md:py-4 min-w-0">{children}</main>
 
       <ToastHost />
-      <AjudaFlutuante app="gestor" />
+      <div data-ajuda><AjudaFlutuante app="gestor" /></div>
     </div>
   )
 }
