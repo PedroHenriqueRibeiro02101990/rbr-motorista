@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { continuarCarga, marcarPorEle } from '../src/lib/continuarCarga.ts'
+import { continuarCarga, marcarPorEle, situacaoLink } from '../src/lib/continuarCarga.ts'
+import { pendenciaDaCarga } from '../src/lib/situacaoCarga.ts'
 import { posicaoOperacao, type DocOp, type OpQuadro } from '../src/lib/quadros.ts'
 
 const agora = new Date('2026-12-22T12:00:00Z')
@@ -54,4 +55,21 @@ test('marcar por ele segue a ordem', () => {
   assert.equal(marcarPorEle('carregando')?.status, 'em_transito')
   assert.equal(marcarPorEle('em_transito')?.status, 'entregue')
   assert.equal(marcarPorEle('entregue'), null)
+})
+
+test('com a viagem andando ou o link dispensado, ninguém mais é cobrado', () => {
+  const pronto = { docs: TODOS, ciotVpo: CV }
+  assert.equal(acao(op({ ...pronto, status: 'carregando' })), 'sem_link')
+  assert.equal(acao(op({ ...pronto, status: 'em_transito' })), 'sem_link')
+  assert.equal(acao(op({ link: { dispensado_em: 'x' } })), 'sem_link')
+  assert.equal(acao(op({ ...pronto, status: 'liberada_coleta', link: { dispensado_em: 'x' } })), 'sem_link')
+  assert.equal(acao(op({ ...pronto, link: { dispensado_em: 'x' } })), 'liberar')
+  for (const status of ['carregando', 'em_transito']) assert.equal(pendenciaDaCarga(posicaoOperacao(op({ ...pronto, status }), agora), null), null)
+})
+
+test('link enviado diz se o motorista abriu', () => {
+  assert.equal(situacaoLink(null), null)
+  assert.equal(situacaoLink({ enviado_em: 'x' }), 'nao_abriu')
+  assert.equal(situacaoLink({ enviado_em: 'x', ultima_abertura_em: 'y' }), 'aberto')
+  assert.equal(situacaoLink({ dispensado_em: 'x' }), 'dispensado')
 })

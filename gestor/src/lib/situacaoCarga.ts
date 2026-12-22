@@ -18,7 +18,7 @@ export function situacaoCarga(pos: PosicaoOperacao | null | undefined, link: Lin
   if (pos.coluna === 'sem_motorista') return { ...base, falta: 'Escolher o motorista', tom: 'agir' }
   if (pos.coluna === 'alocado' && pos.faltam.length) return { ...base, falta: `Falta: ${pos.faltam.join(', ')}`, tom: 'agir' }
   const c = continuarCarga(pos, link ?? null)
-  if (c && c.acao !== 'esperar') return { ...base, falta: maiuscula(c.resumo), tom: 'agir' }
+  if (c && c.acao !== 'esperar' && c.acao !== 'sem_link') return { ...base, falta: maiuscula(c.resumo), tom: 'agir' }
   if (pos.faltam.length) return { ...base, falta: `Falta: ${pos.faltam.join(', ')}`, tom: pos.coluna === 'carregando' ? 'agir' : 'andando' }
   return { ...base, falta: c?.titulo ?? '', tom: 'andando' }
 }

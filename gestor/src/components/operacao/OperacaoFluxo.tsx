@@ -254,7 +254,7 @@ export default function OperacaoFluxo({
   }, [sinaisJson, onSinais])
 
   // Fluxo 03/12, "liberar sozinho": quando a lista do que falta zera NESTA tela (alguém acabou de cumprir o último item),
-  // a carga passa para "Liberada para coleta" sem o clique extra e o cartão do link do motorista aparece para mandar no WhatsApp.
+  // a carga passa para "Liberada para coleta" sem o clique extra e o próximo passo do topo mostra se o link do motorista já foi.
   // Abrir uma operação que já estava pronta não libera sozinho: aí o botão verde continua sendo o caminho.
   // Liberação com ressalva (item da regra da RBR em aberto) continua só no clique, com motivo.
   const nFaltas = d && d.operacao.id === operacaoId && d.operacao.status === 'aguardando_liberacao_fiscal' ? faltasParaLiberar(d).length : null
@@ -267,7 +267,7 @@ export default function OperacaoFluxo({
       const { error } = await supabase.from('operacoes').update({ status: 'liberada_coleta' }).eq('id', operacaoId).eq('status', 'aguardando_liberacao_fiscal')
       if (error) throw error
       setTimeout(() => document.getElementById('link-motorista-painel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400)
-    }, 'Tudo cumprido: a carga foi liberada para coleta sozinha. Mande o link para o motorista no cartão abaixo.')
+    }, 'Tudo cumprido: a carga foi liberada para coleta sozinha.')
     // executar é recriada a cada render e só roda nesta transição; não entra nas dependências de propósito.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [nFaltas, operacaoId])

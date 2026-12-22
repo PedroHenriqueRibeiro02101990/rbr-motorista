@@ -1,9 +1,10 @@
 import { lazy, Suspense, type ComponentProps, useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@rbr/shared/supabaseClient'
+import { formatDateTime } from '@rbr/shared/format'
 import { carregarPosicoes, COLUNAS_POSICAO, type OpBase, type Posicao } from '../../lib/posicaoDb'
-import { type AcaoContinuar, continuarCarga, marcarPorEle } from '../../lib/continuarCarga'
-import { abrirWhatsAppDoMotorista } from '../../lib/linkMotoristaDb'
+import { type AcaoContinuar, continuarCarga, marcarPorEle, situacaoLink } from '../../lib/continuarCarga'
+import { abrirWhatsAppDoMotorista, obterCodigo, urlDoLink } from '../../lib/linkMotoristaDb'
 import { avisarMudanca, useAoVivo } from '../../lib/aoVivo'
 import { mensagemClara } from '../../lib/mensagemClara'
 import { mostrarToast } from '../../lib/toast'
@@ -31,6 +32,7 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
   const [op, setOp] = useState<OpBase | null>(null)
   const [p, setP] = useState<Posicao | null>(null)
   const [km, setKm] = useState<number | null>(null)
+  const [temDispensa, setTemDispensa] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const arquivo = useRef<HTMLInputElement>(null)
@@ -47,6 +49,8 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
   }, [operacaoId])
   useEffect(() => { void ler() }, [ler])
   useAoVivo(() => void ler())
+  // "Não vou usar o link" depende da migration 20261222-1800: antes dela o botão não aparece, para não dar erro.
+  useEffect(() => { void db.from('links_motorista').select('dispensado_em').limit(1).then(({ error }) => setTemDispensa(!error)) }, [])
 
   const fazer = useCallback(async (f: () => Promise<string | void>) => {
     setOcupado(true)
@@ -96,8 +100,20 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
     if (error) throw error
     return 'Canhoto guardado. Agora é só finalizar a viagem.'
   })
-  const porEle = c.acao === 'esperar' || c.acao === 'link' ? marcarPorEle(op.status) : null
-  const calmo = c.acao === 'esperar'
+  const copiar = () => fazer(async () => {
+    const url = urlDoLink(await obterCodigo(operacaoId))
+    try { await navigator.clipboard.writeText(url) } catch { return `Copie o link: ${url}` }
+    return 'Link copiado e marcado como enviado. Cole na conversa do motorista.'
+  })
+  const dispensar = () => fazer(async () => {
+    const { error } = await db.rpc('dispensar_link_motorista', { p_operacao_id: operacaoId })
+    if (error) throw error
+    return 'Certo, esta viagem segue sem o link.'
+  })
+  const sit = situacaoLink(p.link)
+  const porEle = c.acao === 'esperar' || c.acao === 'link' || c.acao === 'sem_link' ? marcarPorEle(op.status) : null
+  const podeDispensar = temDispensa && (c.acao === 'link' || c.acao === 'liberar_e_link')
+  const calmo = c.acao === 'esperar' || c.acao === 'sem_link'
   const secundario = 'text-[13px] font-semibold px-3.5 py-2.5 rounded-lg border bg-white disabled:opacity-60'
 
   return (
@@ -106,19 +122,26 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
         <div className="min-w-0 flex-1 basis-[260px]">
           <div className="text-[15px] font-semibold" style={{ color: 'var(--tinta)' }}>{c.titulo}</div>
           <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>{c.texto}</div>
+          {(sit === 'aberto' || sit === 'nao_abriu') && (
+            <div className="text-[13px] font-semibold mt-1" style={{ color: sit === 'aberto' ? 'var(--rbr-positive)' : '#8a5a00' }}>
+              ✓ Link enviado{p.link?.enviado_em ? ` em ${formatDateTime(p.link.enviado_em)}` : ''} · {sit === 'nao_abriu' ? 'o motorista ainda não abriu' : p.link?.ultima_abertura_em ? `aberto por último em ${formatDateTime(p.link.ultima_abertura_em)}` : 'o motorista já abriu'}
+            </div>
+          )}
         </div>
         <div className="flex gap-2 flex-wrap">
           {c.acao === 'canhoto' && <button type="button" disabled={ocupado} onClick={() => arquivo.current?.click()} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>Já tenho a foto</button>}
-          {calmo && <button type="button" disabled={ocupado} onClick={() => void whats('link')} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>Mandar o link de novo</button>}
+          {calmo && <button type="button" disabled={ocupado} onClick={() => void whats('link')} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>{c.acao === 'sem_link' ? 'Mandar o link mesmo assim' : 'Mandar o link de novo'}</button>}
+          {c.acao === 'link' && <button type="button" disabled={ocupado} onClick={() => void copiar()} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>Copiar o link</button>}
           {c.botao && <button type="button" disabled={ocupado} onClick={agir} className="text-[14px] font-semibold px-4 py-2.5 rounded-lg text-white disabled:opacity-60" style={{ background: 'var(--ac)' }}>{ocupado ? 'Um momento…' : c.botao}</button>}
         </div>
       </div>
       {c.acao === 'datas' && <DatasPrevistas key={`${op.coleta_prevista}|${op.entrega_prevista}|${km}`} operacaoId={operacaoId} coleta={op.coleta_prevista ?? null} entrega={op.entrega_prevista ?? null} km={km} onSalvo={() => { mostrarToast('Datas salvas. Agora mande o link ao motorista.'); avisarMudanca(); onMudou?.() }} />}
       <input ref={arquivo} type="file" hidden accept="image/*,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void guardarCanhoto(f) }} />
       {erro && <div role="alert" className="text-[13px] font-semibold" style={{ color: '#b42318' }}>{erro}</div>}
-      {(porEle || VerComoMotorista) && (
+      {(porEle || podeDispensar || VerComoMotorista) && (
         <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-[12px]" style={{ color: 'var(--mudo)' }}>
           {porEle && <span>Motorista sem internet? <button type="button" disabled={ocupado} onClick={() => void fazer(async () => { const { error } = await db.rpc('avancar_em_nome_do_motorista', { p_operacao: operacaoId, p_status: porEle.status }); if (error) throw error; return `Marcado: ${porEle.rotulo.toLowerCase()}. Fica registrado que foi você.` })} className="font-semibold underline" style={{ color: 'var(--ac-texto)' }}>Marcar "{porEle.rotulo}"</button></span>}
+          {podeDispensar && <button type="button" disabled={ocupado} onClick={() => void dispensar()} className="font-semibold underline min-h-8">Não vou usar o link nesta viagem</button>}
           {VerComoMotorista && <Suspense fallback={null}><VerComoMotorista operacaoId={operacaoId} /></Suspense>}
         </div>
       )}
