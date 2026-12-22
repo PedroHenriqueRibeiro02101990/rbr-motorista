@@ -2,61 +2,73 @@
  {
   "cena": 1,
   "texto": "Atenção, equipe! O novo TMS da RBR Cargo chega em janeiro! Ele foi feito sob medida para a nossa operação. Cuida de tudo, da prospecção até a entrega. Vem comigo!",
-  "fala": "Atenção, equipe! O novo tê-eme-ésse da érre-bê-érre Cargo chega em janeiro! Ele foi feito sob medida para a nossa operação. Cuida de tudo, da prospecção até a entrega. Vem comigo!"
+  "fala": "Atenção, equipe! O novo tê-eme-ésse da érre-bê-érre Cargo chega em janeiro! Ele foi feito sob medida para a nossa operação. Cuida de tudo, da prospecção até a entrega. Vem comigo!",
+  "titulo": "O novo TMS da RBR Cargo"
  },
  {
   "cena": 2,
   "texto": "Tudo começa na Prospecção. O sistema mostra a empresa da vez, com a nota e o horário de retorno. Você liga e marca como foi. A próxima empresa já abre sozinha. Sem planilha. Sem bagunça!",
-  "fala": "Tudo começa na Prospecção. O sistema mostra a empresa da vez, com a nota e o horário de retorno. Você liga e marca como foi. A próxima empresa já abre sozinha. Sem planilha. Sem bagunça!"
+  "fala": "Tudo começa na Prospecção. O sistema mostra a empresa da vez, com a nota e o horário de retorno. Você liga e marca como foi. A próxima empresa já abre sozinha. Sem planilha. Sem bagunça!",
+  "titulo": "Prospecção · Meu dia"
  },
  {
   "cena": 3,
   "texto": "O Radar mostra as empresas no mapa, perto de São Paulo. Filtre por segmento e por distância. Escolha as melhores. Elas ficam em Minhas empresas, cada uma com o próximo passo.",
-  "fala": "O Radar mostra as empresas no mapa, perto de São Paulo. Filtre por segmento e por distância. Escolha as melhores. Elas ficam em Minhas empresas, cada uma com o próximo passo."
+  "fala": "O Radar mostra as empresas no mapa, perto de São Paulo. Filtre por segmento e por distância. Escolha as melhores. Elas ficam em Minhas empresas, cada uma com o próximo passo.",
+  "titulo": "Prospecção · Radar"
  },
  {
   "cena": 4,
   "texto": "Na ficha da empresa, o sistema ajuda você. O e-mail sai de dentro dele. E a inteligência artificial sugere a resposta. Você revisa, ajusta e envia!",
-  "fala": "Na ficha da empresa, o sistema ajuda você. O e-mail sai de dentro dele. E a inteligência artificial sugere a resposta. Você revisa, ajusta e envia!"
+  "fala": "Na ficha da empresa, o sistema ajuda você. O e-mail sai de dentro dele. E a inteligência artificial sugere a resposta. Você revisa, ajusta e envia!",
+  "titulo": "Ficha com e-mail e IA"
  },
  {
   "cena": 5,
   "texto": "As respostas dos clientes chegam em Conversas. A IA mostra quem pediu cotação e quem tem dúvida. Assim você responde primeiro o que mais importa!",
-  "fala": "As respostas dos clientes chegam em Conversas. A i-á mostra quem pediu cotação e quem tem dúvida. Assim você responde primeiro o que mais importa!"
+  "fala": "As respostas dos clientes chegam em Conversas. A i-á mostra quem pediu cotação e quem tem dúvida. Assim você responde primeiro o que mais importa!",
+  "titulo": "Conversas"
  },
  {
   "cena": 6,
   "texto": "Pediu cotação? Vira um cartão no Quadro. Ele anda da Prospecção até Fechada, passando por Enviada e Negociação. Tudo à vista, de uma vez só.",
-  "fala": "Pediu cotação? Vira um cartão no Quadro. Ele anda da Prospecção até Fechada, passando por Enviada e Negociação. Tudo à vista, de uma vez só."
+  "fala": "Pediu cotação? Vira um cartão no Quadro. Ele anda da Prospecção até Fechada, passando por Enviada e Negociação. Tudo à vista, de uma vez só.",
+  "titulo": "Quadro de cotações"
  },
  {
   "cena": 7,
   "texto": "Fechou? O cadastro começa pelo arquivo! O motorista recebe um link. Fotografa os documentos, assina com o dedo e autoriza. O sistema faz a leitura e preenche. Você só confere.",
-  "fala": "Fechou? O cadastro começa pelo arquivo! O motorista recebe um link. Fotografa os documentos, assina com o dedo e autoriza. O sistema faz a leitura e preenche. Você só confere."
+  "fala": "Fechou? O cadastro começa pelo arquivo! O motorista recebe um link. Fotografa os documentos, assina com o dedo e autoriza. O sistema faz a leitura e preenche. Você só confere.",
+  "titulo": "Cadastro pelo arquivo"
  },
  {
   "cena": 8,
   "texto": "A carga fechada entra na Operação. O cartão anda sozinho pela esteira. E mostra sempre o que falta para liberar.",
-  "fala": "A carga fechada entra na Operação. O cartão anda sozinho pela esteira. E mostra sempre o que falta para liberar."
+  "fala": "A carga fechada entra na Operação. O cartão anda sozinho pela esteira. E mostra sempre o que falta para liberar.",
+  "titulo": "Operação"
  },
  {
   "cena": 9,
   "texto": "Os documentos saem de dentro da própria carga. CT-e, vale-pedágio, CIOT e MDF-e. O sistema mostra tudo preenchido. Você confere e emite!",
-  "fala": "Os documentos saem de dentro da própria carga. cê-tê-é, vale-pedágio, ciot e eme-dê-éfe-é. O sistema mostra tudo preenchido. Você confere e emite!"
+  "fala": "Os documentos saem de dentro da própria carga. cê-tê-é, vale-pedágio, ciot e eme-dê-éfe-é. O sistema mostra tudo preenchido. Você confere e emite!",
+  "titulo": "Fiscal dentro da carga"
  },
  {
   "cena": 10,
   "texto": "E o motorista? Ele recebe um link único da viagem, antes de carregar. O link vale até a foto do canhoto. Você vê quando foi enviado e se ele já abriu. E cada toque dele atualiza a viagem na hora!",
-  "fala": "E o motorista? Ele recebe um link único da viagem, antes de carregar. O link vale até a foto do canhoto. Você vê quando foi enviado e se ele já abriu. E cada toque dele atualiza a viagem na hora!"
+  "fala": "E o motorista? Ele recebe um link único da viagem, antes de carregar. O link vale até a foto do canhoto. Você vê quando foi enviado e se ele já abriu. E cada toque dele atualiza a viagem na hora!",
+  "titulo": "Link do motorista"
  },
  {
   "cena": 11,
   "texto": "Entregou? A operação é finalizada. E segue para o Financeiro. Contas a pagar e a receber, caixa e conciliação. Tudo no mesmo lugar.",
-  "fala": "Entregou? A operação é finalizada. E segue para o Financeiro. Contas a pagar e a receber, caixa e conciliação. Tudo no mesmo lugar."
+  "fala": "Entregou? A operação é finalizada. E segue para o Financeiro. Contas a pagar e a receber, caixa e conciliação. Tudo no mesmo lugar.",
+  "titulo": "Financeiro"
  },
  {
   "cena": 12,
   "texto": "Prospecção, operação, motorista, fiscal e financeiro. Tudo conectado. O novo TMS da RBR Cargo, em janeiro. Prepare-se!",
-  "fala": "Prospecção, operação, motorista, fiscal e financeiro. Tudo conectado. O novo tê-eme-ésse da érre-bê-érre Cargo, em janeiro. Prepare-se!"
+  "fala": "Prospecção, operação, motorista, fiscal e financeiro. Tudo conectado. O novo tê-eme-ésse da érre-bê-érre Cargo, em janeiro. Prepare-se!",
+  "titulo": "Em janeiro"
  }
 ]

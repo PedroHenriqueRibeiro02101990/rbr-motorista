@@ -27,6 +27,18 @@ def srt_t(s):
     h, s = divmod(s, 3600); m, s = divmod(s, 60)
     return f'{int(h):02d}:{int(m):02d}:{s:06.3f}'.replace('.', ',')
 
+def fonte():
+    for f in ('C:/Windows/Fonts/arialbd.ttf', '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', '/System/Library/Fonts/Helvetica.ttc'):
+        if os.path.exists(f): return f.replace(':', r'\:')
+    return None
+
+def titulo_filtro(texto, tmp, i):
+    f = fonte()
+    if not texto or not f: return ''
+    arq = os.path.join(tmp, f't{i}.txt'); open(arq, 'w', encoding='utf-8').write(texto)
+    return (f",drawtext=fontfile='{f}':textfile='{arq.replace(os.sep, '/').replace(':', r'\:')}':fontsize=34:fontcolor=white:"
+            "box=1:boxcolor=0x2563EB@0.92:boxborderw=16:x=60:y=h-96:enable='between(t,0.6,5.0)'")
+
 def achar(pasta, i):
     for e in ('mp3', 'm4a', 'ogg', 'wav', 'opus', 'aac'):
         p = os.path.join(pasta, f'{i}.{e}')
@@ -56,7 +68,7 @@ def dividir(arq, textos, tmp):
     return saidas
 
 def main(cenas, audio, saida, srt=None):
-    textos = [x['texto'] for x in json.load(open(os.path.join(AQUI, 'roteiro.json'), encoding='utf-8'))]
+    roteiro = json.load(open(os.path.join(AQUI, 'roteiro.json'), encoding='utf-8')); textos = [x['texto'] for x in roteiro]
     tmp = os.path.join(os.path.dirname(os.path.abspath(saida)), '_tmp_montar'); os.makedirs(tmp, exist_ok=True)
     auds = dividir(audio, textos, tmp) if os.path.isfile(audio) else [achar(audio, i) for i in range(len(textos))]
     lista, legendas, t = [], [], 0.0
@@ -65,7 +77,7 @@ def main(cenas, audio, saida, srt=None):
         dv, da = duracao(v), duracao(auds[i])
         alvo = max(dv, da + 0.9)
         seg = os.path.join(tmp, f'seg{i}.mp4')
-        run('-i', v, '-i', auds[i], '-vf', f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25,format=yuv420p',
+        run('-i', v, '-i', auds[i], '-vf', f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25' + titulo_filtro(roteiro[i].get('titulo'), tmp, i) + ',format=yuv420p',
             '-af', 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
             '-c:a', 'aac', '-ar', '44100', '-ac', '1', seg)
         lista.append(f"file '{seg.replace(os.sep, '/')}'")
