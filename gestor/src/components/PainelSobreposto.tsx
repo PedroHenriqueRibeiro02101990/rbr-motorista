@@ -55,11 +55,13 @@ export function PainelSobreposto({
   return (
     <div
       className={pagina ? 'fixed top-0 right-0 bottom-0 left-0 z-30 flex items-start justify-center overflow-y-auto px-0 pt-0 pb-0 md:px-7 md:py-6' : 'fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-0 pt-8 pb-0 md:px-3 md:py-10'}
-      style={pagina ? { background: 'var(--rbr-canvas)' } : { background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+      style={pagina ? { background: 'var(--rbr-canvas)' } : undefined}
     >
+      {/* O desfoque fica numa camada separada: no elemento que rola, ele prendia as janelas de confirmação ao topo do painel (abriam fora da tela). */}
+      {!pagina && <div aria-hidden className="fixed inset-0" style={{ background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }} />}
       <div
         {...cartaoProps}
-        className={pagina ? 'w-full p-[18px] md:p-0 flex flex-col gap-4 min-h-full md:min-h-0' : 'w-full border md:rounded-[20px] p-[18px] flex flex-col gap-4 min-h-full md:min-h-0 md:my-auto'}
+        className={pagina ? 'w-full p-[18px] md:p-0 flex flex-col gap-4 min-h-full md:min-h-0' : 'relative w-full border md:rounded-[20px] p-[18px] flex flex-col gap-4 min-h-full md:min-h-0 md:my-auto'}
         style={pagina ? { background: 'var(--rbr-canvas)', maxWidth: Math.max(largura, 1180) } : {
           borderColor: 'var(--rbr-border)',
           background: 'var(--rbr-canvas)',

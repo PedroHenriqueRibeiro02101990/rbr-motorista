@@ -255,8 +255,8 @@ export function verboDaEtapa(e: Pick<Etapa, 'id' | 'titulo'>): string | undefine
   const verbo: Partial<Record<IdEtapa, string>> = {
     motorista: 'Alocar motorista e veículo',
     nota: 'Subir a nota do cliente',
-    documento: `Emitir o ${e.titulo} na tela Fiscal`,
-    mdfe: 'Emitir o MDF-e na tela Fiscal',
+    documento: `Emitir o ${e.titulo}`,
+    mdfe: 'Emitir o MDF-e',
     ciot: `Registrar o ${e.titulo}`,
     pagamento: 'Definir o pagamento ao motorista',
     gr: 'Registrar a pesquisa GR',

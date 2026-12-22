@@ -99,7 +99,7 @@ test('frota própria: sem CIOT e sem pagamento ao motorista', () => {
   const ids = etapasDaOperacao(o).map((x) => x.id)
   assert.ok(!ids.includes('ciot'))
   assert.ok(!ids.includes('pagamento'))
-  assert.equal(proximoPasso(o).texto, 'Emitir o CT-e na tela Fiscal')
+  assert.equal(proximoPasso(o).texto, 'Emitir o CT-e')
 })
 
 test('NFS-e (intramunicipal): sem MDF-e nem averbações', () => {

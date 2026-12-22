@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarDetalhe, type DetalheOperacao } from '../../lib/operacaoDetalhe'
-import { dadosDeDetalhe, interpretarRecusa, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import { dadosDeDetalhe, interpretarRecusa, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
 // Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
@@ -160,5 +160,8 @@ export default function EmitirRepom({ d, so, onMudou, onDesligada }: { d: Detalh
   const dados = useMemo(() => dadosDeDetalhe(d), [d])
   const sn = serieNumeroDaChave(d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso)
   const extra = useMemo(() => ({ tipoCarga: tipoCargaAntt(d.cotacao?.tipo_carga) != null ? `${d.cotacao?.tipo_carga} (código ${tipoCargaAntt(d.cotacao?.tipo_carga)})` : null, cte: sn ? `série ${sn.serie} · nº ${sn.numero}` : null }), [d, sn])
-  return <PainelRepom so={so} dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
+  // Vale ou CIOT já lançado nesta operação por fora da integração: não há o que emitir, e oferecer aqui contradiz o "Emitido" do topo.
+  const lancado = lancadoPorFora(d.ciotVpo, { ciot: ciot.registro, vpo: vpo.registro })
+  if (so ? lancado[so] : lancado.ciot && lancado.vpo) return null
+  return <PainelRepom so={so ?? (lancado.vpo ? 'ciot' : lancado.ciot ? 'vpo' : undefined)} dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
 }

@@ -1,3 +1,6 @@
+import { tamanhoLegivel, travaAnexos, type AnexoCaixa } from '../../lib/comercialCaixa'
+import { subirAnexo } from '../../lib/comercialCaixaDb'
+import { lerPerfil } from '../../lib/comercialPerfil'
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -165,6 +168,9 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   const [erroEnvio, setErroEnvio] = useState('')
   const [dispensou, setDispensou] = useState(false)
   const [ocupado, setOcupado] = useState(false)
+  const [anexos, setAnexos] = useState<AnexoCaixa[]>([])
+  const [subindo, setSubindo] = useState(0)
+  const arquivo = useRef<HTMLInputElement>(null)
   const carregar = useCallback(() => { void lerConversa(i.cnpj).then((x) => { setC(x); onConversa?.(x) }) }, [i.cnpj, onConversa])
   useEffect(() => { carregar() }, [carregar])
   // pedido na fila: confere sozinho a cada 8 s até a IA devolver o texto
@@ -192,15 +198,26 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   const mail = edit ? linkEmail(edit.para || i.email, edit.assunto, edit.corpo) : null
   const zap = edit ? linkWhatsapp(i.whatsapp ?? i.telefone, edit.corpo) : null
 
-  const trava = edit ? travaEnvio(envio, edit.para, edit.assunto, edit.corpo) : null
+  const trava = edit ? travaEnvio(envio, edit.para, edit.assunto, edit.corpo) ?? (subindo ? 'Esperando o anexo terminar de subir.' : null) : null
+
+  async function anexar(lista: FileList | null) {
+    const fs = [...(lista ?? [])]
+    if (!fs.length) return
+    const t = travaAnexos(anexos, fs)
+    if (t) return setErroEnvio(t)
+    setErroEnvio(''); setSubindo((n) => n + fs.length)
+    for (const f of fs) {
+      try { const a = await subirAnexo((await lerPerfil()).pessoa_id, f); setAnexos((l) => [...l, a]) } catch (x) { setErroEnvio(x instanceof Error ? x.message : 'Não consegui anexar.') } finally { setSubindo((n) => n - 1) }
+    }
+  }
 
   async function enviar() {
     if (!edit || trava) return
     setOcupado(true); setErroEnvio('')
     try {
-      const { teste } = await enviarEmailFicha({ cnpj: i.cnpj, para: edit.para.trim(), assunto: edit.assunto, corpo: edit.corpo })
+      const { teste } = await enviarEmailFicha({ cnpj: i.cnpj, para: edit.para.trim(), assunto: edit.assunto, corpo: edit.corpo, ...(anexos.length ? { anexos } : {}) })
       aviso(teste ? 'Enviado em modo teste: foi só para os e-mails de teste.' : `E-mail enviado para ${edit.para.trim()}.`)
-      setEdit(null); setDispensou(true); carregar(); onEnviado?.('email')
+      setAnexos([]); setEdit(null); setDispensou(true); carregar(); onEnviado?.('email')
     } catch (e) { setErroEnvio(e instanceof Error ? e.message : 'Não consegui enviar agora.') } finally { setOcupado(false) }
   }
   async function outra() {
@@ -249,9 +266,15 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
             <input type="email" value={edit.para} onChange={(e) => setEdit({ ...edit, para: e.target.value })} placeholder="e-mail do cliente" className={`${campo} flex-1 min-w-0`} style={{ borderColor: LINHA, color: TINTA }} /></label>
           <input value={edit.assunto} onChange={(e) => setEdit({ ...edit, assunto: e.target.value })} aria-label="Assunto" placeholder="Assunto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
           <textarea value={edit.corpo} onChange={(e) => setEdit({ ...edit, corpo: e.target.value })} rows={10} aria-label="Texto" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+          {anexos.length + subindo > 0 && <ul className="flex gap-1.5 flex-wrap" aria-label="Anexos">
+            {anexos.map((a) => <li key={a.caminho} className="rounded-[8px] border pl-2 text-[12px] flex items-center gap-1 max-w-full" style={{ borderColor: LINHA }}><span className="truncate">📎 {a.nome}</span><span className="whitespace-nowrap" style={{ color: MUDO }}>{tamanhoLegivel(a.tamanho)}</span><button type="button" aria-label={`Tirar ${a.nome}`} onClick={() => setAnexos((l) => l.filter((x) => x !== a))} className="px-2 py-1.5" style={{ color: MUDO }}>×</button></li>)}
+            {subindo > 0 && <li className="text-[12px] py-1" style={{ color: MUDO }}>Anexando…</li>}
+          </ul>}
           {/* preso no pé da ficha: o botão de enviar fica à vista mesmo com conversa longa */}
           <div className={`${parte ? '' : 'sticky -bottom-4'} bg-white flex gap-2 items-center flex-wrap py-2.5 border-t`} style={{ borderColor: LINHA }}>
             <button type="button" disabled={ocupado || !!trava} onClick={() => void enviar()} className={`${btn} px-5 text-white disabled:opacity-50`} style={{ background: AC }}>{ocupado ? 'Enviando…' : 'Enviar e-mail'}</button>
+            <input ref={arquivo} type="file" multiple hidden aria-label="Arquivos para anexar" onChange={(e) => { void anexar(e.target.files); e.target.value = '' }} />
+            <button type="button" disabled={ocupado} onClick={() => arquivo.current?.click()} className={`${btn} border bg-white disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>Anexar</button>
             {!parte && <button type="button" onClick={() => void dispensar()} className="text-[12px] underline px-2" style={{ color: MUDO }}>Dispensar</button>}
           </div>
           {(erroEnvio || trava) ? <p className="text-[12px]" role={erroEnvio ? 'alert' : undefined} style={{ color: erroEnvio ? 'var(--rbr-danger)' : MUDO }}>{erroEnvio || trava}</p>

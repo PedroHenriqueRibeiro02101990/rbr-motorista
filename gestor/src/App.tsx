@@ -162,7 +162,7 @@ export default function App() {
           <Route path="/conversas" element={<RotaProspeccao papel={pessoa.papel} tela="conversas" />} />
           <Route path="/emails" element={<Navigate to="/conversas" replace />} />
           <Route path="/perfil" element={<RotaProspeccao papel={pessoa.papel} tela="perfil" />} />
-          <Route path="/controle" element={pessoa.papel === 'gestor_rbr' ? <ControleApp papel={pessoa.papel} pessoaId={pessoa.id} /> : <Navigate to="/" replace />} />
+          <Route path="/controle" element={<RotaProspeccao papel={pessoa.papel} tela="controle" pessoaId={pessoa.id} />} />
           <Route path="/risco" element={<Risco />} />
           <Route path="/cadastros" element={<Cadastros />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -176,9 +176,10 @@ export default function App() {
 }
 
 // Prospecção (trabalho do comercial): o banco diz se esta pessoa pode ver; sem permissão volta para o início.
-function RotaProspeccao({ papel, tela }: { papel: string | null | undefined; tela?: 'conversas' | 'perfil' }) {
+function RotaProspeccao({ papel, tela, pessoaId }: { papel: string | null | undefined; tela?: 'conversas' | 'perfil' | 'controle'; pessoaId?: string }) {
   const { acesso, carregando } = useProspeccaoTrabAcesso(papel)
   if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
-  if (!acesso?.papel) return <Navigate to="/" replace />
+  if (!acesso?.papel || (tela === 'controle' && acesso.papel !== 'gestor')) return <Navigate to="/" replace />
+  if (tela === 'controle') return <ControleApp papel={papel ?? ''} pessoaId={pessoaId ?? ''} />
   return tela === 'conversas' ? <Conversas /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
 }

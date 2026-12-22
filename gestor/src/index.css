@@ -74,3 +74,6 @@ h3,
 @media (prefers-reduced-motion: reduce) { .radar-varredura { animation: none; } }
 /* Barra de ação no pé da tela aberta: a bolinha de ajuda sai da frente dos botões. */
 body:has([data-barra-acao]) [data-ajuda] { display: none; }
+
+/* Com uma janela de confirmação aberta, o "?" sai da frente do botão de confirmar. */
+body:has([role="dialog"][aria-modal="true"]) .ajuda-flutuante { display: none; }

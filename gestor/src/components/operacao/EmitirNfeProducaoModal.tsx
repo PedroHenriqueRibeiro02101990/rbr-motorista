@@ -19,7 +19,7 @@ export default function EmitirNfeProducaoModal({
   const [entendo, setEntendo] = useState(false)
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: 'rgba(18,23,61,0.55)' }}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: 'rgba(18,23,61,0.55)' }}>
       <div className="bg-white rounded-xl w-full max-w-md max-h-[92vh] flex flex-col" style={{ boxShadow: '0 20px 60px rgba(18,23,61,0.35)' }}>
         <div className="px-5 pt-4 pb-3 border-b flex flex-col gap-1.5" style={{ borderColor: 'var(--rbr-border)' }}>
           <div className="flex items-center gap-2 flex-wrap">

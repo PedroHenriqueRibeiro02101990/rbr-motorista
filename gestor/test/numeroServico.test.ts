@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/numeroServico.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { numeroServico, numeroOperacao, posicoesDoLote, numeroDoTermo } from '../src/lib/numeroServico.ts'
+import { numeroNaTela, numeroServico, numeroOperacao, posicoesDoLote, numeroDoTermo } from '../src/lib/numeroServico.ts'
 
 test('formata com quatro dígitos e cresce depois de 9999', () => {
   assert.equal(numeroServico(412), 'S-0412')
@@ -31,4 +31,11 @@ test('posição do lote: sequencia primeiro, depois ordem de criação', () => {
 test('busca por número: S-0412, s0412, 0412, 412 e lote S-0412-2; texto comum não vira número', () => {
   for (const t of ['S-0412', 's0412', '0412', '412', ' S-0412 ', 'S-0412-2']) assert.equal(numeroDoTermo(t), 412, t)
   for (const t of ['São Paulo', 'S-', '0', 'abc12', '12 34']) assert.equal(numeroDoTermo(t), null, t)
+})
+
+test('na tela: três pontos enquanto lê, número quando chega, código curto só no fim sem cotação', () => {
+  const g = new Map([['a', 'S-0412']])
+  assert.equal(numeroNaTela('a', g, false), 'S-0412')
+  assert.equal(numeroNaTela('0ca2ffff-1', g, false), '…')
+  assert.equal(numeroNaTela('0ca2ffff-1', g, true), 'OP-0ca2')
 })

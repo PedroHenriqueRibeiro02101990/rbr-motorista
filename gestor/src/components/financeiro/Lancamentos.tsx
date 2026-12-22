@@ -29,18 +29,20 @@ export default function Lancamentos({
   tipo,
   apoio,
   filtroInicial,
+  buscaInicial,
   versao,
   onMudou,
 }: {
   tipo: TipoLanc
   apoio: Apoio
   filtroInicial?: string
+  buscaInicial?: string
   versao: number
   onMudou: () => void
   ir: (aba: string, filtro?: string) => void
 }) {
   const [filtro, setFiltro] = useState<Filtro>((FILTROS.some((f) => f.valor === filtroInicial) ? filtroInicial : 'abertos') as Filtro)
-  const [busca, setBusca] = useState('')
+  const [busca, setBusca] = useState(buscaInicial ?? '')
   const [categoria, setCategoria] = useState('')
   const [de, setDe] = useState('')
   const [ate, setAte] = useState('')

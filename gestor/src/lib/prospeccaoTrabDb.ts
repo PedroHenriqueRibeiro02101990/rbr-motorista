@@ -1,4 +1,5 @@
 // Prospecção (trabalho): chamadas ao banco. Quem decide é o banco (cada função confere o papel); a tela só pergunta.
+import type { AnexoCaixa } from './comercialCaixa'
 import { db } from './prospeccaoDb'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { mensagemClara } from './mensagemClara'
@@ -79,7 +80,7 @@ export async function lerEnvio(): Promise<EstadoEnvio> {
   return error || !data ? { ligado: false, teste: true, de: null, tem_senha: false } : (data as EstadoEnvio)
 }
 /** Envia UM e-mail pela caixa da RBR. O banco confere tudo e a função registra o toque na empresa. */
-export async function enviarEmailFicha(e: { cnpj: string; para: string; assunto: string; corpo: string }): Promise<{ teste: boolean }> {
+export async function enviarEmailFicha(e: { cnpj: string; para: string; assunto: string; corpo: string; anexos?: AnexoCaixa[] }): Promise<{ teste: boolean }> {
   const { data, error } = await supabase.functions.invoke('prospeccao-enviar-ficha', { body: e })
   if (error) throw new Error(mensagemClara(error, 'Não consegui enviar agora.'))
   const r = data as { ok: boolean; teste?: boolean; erro?: string }

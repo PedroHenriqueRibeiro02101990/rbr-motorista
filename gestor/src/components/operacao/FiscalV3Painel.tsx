@@ -97,6 +97,8 @@ export interface PropsFiscalV3 {
   onMudou: () => void
   onDevolvida: () => void
   quem?: string | null
+  /** cartão pedido por quem chamou (ex.: "falta o CIOT" na Operação) */
+  foco?: ChaveCartao | null
 }
 
 export default function FiscalV3Painel(p: PropsFiscalV3) {
@@ -106,7 +108,8 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [conferindo, setConferindo] = useState(false)
   const [repom, setRepom] = useState<ItemFalta[] | null>(null)
   const [erro, setErro] = useState(false)
-  const [vista, setVista] = useState<ChaveCartao | null>(null)
+  const [vista, setVista] = useState<ChaveCartao | null>(p.foco ?? null)
+  useEffect(() => { if (p.foco) setVista(p.foco) }, [p.foco])
   const [repomDesligada, setRepomDesligada] = useState(true) // desligada: o lançamento à mão já vem aberto, porque é o caminho do dia
   const [regras, setRegras] = useState(false)
 
@@ -255,7 +258,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
 
       {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
-        {repom && repom.length > 0 && (
+        {repom && repom.length > 0 && !ciot.concluida && (
           <details className="panel" style={{ display: 'block', marginBottom: 12 }}><summary>Cadastro para a Repom: {repom.length === 1 ? 'falta 1 dado' : `faltam ${repom.length} dados`}</summary>
             <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
           </details>
