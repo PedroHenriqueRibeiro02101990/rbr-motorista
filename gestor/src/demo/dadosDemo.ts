@@ -3,7 +3,8 @@
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
 export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
-const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o, cidade_destino: d, origem: null, valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
+const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o.split('/')[0], uf_origem: o.split('/')[1], cidade_destino: d.split('/')[0], uf_destino: d.split('/')[1], origem: null, validade_dias: 10, lucro_pct: 0.4, aliquota_imposto_pct: 0.12, pedagio: 0, tabela_antt: 'A', preco_modo: 'lucro_pct', forma_recebimento: 'boleto', qtd_veiculos: 1, tipo_cotacao: 'carga_unica', valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
+const pronta = (frete, pedagio, km) => ({ valor_frete_motorista: frete, pedagio, distancia_km: km, tipo_carga: 'Carga Geral', eixos: 5, valor_nf: 180000, faixa_risco_seguro: 'baixo', taxa_seguro_tag_pct: 0.0008, piso_antt_calculado: Math.round(frete * 0.8), margem_ajustada: 0.286 })
 export const FX = {
   parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
   pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }],
@@ -14,11 +15,11 @@ export const FX = {
     { id: 'c4', razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
   ],
   cotacoes: [
-    cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte', 'Caçapava', 18400, { updated_at: h(10), created_at: h(24 * 12) }),
-    cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte', 'Contagem', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8) }),
-    cot('k3', 425, 'rascunho', 'c4', 'São Paulo', 'Londrina', 0, { created_at: h(24 * 63) }),
-    cot('k4', 412, 'convertida', 'c2', 'Belo Horizonte', 'São Paulo', 22000, { created_at: h(24 * 41) }),
-    cot('k5', 409, 'perdida', 'c4', 'Campinas', 'Curitiba', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
+    cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte/MG', 'Caçapava/SP', 18400, { updated_at: h(10), created_at: h(24 * 3), ...pronta(11000, 480, 590) }),
+    cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte/MG', 'Contagem/MG', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8), ...pronta(25500, 0, 30) }),
+    cot('k3', 425, 'rascunho', 'c4', 'Manaus/AM', 'Londrina/PR', 0, { created_at: h(24 * 2), margem_ajustada: null }),
+    cot('k4', 412, 'convertida', 'c2', 'São Paulo/SP', 'Belo Horizonte/MG', 22000, { created_at: h(24 * 41), ...pronta(13200, 520, 590) }),
+    cot('k5', 409, 'perdida', 'c4', 'Manaus/AM', 'Curitiba/PR', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
   ],
   leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Agro Sul Grãos', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
 }

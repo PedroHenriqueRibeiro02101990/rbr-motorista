@@ -81,7 +81,7 @@ export function PainelSobreposto({
             type="button"
             onClick={onFechar}
             aria-label="Fechar"
-            className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+            className="w-7 h-7 rounded-lg hidden md:flex items-center justify-center flex-shrink-0"
             style={{ background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }}
           >
             <IconX width={14} height={14} />

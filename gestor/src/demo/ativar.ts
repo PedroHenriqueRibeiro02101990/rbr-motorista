@@ -23,7 +23,13 @@ export async function ativarDemo(): Promise<void> {
     if (url.pathname.startsWith('/auth/v1/')) return resp({ access_token: s.jwt, refresh_token: 'r', expires_in: 86400, expires_at: s.exp, token_type: 'bearer', user: s.user })
     if (url.pathname.startsWith('/rest/v1/rpc/')) { const f = (RPC as Record<string, () => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f() : null) }
     if (url.pathname.startsWith('/rest/v1/')) {
-      if (metodo !== 'GET' && metodo !== 'HEAD') return resp([], 201) // gravar: aceita e esquece (prévia)
+      if (metodo !== 'GET' && metodo !== 'HEAD') {
+        // Gravar: muda só a memória da aba, para o cartão andar no Quadro; recarregar a página volta tudo.
+        const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '')
+        const alvo = ((FX as Record<string, Record<string, unknown>[]>)[url.pathname.split('/').pop() ?? ''] ?? []).find((l) => id && l.id === id)
+        if (metodo === 'PATCH' && alvo) Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() })
+        return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(alvo ?? {}) : resp(alvo ? [alvo] : [], 201)
+      }
       const linhas = (FX as Record<string, unknown[]>)[url.pathname.split('/').pop() ?? ''] ?? []
       const objeto = (cab.get('accept') ?? '').includes('vnd.pgrst.object')
       if (objeto) return linhas.length ? resp(linhas[0]) : resp({ code: 'PGRST116', message: 'sem linhas' }, 406)
@@ -52,4 +58,7 @@ export async function ativarDemo(): Promise<void> {
   botoes[0].click()
   faixa.setAttribute('style', 'position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#fff;border-top:1px solid #e6e8ec;color:#687082;font:500 12px/1 "IBM Plex Sans",sans-serif;text-align:center;padding:6px 8px')
   document.body.appendChild(faixa)
+  const css = document.createElement('style')
+  css.textContent = '[data-acoes]{bottom:12px!important}[role=status].fixed{bottom:92px!important}'
+  document.head.appendChild(css)
 }

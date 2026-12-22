@@ -34,7 +34,7 @@ import { consultarCnpj, consultarCep, soDigitos, type DadosCnpj } from '@rbr/sha
 import { quandoFoiSalvo, removerRascunho, useRascunho } from '../lib/useRascunho'
 import { erroTipoCarga } from '../lib/cotacaoValidacao'
 import { tituloRota } from '../lib/tituloRota'
-import { PrecoCard, PassosCotacao, ValidadeCard, HistoricoCard, ProntoParaEnviarCard, RecebedorCard, AprovacaoPrecoCard, EnviarPropostaCard, QualidadePrecoCard, faixaDaMargem, MARGEM_VERDE_DE, type EventoLinha } from '../components/cotacao/PrecoVisual'
+import { PrecoCard, PassosCotacao, ValidadeCard, HistoricoCard, ProntoParaEnviarCard, PrecoNoVermelho, QualidadePrecoCard, faixaDaMargem, MARGEM_VERDE_DE, type EventoLinha } from '../components/cotacao/PrecoVisual'
 import { avisoRemetenteDiferente, enderecoDoCliente, erroOrigemManual, origemAoTrocarCliente, origemDaCotacao, origemEfetiva, patchOrigem } from '../lib/origemCotacao'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
 import { mostrarToast } from '../lib/toast'
@@ -659,6 +659,9 @@ export default function Cotacao() {
     const alvo = cotacoes.find((c) => c.id === cotacaoDaUrl)
     if (alvo) abrirEdicao(alvo)
   }, [cotacaoDaUrl, cotacoes])
+  const ganharDaUrl = params.get('ganhar') === '1' // botão "Ganha" do Quadro: abre direto a confirmação
+  const voltaAoQuadro = params.get('volta') === 'quadro'
+  const abriuGanharDaUrl = useRef(false)
   // ?nova=1 (Quadro, Prospecção, Clientes) abre o formulário de nova cotação, uma vez; &cliente=<id> já vem com o cliente escolhido.
   const novaDaUrl = params.get('nova') === '1'
   const clienteDaUrl = params.get('cliente')
@@ -1323,6 +1326,7 @@ export default function Cotacao() {
     if (rascunho.sujo && !window.confirm('Descartar o que você preencheu?')) return
     if (rascunho.sujo) rascunho.limpar()
     fecharForm()
+    if (voltaAoQuadro) navigate('/quadros')
   }
 
   async function processXmlFile(file: File) {
@@ -1941,6 +1945,16 @@ export default function Cotacao() {
     setConfirmarConv(true)
   }
 
+  // Vindo do "Ganha" do Quadro: espera a cotação carregar inteira e abre a confirmação (ou mostra o que falta preencher).
+  useEffect(() => {
+    if (!ganharDaUrl || abriuGanharDaUrl.current || !editingId || editingId !== cotacaoDaUrl || carregandoItens || carregandoDestinos) return
+    abriuGanharDaUrl.current = true
+    if (editingStatus !== 'rascunho' && editingStatus !== 'enviada') return
+    const falta = erroParaConverter()
+    if (falta) mostrarToast('Antes de marcar como ganha, complete a cotação.', 'erro')
+    abrirConfirmacaoConversao()
+  }, [ganharDaUrl, cotacaoDaUrl, editingId, editingStatus, carregandoItens, carregandoDestinos]) // eslint-disable-line react-hooks/exhaustive-deps
+
   function resumoConversao(): ResumoConversao {
     const cliente = clienteNomePorId.get(form?.cliente_id ?? '') || 'Cliente a confirmar'
     const origem = `${form?.cidade_origem || '?'}/${form?.uf_origem || '?'}`
@@ -2545,17 +2559,6 @@ export default function Cotacao() {
           {editingTeste && (
             <FaixaTeste detalhe="RBR remetente e destinatária · NF e frete até R$ 5,00 · fora do financeiro e dos relatórios" />
           )}
-          {editingId && (
-            <label className="flex items-center gap-2 text-xs font-bold" style={{ color: 'var(--rbr-danger)' }}>
-              <input
-                type="checkbox"
-                checked={editingTeste}
-                disabled={trocandoTeste}
-                onChange={(e) => void alternarModoTeste(e.target.checked)}
-              />
-              Operação de teste (só gestor RBR; não muda depois de emitir documento fiscal)
-            </label>
-          )}
           {rascunho.pendente && (
             <div className="text-xs rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap" style={{ background: '#FFF6E0', color: 'var(--rbr-navy-dark)' }}>
               <span>
@@ -2578,15 +2581,11 @@ export default function Cotacao() {
             </div>
           )}
 
-          {/* Visual aprovado: esteira do status e cartão de preço sempre à vista (só leitura; os campos de edição seguem abaixo) */}
-          <div className={editingId ? 'grid gap-3 md:grid-cols-[1fr_minmax(0,380px)] items-start' : 'flex flex-col gap-3'}>
-            <div className={editingId ? 'flex flex-col gap-2 min-w-0' : 'hidden'}>
-              {editingId && <PassosCotacao status={editingStatus} />}
-              <div className="text-[13px]" style={{ color: '#4a5275' }}>
-                {tituloRota({ ...form, tipo_cotacao: tipoCotacao }) || 'Informe origem e destino abaixo.'}
-              </div>
-            </div>
-            <div className="flex flex-col gap-3 min-w-0">
+          {editingId && <PassosCotacao status={editingStatus} />}
+
+          {/* Formulário à esquerda e resumo (preço, o que falta, validade) fixo à direita. No celular o resumo vem primeiro, só com o preço. */}
+          <div className={editingId ? 'grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start' : 'flex flex-col gap-4'}>
+            <aside className={editingId ? 'flex flex-col gap-3 min-w-0 lg:order-2 lg:sticky lg:top-0' : 'min-w-0'} aria-label="Resumo da cotação">
             {!ehGestor ? (
               <QualidadePrecoCard valor={composicao?.valorFinal ?? null} margem={composicao?.margem ?? null} />
             ) : (
@@ -2613,36 +2612,22 @@ export default function Cotacao() {
               if (c.status === 'convertida') eventos.push({ titulo: 'Aprovada', detalhe: 'virou operação', tom: 'verde' })
               if (c.status === 'perdida') eventos.push({ titulo: 'Perdida', detalhe: c.motivo_perda ? String(c.motivo_perda) : 'sem motivo registrado', tom: 'amarelo' })
               return (
-                <>
+                <div className="hidden lg:flex flex-col gap-3">
                   <ProntoParaEnviarCard
                     itens={[
                       { titulo: 'Cliente e carga', detalhe: c.cliente_id ? (c.nf_chave_acesso ? 'Lido do XML' : 'Cliente escolhido') : 'Falta escolher o cliente', ok: !!c.cliente_id },
                       { titulo: 'Preço dentro da faixa', detalhe: composicao?.margem != null ? (ehGestor ? `Lucro líquido ${(composicao.margem * 100).toFixed(1).replace('.', ',')}%` : `Qualidade do preço: ${qualidadeBadge(composicao.margem).label}`) : 'Sem preço calculado', ok: composicao?.margem != null && composicao.margem >= margemMin },
-                      { titulo: 'Dados de quem recebe', detalhe: 'CNPJ, IE e endereço', ok: !!(c.nf_destinatario_cnpj && c.nf_destinatario_ie && c.nf_destinatario_endereco) },
-                      { titulo: 'Contato de quem recebe', detalhe: 'Ainda não é guardado na cotação', ok: false },
+                      { titulo: 'Dados de quem recebe', detalhe: c.nf_destinatario_cnpj ? 'Vieram do XML da NF-e' : 'Entram com o XML da NF-e', ok: !!(c.nf_destinatario_cnpj && c.nf_destinatario_ie && c.nf_destinatario_endereco) },
                     ]}
                   />
-                  <AprovacaoPrecoCard preco={composicao?.valorFinal ?? null} sugerido={null} margem={ehGestor ? (composicao?.margem ?? null) : null} />
-                  <EnviarPropostaCard para={null} rota={`${c.cidade_origem ?? c.origem} → ${c.cidade_destino ?? '—'}`} valor={composicao?.valorFinal ?? null} />
-                  <RecebedorCard
-                    campos={[
-                      { rotulo: 'CNPJ', valor: c.nf_destinatario_cnpj, doXml: true },
-                      { rotulo: 'Razão social', valor: c.nf_destinatario_razao_social, doXml: true },
-                      { rotulo: 'Inscrição estadual', valor: c.nf_destinatario_ie, doXml: true },
-                    ]}
-                    avisar={[
-                      { rotulo: 'Nome', valor: null },
-                      { rotulo: 'E-mail', valor: null },
-                      { rotulo: 'WhatsApp', valor: null },
-                    ]}
-                  />
+                  <PrecoNoVermelho margem={ehGestor ? (composicao?.margem ?? null) : null} />
                   {(c.status === 'rascunho' || c.status === 'enviada') && <ValidadeCard criadaEm={c.created_at} validadeDias={c.validade_dias ?? 5} />}
                   <HistoricoCard eventos={eventos} />
-                </>
+                </div>
               )
             })()}
-            </div>
-          </div>
+            </aside>
+            <div className="flex flex-col gap-4 min-w-0">
           {successMsg && (
             <div
               className="text-xs rounded-xl px-3 py-2.5 flex items-center gap-2"
@@ -4685,7 +4670,7 @@ export default function Cotacao() {
           )}
 
           {/* Ações */}
-          <div className="flex items-center gap-2 flex-wrap pt-1">
+          <div data-acoes className="flex items-center gap-2 flex-wrap py-3 lg:sticky lg:-bottom-6 z-10 border-t" style={{ background: 'var(--rbr-canvas)', borderColor: 'var(--rbr-border)' }}>
             <button
               onClick={salvar}
               disabled={saving}
@@ -4740,17 +4725,6 @@ export default function Cotacao() {
               </button>
             )}
 
-            {editingId && (editingStatus === 'rascunho' || editingStatus === 'enviada') && (
-              <button
-                onClick={() => setShowPerda((v) => !v)}
-                disabled={saving}
-                className="text-sm font-bold px-4 py-2 rounded-xl border disabled:opacity-60"
-                style={{ borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }}
-              >
-                {showPerda ? 'Cancelar' : 'Marcar como perdida'}
-              </button>
-            )}
-
             {editingId && editingStatus === 'perdida' && (
               <button
                 onClick={reabrir}
@@ -4759,17 +4733,6 @@ export default function Cotacao() {
                 style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }}
               >
                 Reabrir cotação
-              </button>
-            )}
-
-            {editingId && editingStatus !== 'convertida' && (
-              <button
-                onClick={apagarCotacao}
-                disabled={saving}
-                className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-60"
-                style={{ color: 'var(--rbr-danger)' }}
-              >
-                Apagar cotação
               </button>
             )}
 
@@ -4783,6 +4746,30 @@ export default function Cotacao() {
               </Link>
             )}
           </div>
+
+          {editingId && editingStatus !== 'convertida' && (
+          <div className="flex items-center gap-2 flex-wrap">
+            {editingId && (editingStatus === 'rascunho' || editingStatus === 'enviada') && (
+              <button
+                onClick={() => setShowPerda((v) => !v)}
+                disabled={saving}
+                className="text-sm font-bold px-4 py-2 rounded-xl border disabled:opacity-60"
+                style={{ borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }}
+              >
+                {showPerda ? 'Cancelar' : 'Marcar como perdida'}
+              </button>
+            )}
+
+              <button
+                onClick={apagarCotacao}
+                disabled={saving}
+                className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-60"
+                style={{ color: 'var(--rbr-danger)' }}
+              >
+                Apagar cotação
+              </button>
+          </div>
+          )}
 
           {showPerda && (editingStatus === 'rascunho' || editingStatus === 'enviada') && (
             <div className="rounded-xl p-3.5 flex flex-col gap-2.5" style={{ background: '#FBE9E9' }}>
@@ -4821,6 +4808,19 @@ export default function Cotacao() {
               </button>
             </div>
           )}
+          {editingId && (
+            <label className="flex items-center gap-2 text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
+              <input
+                type="checkbox"
+                checked={editingTeste}
+                disabled={trocandoTeste}
+                onChange={(e) => void alternarModoTeste(e.target.checked)}
+              />
+              Operação de teste (só gestor RBR; não muda depois de emitir documento fiscal)
+            </label>
+          )}
+            </div>
+          </div>
         </PainelSobreposto>
       )}
 
@@ -4933,18 +4933,15 @@ export default function Cotacao() {
           checklist={(() => {
             const c = (cotacoes ?? []).find((x) => x.id === editingId)
             return [
-              { rotulo: 'Contato na coleta', obrigatorio: true, ok: false, nota: 'ainda não disponível: a cotação não guarda o contato' },
-              { rotulo: 'Quem recebe (nome, e-mail, WhatsApp)', obrigatorio: true, ok: false, nota: 'ainda não disponível: a cotação não guarda o contato' },
-              { rotulo: 'Janela de coleta', obrigatorio: true, ok: false, nota: 'ainda não disponível' },
-              { rotulo: 'Janela de entrega', obrigatorio: true, ok: !!c?.prazo_entrega },
+              { rotulo: 'Prazo de entrega', obrigatorio: true, ok: !!c?.prazo_entrega },
               { rotulo: 'NF-e (XML)', obrigatorio: true, ok: !!c?.nf_chave_acesso },
-              { rotulo: 'Aceite do cliente', obrigatorio: true, ok: false, nota: 'ainda não disponível: o aceite pelo link não é guardado na cotação' },
-              { rotulo: 'Exigências marcadas', obrigatorio: false, ok: false, nota: 'ainda não disponível' },
-              { rotulo: 'Agendamento no destino', obrigatorio: false, ok: false, nota: 'ainda não disponível' },
             ]
           })()}
           onConfirmar={converter}
-          onFechar={() => setConfirmarConv(false)}
+          onFechar={() => {
+            setConfirmarConv(false)
+            if (ganharDaUrl && voltaAoQuadro) navigate('/quadros')
+          }}
         />
       )}
       {programarAberto && editingId && (

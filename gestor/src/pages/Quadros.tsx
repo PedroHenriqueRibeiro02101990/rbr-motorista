@@ -155,7 +155,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
     const c = visiveis.find((x) => x.id === id)
     if (!c || !podeMoverComercial(c.coluna, para)) return
     if (para === 'perdida') setPerder(c)
-    else nav(`/cotacao?id=${c.id}`) // "Ganha" = converter em operação, que é feito dentro da cotação
+    else nav(`/cotacao?id=${c.id}&ganhar=1&volta=quadro`) // abre direto a confirmação de "Converter em operação"
   }
 
   if (erro) return <div className="p-6 text-sm" style={{ color: '#b42318' }}>Não consegui carregar as cotações: {erro}</div>
@@ -213,7 +213,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                     onDragEnd={() => setArrastando(null)}
                     className={`bg-white rounded-[12px] p-[10px] lg:p-2 ${SOMBRA} transition-shadow hover:shadow-[0_6px_16px_rgba(31,36,48,.08)] ${aberta ? 'cursor-grab' : ''}`}
                   >
-                    <button type="button" onClick={() => nav(`/cotacao?id=${c.id}`)} className="text-left w-full">
+                    <button type="button" onClick={() => nav(`/cotacao?id=${c.id}&volta=quadro`)} className="text-left w-full">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[11px] font-medium" style={{ color: 'var(--mudo)' }}>{numeroServico(c.numero)}{c.teste ? ' · teste' : ''}</span>
                         {c.margem != null && <span className="w-2.5 h-2.5 rounded-full flex-shrink-0" title={gestor ? `Lucro líquido ${(c.margem * 100).toFixed(1).replace('.', ',')}%` : `Margem ${f.nome}`} style={{ background: f.nome === 'verde' ? '#1a9b57' : f.nome === 'amarelo' ? '#e0a21c' : '#d64545' }} />}
