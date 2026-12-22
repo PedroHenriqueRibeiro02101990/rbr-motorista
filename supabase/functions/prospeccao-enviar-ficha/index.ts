@@ -1,9 +1,10 @@
 // Edge Function: prospeccao-enviar-ficha (verify_jwt = true) - 22/12/2026.
-// Botao "Enviar e-mail" da ficha da Prospeccao: UM e-mail por clique de uma pessoa logada. Nao e o robo de envio (prospeccao-enviar) e nao o liga.
+// Botao "Enviar" da ficha da Prospeccao e da caixa de e-mail do Comercial: UM e-mail por clique de uma pessoa logada. Nao e o robo de envio (prospeccao-enviar) e nao o liga.
 // Quem decide se pode (papel, reserva da empresa, chave PROSPECCAO_ENVIO_FICHA_LIBERADO, nao contatar, limite do dia, repetido) e o banco,
 // na RPC prospeccao_trab_email_preparar, chamada com o login da pessoa. Ela tambem reserva o message_id ANTES do SMTP: nunca sai duas vezes.
 // Modo teste (PROSPECCAO_MODO_TESTE): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
-//   { cnpj, para, assunto, corpo } -> { ok, teste?, de?, erro? }
+//   ficha: { cnpj, para, assunto, corpo } -> { ok, teste?, de?, erro? }
+//   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo } (RPC comercial_caixa_email_preparar; mesmas travas)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, enviarEmail, lerCaixas, lerFlags, logar, smtpDaCaixa } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, acaoParaErroSmtp } from "../_shared/prospeccaoCaixa.ts";
@@ -12,7 +13,7 @@ import { certezaDeNaoEnviado, erroDeDestinatario, novoMessageId } from "../_shar
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 // Recusa de regra volta com 200 e ok:false, para a tela mostrar o motivo (o cliente do Supabase esconde o corpo quando o status e de erro).
 const resp = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-type Preparado = { email_id: string; conversa_id: string; caixa_id: string; para: string; assunto: string; corpo: string; em_resposta: string | null; referencias: string | null };
+type Preparado = { email_id: string; conversa_id: string; caixa_id: string; para: string | string[]; cc?: string[]; cnpj?: string | null; assunto: string; corpo: string; em_resposta: string | null; referencias: string | null };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -28,7 +29,11 @@ Deno.serve(async (req) => {
     if (!(estado as { tem_senha?: boolean } | null)?.tem_senha) return resp({ ok: false, erro: "A senha da caixa de e-mail ainda não foi cadastrada." });
 
     const messageId = novoMessageId(crypto.randomUUID());
-    const { data, error } = await usuario.rpc("prospeccao_trab_email_preparar", { p_cnpj: cnpj, p_para: String(b.para ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId });
+    const daCaixa = b.caixa === true;
+    const idOuNulo = (v: unknown) => (typeof v === "string" && v ? v : null);
+    const { data, error } = daCaixa
+      ? await usuario.rpc("comercial_caixa_email_preparar", { p_responder_a: idOuNulo(b.responder_a), p_rascunho: idOuNulo(b.rascunho), p_para: String(b.para ?? ""), p_cc: String(b.cc ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId })
+      : await usuario.rpc("prospeccao_trab_email_preparar", { p_cnpj: cnpj, p_para: String(b.para ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId });
     if (error) return resp({ ok: false, erro: error.message });
     const p = data as Preparado;
 
@@ -40,7 +45,7 @@ Deno.serve(async (req) => {
     const f = await lerFlags();
     const cab = cabecalhosCaixa({ messageId, emResposta: p.em_resposta ? { messageId: p.em_resposta, referencias: p.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para: [p.para], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
+      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const codigo = (err as { responseCode?: number }).responseCode ?? null;
@@ -62,9 +67,11 @@ Deno.serve(async (req) => {
     const { error: eStatus } = await gravar({ status_envio: "enviado", recebido_em: new Date().toISOString(), erro: null });
     if (eStatus) await logar("enviar", "ficha_status_nao_gravado", { caixa_id: caixa.id, erro: eStatus.message });
     await admin.from("prospeccao_conversas").update({ status: "aguardando_cliente", ultima_mensagem_em: new Date().toISOString(), atualizado_em: new Date().toISOString() }).eq("id", p.conversa_id);
-    if (!f.modoTeste) {
-      const { error: eToque } = await usuario.rpc("prospeccao_trab_registrar", { p_cnpj: cnpj, p_canal: "email", p_resultado: "enviado", p_anotacao: `${p.assunto}\n\n${p.corpo}`.slice(0, 1000), p_retornar_em: null });
-      if (eToque) await logar("enviar", "ficha_toque_nao_gravado", { caixa_id: caixa.id, erro: eToque.message });
+    const cnpjToque = daCaixa ? p.cnpj : cnpj;
+    if (!f.modoTeste && cnpjToque) {
+      const { error: eToque } = await usuario.rpc("prospeccao_trab_registrar", { p_cnpj: cnpjToque, p_canal: "email", p_resultado: "enviado", p_anotacao: `${p.assunto}\n\n${p.corpo}`.slice(0, 1000), p_retornar_em: null });
+      // pela caixa, a empresa pode estar com outra pessoa: o e-mail fica na conversa do mesmo jeito
+      if (eToque && !daCaixa) await logar("enviar", "ficha_toque_nao_gravado", { caixa_id: caixa.id, erro: eToque.message });
     }
     await logar("enviar", f.modoTeste ? "ficha_teste" : "ficha_enviado", { caixa_id: caixa.id });
     return resp({ ok: true, teste: f.modoTeste, de: caixa.endereco });

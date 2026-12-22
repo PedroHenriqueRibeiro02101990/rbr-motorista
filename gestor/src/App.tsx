@@ -23,6 +23,7 @@ import Lote from './pages/Lote'
 import Configuracoes from './pages/Configuracoes'
 import RelatorioComercial from './pages/RelatorioComercial'
 import ProspeccaoTrabalho from './pages/ProspeccaoTrabalho'
+import Emails from './pages/Emails'
 import { useProspeccaoTrabAcesso } from './lib/useProspeccaoTrabAcesso'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
@@ -153,6 +154,7 @@ export default function App() {
           <Route path="/meus-clientes" element={<MeusClientes />} />
           <Route path="/configuracoes" element={pessoa.papel === 'gestor_rbr' ? <Configuracoes /> : <Navigate to="/" replace />} />
           <Route path="/prospeccao" element={<RotaProspeccao papel={pessoa.papel} />} />
+          <Route path="/emails" element={<RotaProspeccao papel={pessoa.papel} tela="emails" />} />
           <Route path="/controle" element={pessoa.papel === 'gestor_rbr' ? <ControleApp papel={pessoa.papel} pessoaId={pessoa.id} /> : <Navigate to="/" replace />} />
           <Route path="/risco" element={<Risco />} />
           <Route path="/cadastros" element={<Cadastros />} />
@@ -167,9 +169,9 @@ export default function App() {
 }
 
 // Prospecção (trabalho do comercial): o banco diz se esta pessoa pode ver; sem permissão volta para o início.
-function RotaProspeccao({ papel }: { papel: string | null | undefined }) {
+function RotaProspeccao({ papel, tela }: { papel: string | null | undefined; tela?: 'emails' }) {
   const { acesso, carregando } = useProspeccaoTrabAcesso(papel)
   if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
   if (!acesso?.papel) return <Navigate to="/" replace />
-  return <ProspeccaoTrabalho acesso={acesso} />
+  return tela === 'emails' ? <Emails /> : <ProspeccaoTrabalho acesso={acesso} />
 }

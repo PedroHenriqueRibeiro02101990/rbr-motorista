@@ -10,7 +10,6 @@ import AbaRadar from './AbaRadar'
 import AbaBuscar from './AbaBuscar'
 import AbaEmpresas from './AbaEmpresas'
 import AbaAprovar from './AbaAprovar'
-import AbaCaixa from './AbaCaixa'
 import AbaJornada from './AbaJornada'
 import AbaRelatorios from './AbaRelatorios'
 import AbaAjustes from './AbaAjustes'
@@ -64,7 +63,7 @@ export default function RadarApp({ papel, pessoaId, embutido }: { papel: string;
 
   const envioLigado = flags.PROSPECCAO_ENVIO_LIBERADO === 'sim'
   const emTeste = flags.PROSPECCAO_MODO_TESTE !== 'nao'
-  const ctx = useMemo(() => ({ exemplos: exemplos && !envioLigado, flags, ehPedro: acesso.ehPedro, pessoaId, irPara: (a: string) => nav(embutido ? `/controle?parte=${a}` : `/radar/${a}`), recarregar, tick, slot }), [exemplos, envioLigado, flags, acesso.ehPedro, pessoaId, nav, recarregar, tick, slot])
+  const ctx = useMemo(() => ({ exemplos: exemplos && !envioLigado, flags, ehPedro: acesso.ehPedro, pessoaId, irPara: (a: string) => nav(a === 'caixa' ? '/emails' : embutido ? `/controle?parte=${a}` : `/radar/${a}`), recarregar, tick, slot }), [exemplos, envioLigado, flags, acesso.ehPedro, pessoaId, nav, recarregar, tick, slot])
 
   if (acesso.carregando) return <div className="min-h-dvh flex items-center justify-center text-[color:var(--rbr-navy)]">Carregando…</div>
   if (!acesso.visivel) return <Navigate to="/" replace />
@@ -77,7 +76,7 @@ export default function RadarApp({ papel, pessoaId, embutido }: { papel: string;
       {aba.id === 'buscar' && <AbaBuscar />}
       {aba.id === 'empresas' && <AbaEmpresas />}
       {aba.id === 'aprovar' && <AbaAprovar />}
-      {aba.id === 'caixa' && <AbaCaixa />}
+      {aba.id === 'caixa' && <Navigate to="/emails" replace />}
       {aba.id === 'jornada' && <AbaJornada />}
       {aba.id === 'relatorios' && <AbaRelatorios />}
       {aba.id === 'ajustes' && <AbaAjustes />}

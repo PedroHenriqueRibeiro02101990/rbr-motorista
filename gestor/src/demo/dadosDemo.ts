@@ -1,6 +1,7 @@
 // @ts-nocheck
 // Dados INVENTADOS da prévia sem login (VITE_DEMO=true). Nenhuma chamada vai ao banco real; empresas, pessoas e valores são fictícios.
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
+import { enviarCaixa, RPC_CAIXA } from './caixaDemo'
 export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
 const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o.split('/')[0], uf_origem: o.split('/')[1], cidade_destino: d.split('/')[0], uf_destino: d.split('/')[1], origem: null, validade_dias: 10, lucro_pct: 0.4, aliquota_imposto_pct: 0.12, pedagio: 0, tabela_antt: 'A', preco_modo: 'lucro_pct', forma_recebimento: 'boleto', qtd_veiculos: 1, tipo_cotacao: 'carga_unica', valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
@@ -57,6 +58,7 @@ const LIVRES = [
 ]
 const tirar = (lista, cnpj) => { const k = lista.findIndex((x) => x.cnpj === cnpj); return k < 0 ? null : lista.splice(k, 1)[0] }
 export const RPC = {
+  ...RPC_CAIXA,
   prospeccao_trab_pegar: (a) => { const e = tirar(LIVRES, a.p_cnpj); if (!e) return { ok: false, motivo: 'indisponivel', com: null }; MINHAS.push(Object.assign(e, { status: 'reservada', tentativas: 0 })); return { ok: true } },
   prospeccao_trab_liberar: (a) => { const e = tirar(MINHAS, a.p_cnpj); if (e) LIVRES.push(Object.assign(e, { status: 'livre' })); return null },
   prospeccao_trab_conversa: (a) => a.p_cnpj !== '3' ? { mensagens: MSGS_OUTRAS.filter((m) => m.cnpj === a.p_cnpj).reverse(), sugestao: null } : ({
@@ -103,7 +105,7 @@ export const RPC = {
 }
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
 export const FUNCOES = {
-  'prospeccao-enviar-ficha': (a) => { const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
+  'prospeccao-enviar-ficha': (a) => { if (a.caixa) return enviarCaixa(a); const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
 }
 /** Ao fechar a cotação o banco cria a operação; aqui é a mesma coisa, só na memória da aba. */
 export function aoGravar(tabela, linha) {

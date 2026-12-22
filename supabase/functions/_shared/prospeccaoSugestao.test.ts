@@ -1,7 +1,7 @@
 // node --test supabase/functions/_shared/prospeccaoSugestao.test.ts   (sem rede)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lerSugestao, mascarar, montarMensagens, type PedidoSugestao } from "./prospeccaoSugestao.ts";
+import { escolherExemplos, lerCaixaIa, lerSugestao, montarMensagensCaixa, mascarar, montarMensagens, type PedidoSugestao } from "./prospeccaoSugestao.ts";
 
 const base: PedidoSugestao = {
   tipo: "resposta", instrucao: null, empresa: { razao_social: "AGRO TESTE LTDA", municipio: "LONDRINA", uf: "PR" },
@@ -33,4 +33,21 @@ test("reprova preco, prazo de coleta, telefone, agenciador, mascara copiada e va
     assert.equal(lerSugestao({ texto }).ok, false, texto);
   }
   assert.equal(lerSugestao(null).ok, false);
+});
+
+const ap = (classe: string, enviado: string, mudou = false) => ({ tipo: "resposta", classe, pergunta: "Conseguem cotar?", enviado, mudou });
+test("caixa: exemplos da mesma classe vem primeiro, e os que o vendedor mudou antes dos iguais", () => {
+  const l = [ap("duvida", "A", true), ap("cotacao", "B"), ap("cotacao", "C", true), { tipo: "classe", classe: "preco", pergunta: "x" }];
+  assert.deepEqual(escolherExemplos(l, "cotacao", 2).map((x) => x.enviado), ["C", "B"]);
+});
+test("caixa: prompt leva o que foi aprendido, mascarado", () => {
+  const u = montarMensagensCaixa({ assunto: "Frete", instrucao: null, classeAtual: "cotacao", empresa: null, mensagens: [{ direcao: "eles", texto: "Pode cotar? 43 99999-1234" }],
+    aprendizado: [ap("cotacao", "Fechou! Fala com ana@x.com.br"), { tipo: "classe", classe: "duvida", classe_ia: "preco", pergunta: "Tem seguro?" }] })[1].content;
+  assert.match(u, /RBR RESPONDEU: Fechou! Fala com \[e-mail\]/); assert.match(u, /"Tem seguro\?" e duvida, nao preco/); assert.ok(!u.includes("99999"));
+});
+test("caixa: le classe, resumo e dados; rascunho com preco cai fora, o resto fica", () => {
+  const r = lerCaixaIa({ classe: "cotacao", resumo: "Quer cotar SP x BH", campos: { origem: "SP", destino: "BH", cnpj: "[cnpj]", invasor: "x" }, texto: "O frete fica R$ 4.000" });
+  assert.ok(r.ok); assert.deepEqual(r.r.dados, { origem: "SP", destino: "BH" }); assert.equal(r.r.texto, null); assert.equal(r.r.resumo, "Quer cotar SP x BH");
+  assert.equal(lerCaixaIa({ classe: "hackeado" }).ok, false);
+  const s = lerCaixaIa({ classe: "sair", texto: "Combinado, tiro voces da lista." }); assert.ok(s.ok && s.r.texto === null);
 });
