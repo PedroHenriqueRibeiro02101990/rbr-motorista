@@ -51,20 +51,22 @@ const idade = (iso: string) => haQuanto(iso).replace(/^há /, '')
 // Cotação aberta sem mexer há 3 dias ou mais: o gestor cobra a equipe por aqui.
 const parado = (iso: string) => Date.now() - new Date(iso).getTime() >= 3 * 86_400_000
 
-function Coluna({ larga, rotulo, cor, n, trava, perigo, alvo, onSoltar, nota, children }: { larga?: boolean; rotulo: string; nota?: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; /** aceita o cartão que está sendo arrastado: fica destacada */ alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
+function Coluna({ encolhe, rotulo, cor, n, trava, perigo, alvo, onSoltar, nota, children }: { /** coluna vazia vira uma tira no computador, para o quadro caber sem barra de rolagem */ encolhe?: boolean; rotulo: string; nota?: string; cor?: string; n: number; dica?: string; trava?: boolean; perigo?: boolean; /** aceita o cartão que está sendo arrastado: fica destacada */ alvo?: boolean; onSoltar?: (e: DragEvent) => void; children: ReactNode }) {
   const [sobre, setSobre] = useState(false)
+  const tira = encolhe && n === 0 && !alvo
   const fundo = perigo ? '#fdeceb' : trava ? 'repeating-linear-gradient(135deg, #eef0fa 0 10px, #e4e8f4 10px 20px)' : CINZA
   return (
     <div
-      className={`rounded-[14px] p-2 lg:p-1.5 flex flex-col gap-2 lg:gap-1.5 min-h-[120px] flex-shrink-0 w-[230px] ${larga ? '' : 'lg:w-auto lg:flex-1 lg:min-w-0'}`}
+      className={`rounded-[14px] p-2 lg:p-1.5 flex flex-col gap-2 lg:gap-1.5 min-h-[120px] flex-shrink-0 w-[230px] ${tira ? 'lg:w-9' : 'lg:w-auto lg:flex-1 lg:min-w-0'}`}
+      title={tira ? `${rotulo}: nenhuma carga` : undefined}
       style={{ background: fundo, border: trava ? '1.5px dashed #b9c0dc' : perigo ? '1.5px solid #f2c4c0' : '1.5px solid transparent', outline: alvo ? (sobre ? '2px solid var(--ac)' : '2px dashed var(--ac)') : undefined, outlineOffset: -2 }}
       onDragOver={onSoltar ? (e) => { e.preventDefault(); setSobre(true) } : undefined}
       onDragLeave={onSoltar ? (e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSobre(false) } : undefined}
       onDrop={onSoltar ? (e) => { e.preventDefault(); setSobre(false); onSoltar(e) } : undefined}
     >
-      <h3 className="flex items-center justify-between px-1.5 pt-1 text-[13px] font-bold" style={{ color: perigo ? '#b42318' : 'var(--tinta)' }}>
+      <h3 className={`flex items-center justify-between px-1.5 pt-1 text-[13px] font-bold ${tira ? 'lg:[writing-mode:vertical-rl] lg:px-0 lg:py-1.5 lg:self-center lg:gap-1.5 lg:font-semibold' : ''}`} style={{ color: perigo ? '#b42318' : 'var(--tinta)' }}>
         {cor && <span aria-hidden className="w-2 h-2 rounded-full flex-shrink-0 mr-1.5" style={{ background: cor }} />}
-        <span className="truncate flex-1">{trava ? '🔒 ' : ''}{rotulo}</span>
+        <span className={tira ? 'whitespace-nowrap' : 'lg:leading-tight lg:whitespace-normal truncate flex-1'} title={rotulo}>{trava ? '🔒 ' : ''}{rotulo}</span>
         <span className="text-[12px] font-semibold ml-2" style={{ color: perigo ? '#b42318' : 'var(--mudo)' }}>{n}</span>
       </h3>
       {nota && <div className="text-[11px] px-1.5 -mt-1.5" style={{ color: 'var(--mudo)' }}>{nota}</div>}
@@ -401,7 +403,7 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
     void (async () => {
       const { data, error } = await supabase
         .from('operacoes')
-        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste, tipo_documento_cliente, coleta_prevista')
+        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste, tipo_documento_cliente, coleta_prevista, entrega_prevista')
         .is('deleted_at', null)
         .neq('status', 'cancelada')
         .order('updated_at', { ascending: false })
@@ -453,7 +455,7 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
       key={c.id}
       {...abreComTeclado(() => onAbrir(c.id))}
       {...(assume ? { draggable: true, onDragStart: (e: DragEvent) => { e.dataTransfer.setData('text/plain', c.id); setArrastando(true) }, onDragEnd: () => setArrastando(false) } : {})}
-      className={`text-left bg-white rounded-xl px-3 py-2.5 ${assume ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${SOMBRA}`}
+      className={`text-left bg-white rounded-xl px-3 py-2.5 lg:px-2.5 ${assume ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${SOMBRA}`}
     >
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] font-semibold" style={{ color: 'var(--mudo)' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
@@ -499,7 +501,7 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
         {COLUNAS_OPERACAO.map((col) => {
           const doCol = visiveis.filter((c) => c.pos.coluna === col.id)
           return (
-            <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} trava={col.trava} {...(col.id === 'sem_motorista' ? { alvo: arrastando, onSoltar: (e: DragEvent) => { setArrastando(false); void assumir(e.dataTransfer.getData('text/plain')) } } : {})} larga>
+            <Coluna key={col.id} rotulo={col.rotulo} cor={col.cor} n={doCol.length} dica={col.dica} trava={col.trava} {...(col.id === 'sem_motorista' ? { alvo: arrastando, onSoltar: (e: DragEvent) => { setArrastando(false); void assumir(e.dataTransfer.getData('text/plain')) } } : {})} encolhe>
               {doCol.slice(0, POR_COLUNA).map(cartao)}
               <Mais n={doCol.length - POR_COLUNA} />
             </Coluna>

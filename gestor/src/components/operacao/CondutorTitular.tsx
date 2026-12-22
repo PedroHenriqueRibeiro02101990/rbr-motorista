@@ -60,8 +60,7 @@ export default function CondutorTitular({ operacaoId, motoristaNome, onSalvo }: 
 
   const campo = 'border rounded-xl px-3 py-2 text-[13px] bg-white w-full'
   return (
-    <div className="bg-white border rounded-2xl p-4 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
-      <div className="text-[11px] font-extrabold tracking-[0.08em] text-[color:var(--rbr-muted)]">CONDUTOR E TITULAR</div>
+    <div className="flex flex-col gap-3">
       <div className="grid gap-3 md:grid-cols-2">
         <label className="flex flex-col gap-1 text-[11px] text-[color:var(--rbr-muted)]">
           Condutor (quem dirige · vai no MDF-e e no CIOT)
@@ -87,7 +86,7 @@ export default function CondutorTitular({ operacaoId, motoristaNome, onSalvo }: 
         </label>
       </div>
       <div className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>
-        Em branco, tudo continua como antes. Se o condutor informado não existir mais no cadastro, a emissão do MDF-e é bloqueada com aviso.
+        Só mude se for outra pessoa. Em branco, vale o motorista escolhido.
       </div>
       {erro && <div className="text-xs rounded-lg px-3 py-2" style={{ background: '#fbe3e1', color: '#7d1a12' }}>{erro}</div>}
       <div className="flex justify-end">

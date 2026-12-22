@@ -138,7 +138,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Inicio nome={pessoa.nome} papel={pessoa.papel} />} />
           <Route path="/cotacao" element={<Cotacao />} />
-          <Route path="/notas-parceiros" element={<Navigate to="/financeiro?aba=parceiros" replace />} />
+          <Route path="/notas-parceiros" element={<Navigate to="/financeiro?aba=documentos&filtro=parceiros" replace />} />
           <Route path="/conformidade" element={<Conformidade />} />
           <Route path="/operacoes" element={<Operacoes gestor={pessoa} />} />
           <Route path="/pessoas" element={<Navigate to="/cadastros?aba=motoristas" replace />} />

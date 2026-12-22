@@ -118,12 +118,16 @@ const ROTULO_DOC: Record<string, string> = {
   aet: 'AET',
 }
 
+// Pedido do Pedro (22/12): sem coleta e entrega preenchidas a tela não libera o motorista. O banco não confere isto.
+const semDatas = (o: { pessoa_alocada_id: string | null; coleta_prevista?: string | null; entrega_prevista?: string | null }) => !!o.pessoa_alocada_id && (o.coleta_prevista === null || o.entrega_prevista === null)
+
 // Mesma conta do gatilho do banco (trg_fn_operacao_valida_transicao, regra de 2026-10-16).
 export function pendenciasLiberacao(d: DetalheOperacao): Pendencias {
   const o = d.operacao
   const bloqueiam: string[] = []
   const ressalvaveis: string[] = []
   if (!o.veiculo_id || !o.pessoa_alocada_id) bloqueiam.push('alocar motorista e veículo')
+  if (semDatas(o)) bloqueiam.push('datas de coleta e entrega')
   if (o.bloqueio_fiscal) bloqueiam.push('bloqueio fiscal ativo')
   if (!d.condicao) ressalvaveis.push('condição de pagamento do motorista')
   for (const doc of d.documentos.filter((x) => x.exigido && !documentoCumprido(x))) {
@@ -144,6 +148,7 @@ export function faltasParaLiberar(d: DetalheOperacao): FaltaLiberar[] {
   const o = d.operacao
   const lista: FaltaLiberar[] = []
   if (!o.veiculo_id || !o.pessoa_alocada_id) lista.push({ texto: 'Alocar motorista e veículo', etapa: 'motorista', bloqueia: true })
+  if (semDatas(o)) lista.push({ texto: 'Datas de coleta e entrega', etapa: null, bloqueia: true })
   if (o.bloqueio_fiscal) lista.push({ texto: 'Bloqueio fiscal ativo', etapa: null, bloqueia: true })
   if (!d.condicao) lista.push({ texto: 'Condição de pagamento do motorista', etapa: 'pagamento', bloqueia: false })
   for (const doc of d.documentos.filter((x) => x.exigido && !documentoCumprido(x))) {
@@ -264,11 +269,11 @@ export function verboDaEtapa(e: Pick<Etapa, 'id' | 'titulo'>): string | undefine
 }
 
 // "Falta: ..." de um passo: vazio quando já está concluído.
-export function oQueFalta(e: Etapa): string | null {
+export function oQueFalta(e: Etapa, entregue = false): string | null {
   if (e.estado === 'concluida') return null
   if (e.estado === 'processando') return 'aguardando o retorno'
-  if (e.id === 'liberar') return 'cumprir os passos acima'
-  if (e.id === 'viagem') return 'acompanhar até a entrega'
+  if (e.id === 'liberar') return e.estado === 'atual' ? 'liberar a carga' : 'cumprir os passos acima'
+  if (e.id === 'viagem') return entregue ? 'finalizar a viagem' : 'acompanhar até a entrega'
   return verboDaEtapa(e) ?? null
 }
 

@@ -2,12 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import type { DetalheOperacao } from '../../lib/operacaoDetalhe'
-import { abrirWhatsAppDoMotorista, obterCodigo, urlDoLink } from '../../lib/linkMotoristaDb'
+import { obterCodigo, urlDoLink } from '../../lib/linkMotoristaDb'
 import { mensagemClara } from '../../lib/mensagemClara'
 import { useAoVivo } from '../../lib/aoVivo'
 import { mostrarToast } from '../../lib/toast'
 
-// Link do motorista no card da operação: um botão monta a mensagem e abre o WhatsApp do Eduardo (ele só envia).
+// Andamento da viagem pelo link do motorista. Quem manda o link é o próximo passo (ContinuarCarga), no topo.
 // Mostra quando o motorista abriu, onde estava, os toques, os avisos de "Deu problema" e a foto do canhoto.
 
 type LinkRow = {
@@ -49,7 +49,6 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
   const [link, setLink] = useState<LinkRow | null>(null)
   const [problemas, setProblemas] = useState<Evento[]>([])
   const [fotos, setFotos] = useState<Record<string, string>>({})
-  const [ocupado, setOcupado] = useState(false)
 
   const carregar = useCallback(async () => {
     const { data } = await db.from('links_motorista').select('*').eq('operacao_id', o.id).maybeSingle()
@@ -70,20 +69,6 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
     void carregar()
   }, [carregar])
 
-  async function mandarWhatsApp() {
-    if (ocupado) return
-    setOcupado(true)
-    try {
-      const { semCelular } = await abrirWhatsAppDoMotorista(o.id, 'link')
-      if (semCelular) mostrarToast('Motorista sem celular no cadastro: escolha o contato no WhatsApp.', 'erro')
-      await carregar()
-    } catch (e) {
-      mostrarToast(mensagemClara(e, 'Não consegui gerar o link agora.'), 'erro')
-    } finally {
-      setOcupado(false)
-    }
-  }
-
   async function copiar() {
     let url = ''
     try {
@@ -98,7 +83,7 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
 
   useAoVivo(() => void carregar())
 
-  if (['cancelada', 'alocando_motorista', 'aguardando_assumir'].includes(o.status) && !link) return null
+  if (!link) return null // sem link, quem manda é o próximo passo, no topo
 
   const verFoto = (caminho: string | null | undefined) => caminho && fotos[caminho] ? <a className="underline" href={fotos[caminho]} target="_blank" rel="noreferrer">abrir foto ↗</a> : null
   const linha = (rotulo: string, valor: string | null, extra?: React.ReactNode) => (
@@ -114,15 +99,12 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
     <div className="bg-white border rounded-2xl p-4 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Link do motorista</div>
-          <div className="text-xs text-[color:var(--rbr-muted)]">Mande antes de ele carregar. Cada toque dele muda o status da viagem sozinho.</div>
+          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Viagem pelo link do motorista</div>
+          <div className="text-xs text-[color:var(--rbr-muted)]">Cada toque dele muda o status sozinho.</div>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button type="button" onClick={() => void copiar()} className="text-xs font-bold px-3 py-2 rounded-xl border" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
             Copiar link
-          </button>
-          <button type="button" disabled={ocupado} onClick={() => void mandarWhatsApp()} className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-50" style={{ background: '#1FA855', color: '#fff' }}>
-            {ocupado ? 'Abrindo…' : link ? 'Reenviar no WhatsApp' : 'Mandar no WhatsApp'}
           </button>
         </div>
       </div>

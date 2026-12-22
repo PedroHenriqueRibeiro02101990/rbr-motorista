@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
-import { formatDateTime } from '@rbr/shared/format'
+import { formatDateTime, formatMoney } from '@rbr/shared/format'
 import { Aviso, Campo, inputClass, inputStyle, Modal } from '../financeiro/ui'
 import { extrairErro } from './EventoFiscalModal'
 import { mensagemClara } from '../../lib/mensagemClara'
 import { mostrarToast } from '../../lib/toast'
-import { passosPendentes, resumoFinalizacao, type ResultadoPasso } from '../../lib/finalizacao'
+import { contasDaViagem, passosPendentes, resumoFinalizacao, type ResultadoPasso } from '../../lib/finalizacao'
 import { CIOT_EFRETE_HABILITADO } from '../../lib/efreteFlags'
 
 // "Finalizar viagem" (B11) = encerrar o MDF-e e o CIOT da efrete num botão só. Manual: o gestor confere os
@@ -257,6 +257,20 @@ function ConfirmarFinalizacao({
   const [enviando, setEnviando] = useState(false)
   const enviandoRef = useRef(false)
   const [erro, setErro] = useState<string | null>(null)
+  const [contas, setContas] = useState<ReturnType<typeof contasDaViagem> | null>(null)
+  const [saldoPago, setSaldoPago] = useState(false)
+
+  // O que a viagem deixou no contas a pagar: adiantamento e pedágio recebem baixa sozinhos (gatilho do banco); o saldo é perguntado.
+  useEffect(() => {
+    supabase
+      .from('lancamentos_financeiros')
+      .select('id, origem_chave, valor, valor_pago, desconto')
+      .eq('operacao_id', operacaoId)
+      .eq('tipo', 'pagar')
+      .eq('origem', 'operacao')
+      .in('status', ['previsto', 'aberto'])
+      .then(({ data: l }) => setContas(contasDaViagem(l ?? [])))
+  }, [operacaoId])
 
   // Placa, motorista e destino vêm da mesma visão que a Edge Function usa como padrão.
   useEffect(() => {
@@ -310,6 +324,10 @@ function ConfirmarFinalizacao({
       const resumo = resumoFinalizacao(resultados)
       if (usaEstadoFinalizando) await rpcFin.call(supabase, 'terminar_finalizacao', { p_operacao: operacaoId, p_ok: resumo.tudoCerto })
       if (!resumo.tudoCerto) setErro(resumo.mensagem)
+      if (resumo.tudoCerto && saldoPago && contas?.saldo) {
+        const baixa = await rpcFin.call(supabase, 'registrar_baixa', { p: { lancamento_id: contas.saldo.id, valor: contas.saldo.valor, observacao: 'Marcado como pago ao finalizar a viagem' } })
+        if (baixa.error) mostrarToast(`Viagem finalizada, mas o saldo do motorista continua em aberto: ${baixa.error.message}`, 'erro')
+      }
       mostrarToast(resumo.tudoCerto ? 'Viagem finalizada: MDF-e e CIOT encerrados.' : `Finalizar viagem: ${resumo.mensagem}`, resumo.tudoCerto ? 'sucesso' : 'erro')
       await onTentou(resumo.tudoCerto, resumo.mensagem)
     } catch (e) {
@@ -329,7 +347,7 @@ function ConfirmarFinalizacao({
 
       <div className="rounded-xl px-3.5 py-3 flex flex-col gap-1 text-xs" style={{ background: '#f3f5f9' }}>
         <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>AO FINALIZAR O SISTEMA FAZ</div>
-        {['1. Encerra o MDF-e (município, UF e hora reais)', '2. Encerra o CIOT', '3. Saldo do motorista vai ao Financeiro', '4. Operação finalizada, sai da fila'].map((x) => (
+        {['1. Encerra o MDF-e (município, UF e hora reais)', '2. Encerra o CIOT', contas?.sozinhas ? `3. Marca como pagos no Financeiro o frete já adiantado e o pedágio (${formatMoney(contas.sozinhas)})` : '3. Financeiro: adiantamento e pedágio já estão pagos', '4. Operação finalizada, sai da fila'].map((x) => (
           <div key={x} className="font-semibold text-[color:var(--rbr-navy-dark)]">✓ {x}</div>
         ))}
         <div className="mt-1 rounded-lg px-2.5 py-2" style={{ background: '#fff4d9', color: '#7a5200' }}>Se o encerramento falhar, a operação fica “finalizando” e o fiscal é avisado.</div>
@@ -362,6 +380,18 @@ function ConfirmarFinalizacao({
           <input value={municipio} onChange={(e) => setMunicipio(e.target.value)} className={inputClass} style={inputStyle} disabled={enviando || !viagem} />
         </Campo>
       </div>
+
+      {contas?.saldo && (
+        <fieldset className="flex flex-col gap-2 border-0 p-0 m-0" disabled={enviando}>
+          <legend className="text-sm font-semibold mb-1.5">O saldo do motorista ({formatMoney(contas.saldo.valor)}) já foi pago?</legend>
+          {([[false, 'Ainda não, deixar no contas a pagar'], [true, 'Já paguei, dar baixa']] as const).map(([v, r]) => (
+            <label key={r} className="flex items-center gap-2.5 text-sm rounded-xl border px-3 min-h-11 cursor-pointer" style={{ borderColor: saldoPago === v ? 'var(--ac)' : 'var(--rbr-border)', background: saldoPago === v ? 'var(--ac-suave)' : undefined }}>
+              <input type="radio" name="saldo-pago" checked={saldoPago === v} onChange={() => setSaldoPago(v)} />
+              {r}
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <Aviso tipo="atencao">Depois de finalizar, o MDF-e{ciotStatus === 'emitido' ? ' e o CIOT' : ''} não podem mais ser cancelados.</Aviso>
       {erro && <Aviso tipo="erro">{erro}</Aviso>}

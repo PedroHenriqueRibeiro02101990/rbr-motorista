@@ -19,7 +19,6 @@ import AlocarMotorista from './AlocarMotorista'
 import { ehCavalo, faltasDoCadastro } from '../../lib/alocacao'
 import { avisarMudanca } from '../../lib/aoVivo'
 import CiotOperacao from './CiotOperacao'
-import DatasPrevistas from './DatasPrevistas'
 import NfesCliente from './NfesCliente'
 import CiotEfrete from './CiotEfrete'
 import CartaoVpo from './CartaoVpo'
@@ -33,15 +32,15 @@ import AssumirOperacao from './AssumirOperacao'
 import DevolverOperacao from './DevolverOperacao'
 import OcorrenciaRota from './OcorrenciaRota'
 import LiberarCaminhaoInfo from './LiberarCaminhaoInfo'
-import CartoesOperacao from './CartoesOperacao'
+import CargaEmResumo, { DadosMotoristaVeiculo } from './CartoesOperacao'
 import CondutorTitular from './CondutorTitular'
-import PacoteRepom from './PacoteRepom'
 import EmitirRepom from './EmitirRepom'
 import DivergenciasDocumentos from './DivergenciasDocumentos'
 import AvisoEnderecoNf from './AvisoEnderecoNf'
 import PacoteMotorista from './PacoteMotorista'
 import LinkMotoristaPainel from './LinkMotoristaPainel'
 import ContinuarCarga from './ContinuarCarga'
+import type { AcaoContinuar } from '../../lib/continuarCarga'
 import HistoricoOperacao from './HistoricoOperacao'
 import { abaDaEtapa, sinaisDasAbas, type IdAba, type SinalAba } from '../../lib/abasOperacao'
 import BotaoAcao from './BotaoAcao'
@@ -173,6 +172,7 @@ export default function OperacaoFluxo({
     }
   }, [operacaoId, d?.ciotVpo?.ciot, d?.ciotVpo?.ciot_status])
   const [salvando, setSalvando] = useState(false)
+  const [acaoTopo, setAcaoTopo] = useState<AcaoContinuar | null>(null)
   const [pedido, setPedido] = useState<PedidoConformidade>(null)
   const [fichaAberta, setFichaAberta] = useState(false)
   const [ordemAberta, setOrdemAberta] = useState(false)
@@ -277,11 +277,11 @@ export default function OperacaoFluxo({
   const o = d.operacao
   const etapas = etapasDaOperacao(d)
   const passo = proximoPasso(d, etapas)
-  const naRua = ['liberada_coleta', 'carregando', 'em_transito', 'em_viagem', 'entregue', 'finalizando'].includes(o.status)
+  const semMotorista = o.status === 'alocando_motorista'
   const linha = (e: Etapa, i: number, lista: Etapa[]) => {
     const c = conteudo(e)
     return (
-      <EtapaLinha key={e.id} etapa={e} ultima={i === lista.length - 1} compacto={c.compacto} aberto={c.aberto} destaque={passo.etapa === e.id} />
+      <EtapaLinha key={e.id} etapa={e} falta={oQueFalta(e, !!o.entregue_em)} ultima={i === lista.length - 1} compacto={c.compacto} aberto={c.aberto} destaque={passo.etapa === e.id} />
     )
   }
   const editavelAlocacao = o.status === 'alocando_motorista' || o.status === 'aguardando_liberacao_fiscal'
@@ -354,7 +354,7 @@ export default function OperacaoFluxo({
       case 'liberar':
         return { compacto: o.liberada_em ? <span>em {formatDateTime(o.liberada_em)}</span> : undefined, aberto: <EtapaLiberar d={d} salvando={salvando} executar={executar} /> }
       case 'viagem':
-        return { compacto: <ViagemCompacta d={d} />, aberto: <EtapaViagem d={d} salvando={salvando} executar={executar} extra={extras?.viagem} /> }
+        return { compacto: <ViagemCompacta d={d} />, aberto: <EtapaViagem d={d} salvando={salvando} executar={executar} extra={acaoTopo === 'baixa' ? undefined : extras?.viagem} /> }
     }
   }
 
@@ -378,6 +378,8 @@ export default function OperacaoFluxo({
   const daAba = (a: IdAba) => etapas.filter((e) => abaDaEtapa(e.id) === a)
   const faltas = [...pendenciasLiberacao(d).bloqueiam, ...pendenciasLiberacao(d).ressalvaveis]
   const faltasLista = faltasParaLiberar(d)
+  // Sem ressalva para justificar, o botão de liberar já está no topo (ContinuarCarga): não repete no fim do Resumo.
+  const liberaNoTopo = pendenciasLiberacao(d).ressalvaveis.length === 0 && ['datas', 'liberar', 'liberar_e_link'].includes(acaoTopo ?? '')
   const irParaEtapa = (id: IdEtapa) => {
     onAba?.(abaDaEtapa(id))
     setTimeout(() => document.getElementById(`etapa-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 100)
@@ -397,15 +399,15 @@ export default function OperacaoFluxo({
         </div>
       )}
 
-      <ContinuarCarga operacaoId={o.id} onMudou={() => void recarregar().then(onChanged)} />
+      <ContinuarCarga operacaoId={o.id} onAcao={setAcaoTopo} onMudou={() => void recarregar().then(onChanged)} />
       {aba === 'resumo' && (
       <>
-      {/* Próximo passo do preparo + Mais ações. Depois de liberada, quem diz o próximo passo é o ContinuarCarga, no topo. */}
+      {/* Sem motorista ainda não há ContinuarCarga no topo: a barra diz o que fazer. Depois sobra só o Mais ações. */}
       <div
         className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap"
-        style={naRua ? { justifyContent: 'flex-end', padding: 0 } : passo.pronto ? { background: '#E7F5EC', color: '#137A45' } : { background: 'var(--rbr-navy-tint)', color: 'var(--rbr-navy-dark)' }}
+        style={!semMotorista ? { justifyContent: 'flex-end', padding: 0 } : passo.pronto ? { background: '#E7F5EC', color: '#137A45' } : { background: 'var(--rbr-navy-tint)', color: 'var(--rbr-navy-dark)' }}
       >
-        {!naRua && <div className="text-sm">
+        {semMotorista && <div className="text-sm">
           <span className="text-[11px] font-bold uppercase tracking-wide mr-2" style={{ opacity: 0.75 }}>
             Próximo passo
           </span>
@@ -416,7 +418,7 @@ export default function OperacaoFluxo({
             </Link>
           )}
         </div>}
-        {!naRua && passo.etapa && (
+        {semMotorista && passo.etapa && (
           <button
             type="button"
             onClick={() => passo.etapa && irParaEtapa(passo.etapa)}
@@ -485,10 +487,7 @@ export default function OperacaoFluxo({
         ))
       })()}
       <AssumirOperacao operacaoId={o.id} />
-      <CartoesOperacao d={d} />
-      <CondutorTitular operacaoId={o.id} motoristaNome={d.motorista?.nome ?? null} onSalvo={() => void recarregar().then(onChanged)} />
-      <PacoteRepom d={d} />
-      <DivergenciasDocumentos d={d} />
+      <CargaEmResumo d={d} onAba={onAba} onMudou={() => void recarregar().then(() => { onChanged(); avisarMudanca() })} />
       <AvisoEnderecoNf d={d} />
       <div id="link-motorista-painel"><LinkMotoristaPainel d={d} /></div>
       <PacoteMotorista d={d} />
@@ -515,7 +514,7 @@ export default function OperacaoFluxo({
         <ul className="flex flex-col list-none m-0 p-0 gap-1">
           {etapas.map((e) => {
             const { cor, marca } = visualEtapa(e.estado)
-            const falta = oQueFalta(e)
+            const falta = oQueFalta(e, !!d.operacao.entregue_em)
             return (
               <li key={e.id}>
                 <button type="button" onClick={() => irParaEtapa(e.id)} className="w-full text-left flex items-center gap-2 text-xs rounded-lg px-1.5 py-1 hover:bg-[color:var(--rbr-muted-bg)]">
@@ -530,13 +529,11 @@ export default function OperacaoFluxo({
           })}
         </ul>
       </div>
-      <ResumoLinha d={d} aberto={resumoAberto} onAlternar={() => setResumoAberto((v) => !v)} />
-      <SeguroCard operacaoId={o.id} apolice={d.apolice} />
       <ol className="flex flex-col list-none m-0 p-0" aria-label="Liberação">
-        {daAba('resumo').map((e, i, l) => linha(e, i, l))}
+        {daAba('resumo').filter((e) => e.estado !== 'futura' && !(e.id === 'liberar' && (e.estado === 'concluida' || liberaNoTopo))).map((e, i, l) => linha(e, i, l))}
       </ol>
       <Dispensados d={d} executar={executar} />
-      {extras?.rodape}
+      {['entregue', 'finalizando', 'fechada'].includes(o.status) && extras?.rodape}
       </>
       )}
 
@@ -545,16 +542,25 @@ export default function OperacaoFluxo({
           <div className="text-xs rounded-xl px-3 py-2.5" style={faltas.length > 0 ? { background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' } : { background: '#E7F5EC', color: '#137A45' }}>
             {faltas.length > 0 ? <><b>O que falta para liberar:</b> {faltas.join('; ')}.</> : <b>Nada falta nos documentos para liberar a coleta.</b>}
           </div>
+          <DivergenciasDocumentos d={d} />
           <ol className="flex flex-col list-none m-0 p-0" aria-label="Documentos fiscais da operação">
             {daAba('fiscal').map((e, i, l) => linha(e, i, l))}
           </ol>
+          <SeguroCard operacaoId={o.id} apolice={d.apolice} />
         </>
       )}
 
       {aba === 'motorista' && (
         <>
-          <ol className="flex flex-col list-none m-0 p-0" aria-label="Motorista e veículo">
-            {daAba('motorista').map((e, i, l) => linha(e, i, l))}
+          <Alocacao d={d} editavel={editavelAlocacao} salvando={salvando} executar={executar} />
+          {d.motorista && d.veiculo && (
+            <details className="bg-white border rounded-2xl px-4 py-3" style={{ borderColor: 'var(--linha)' }}>
+              <summary className="cursor-pointer text-[13px] font-semibold">Outra pessoa vai dirigir ou receber o pagamento?</summary>
+              <div className="pt-3"><CondutorTitular operacaoId={o.id} motoristaNome={d.motorista.nome} onSalvo={() => void recarregar().then(onChanged)} /></div>
+            </details>
+          )}
+          <ol className="flex flex-col list-none m-0 p-0" aria-label="Conferências do motorista">
+            {daAba('motorista').filter((e) => e.id !== 'motorista').map((e, i, l) => linha(e, i, l))}
           </ol>
           <PreVoo key={sigConteudo} operacaoId={o.id} tipo={o.tipo_documento_cliente === 'nfse' ? 'nfse' : 'todos'} onIr={onAba} />
         </>
@@ -562,6 +568,7 @@ export default function OperacaoFluxo({
 
       {aba === 'financeiro' && (
         <>
+          <ResumoLinha d={d} aberto={resumoAberto} onAlternar={() => setResumoAberto((v) => !v)} />
           {daAba('financeiro').length > 0 ? (
             <ol className="flex flex-col list-none m-0 p-0" aria-label="Pagamento ao motorista">
               {daAba('financeiro').map((e, i, l) => linha(e, i, l))}
@@ -595,18 +602,21 @@ export default function OperacaoFluxo({
 // Uma etapa da linha do tempo. Concluída = uma linha; atual/problema = aberta; processando = selo; futura = cinza.
 function EtapaLinha({
   etapa,
+  falta,
   ultima,
   compacto,
   aberto,
   destaque,
 }: {
   etapa: Etapa
+  falta: string | null
   ultima: boolean
   compacto?: React.ReactNode
   aberto?: React.ReactNode
   destaque: boolean
 }) {
-  const [expandida, setExpandida] = useState(false)
+  // Nota e pagamento já concluídos abrem com os dados à mostra: é o que se vem conferir.
+  const [expandida, setExpandida] = useState(['nota', 'pagamento'].includes(etapa.id))
   const { estado } = etapa
   const abrir = estado === 'atual' || estado === 'problema' || expandida
   const { cor, marca, anel } = visualEtapa(estado)
@@ -645,7 +655,7 @@ function EtapaLinha({
             </span>
           )}
         </div>
-        {estado !== 'concluida' && oQueFalta(etapa) && <div className="text-xs text-[color:var(--rbr-muted)]">Falta: {oQueFalta(etapa)}</div>}
+        {falta && <div className="text-xs text-[color:var(--rbr-muted)]">Falta: {falta}</div>}
         {abrir && aberto && <div className="rounded-xl border p-3 flex flex-col gap-3" style={{ borderColor: estado === 'problema' ? '#F4C9C9' : 'var(--rbr-border)' }}>{aberto}</div>}
       </div>
     </li>
@@ -811,23 +821,9 @@ function Alocacao({ d, editavel, salvando, executar }: { d: DetalheOperacao; edi
   const semCarreta = alocado && ehCavalo(d.veiculo) && d.reboques.length === 0
   return (
     <div className="flex flex-col gap-3">
-      {alocado && (
-        <div className="rounded-xl border bg-white px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
-          <div className="min-w-0">
-            <div className="text-[14px] font-semibold">{d.motorista!.nome}</div>
-            <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>
-              {d.veiculo!.placa}{d.veiculo!.tipo_veiculo ? ` · ${d.veiculo!.tipo_veiculo}` : ''}
-              {d.reboques.length ? ` · carreta ${d.reboques.map((r) => r.placa).join(' e ')}` : ''}
-              {d.titular && d.titular.id !== d.motorista!.id ? ` · transportador ${d.titular.nome}` : ''}
-            </div>
-            {semCarreta && <div className="text-[12px] mt-0.5" style={{ color: '#b42318' }}>Falta a carreta: o MDF-e exige.</div>}
-            {faltas.length > 0
-              ? <div className="text-[12px] mt-0.5" style={{ color: '#b42318' }}>Falta: {faltas.join(', ')}</div>
-              : <div className="text-[12px] mt-0.5" style={{ color: '#1a6b3c' }}>✓ cadastro completo</div>}
-          </div>
-          {editavel && !trocando && <button type="button" onClick={() => setTrocando(true)} className="text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>{semCarreta ? 'Escolher a carreta' : 'Trocar'}</button>}
-        </div>
-      )}
+      {alocado && <DadosMotoristaVeiculo d={d} faltas={faltas} />}
+      {semCarreta && <div className="text-[13px] font-semibold" style={{ color: '#b42318' }}>Falta a carreta: o MDF-e exige.</div>}
+      {alocado && editavel && !trocando && <button type="button" onClick={() => setTrocando(true)} className="self-start text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>{semCarreta ? 'Escolher a carreta' : 'Trocar motorista ou veículo'}</button>}
       {editavel && trocando && <AlocarMotorista d={d} salvando={salvando} executar={executar} aoAlocar={() => setTrocando(false)} aoFechar={alocado ? () => setTrocando(false) : undefined} />}
     </div>
   )
@@ -1413,8 +1409,7 @@ function EtapaViagem({ d, salvando, executar, extra }: { d: DetalheOperacao; sal
   }
   return (
     <div className="flex flex-col gap-3">
-      <DatasPrevistas d={d} salvando={salvando} executar={executar} />
-      <div className="text-xs text-[color:var(--rbr-muted)]">
+      <div className="text-xs text-[color:var(--rbr-muted)] flex flex-wrap gap-x-3">
         <ViagemCompacta d={d} />
       </div>
       {extra}

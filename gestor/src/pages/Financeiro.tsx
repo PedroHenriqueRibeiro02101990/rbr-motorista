@@ -10,7 +10,6 @@ const Documentos = lazy(() => import('../components/financeiro/Documentos'))
 const Conciliacao = lazy(() => import('../components/financeiro/Conciliacao'))
 const Resultado = lazy(() => import('../components/financeiro/Resultado'))
 const Configuracoes = lazy(() => import('../components/financeiro/Configuracoes'))
-const NotasParceiros = lazy(() => import('./NotasParceiros'))
 const InssRetido = lazy(() => import('../components/financeiro/InssRetido'))
 
 const ABAS = [
@@ -19,7 +18,6 @@ const ABAS = [
   { id: 'pagar', label: 'A pagar' },
   { id: 'faturas', label: 'Faturas' },
   { id: 'documentos', label: 'Notas e boletos' },
-  { id: 'parceiros', label: 'Notas dos parceiros' },
   { id: 'conciliacao', label: 'Conciliação' },
   { id: 'resultado', label: 'Resultado' },
   { id: 'inss', label: 'INSS retido' },
@@ -110,7 +108,6 @@ export default function Financeiro() {
           {aba === 'documentos' && <Documentos versao={versao} apoio={apoio} onMudou={mudou} filtroInicial={filtro} />}
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'resultado' && <Resultado versao={versao} />}
-          {aba === 'parceiros' && <NotasParceiros />}
           {aba === 'inss' && <InssRetido />}
           {aba === 'config' && <Configuracoes versao={versao} apoio={apoio} onMudou={mudou} />}
         </Suspense>

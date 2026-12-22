@@ -55,7 +55,7 @@ export async function ativarDemo(): Promise<void> {
         // Gravar: muda só a memória da aba, para o cartão andar no Quadro; recarregar a página volta tudo.
         const tabela = url.pathname.split('/').pop() ?? ''
         const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '')
-        if (metodo === 'POST' && ['clientes', 'cotacoes'].includes(tabela)) { const nova = criar(tabela, JSON.parse(String(init?.body ?? '{}'))); return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(nova, 201) : resp([nova], 201) }
+        if (metodo === 'POST' && ['clientes', 'cotacoes', 'documentos_financeiros'].includes(tabela)) { const nova = criar(tabela, JSON.parse(String(init?.body ?? '{}'))); return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(nova, 201) : resp([nova], 201) }
         if (tabela === 'operacao_reboques') { reboque(metodo, String(url.searchParams.get('operacao_id') ?? '').replace(/^eq\./, ''), init?.body ? JSON.parse(String(init.body)) : null); return resp([], 201) }
         const alvo = ((FX as Record<string, Record<string, unknown>[]>)[url.pathname.split('/').pop() ?? ''] ?? []).find((l) => id && l.id === id)
         if (metodo === 'PATCH' && alvo) { Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() }); aoGravar(url.pathname.split('/').pop() ?? '', alvo) }

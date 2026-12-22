@@ -3,6 +3,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { type Apoio, type Lancamento, addDias, brl, brlCurto, erroMsg, fmtData, hojeISO, invocarIA, lerParametro } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Kpi, Pill } from './ui'
 import { BaixaModal, DetalheLancamento } from './LancamentoModais'
+import { LancarPorDocumento } from './Documentos'
 import { plural } from '../../lib/plural'
 
 interface DiaFluxo {
@@ -167,6 +168,7 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
           {erro}
         </Aviso>
       )}
+      <LancarPorDocumento apoio={apoio} onMudou={onMudou} />
       {alertas.length > 0 && (
         <div className="flex flex-col gap-2">
           {alertas.map((a, i) => (

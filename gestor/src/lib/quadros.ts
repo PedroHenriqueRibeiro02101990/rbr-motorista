@@ -106,6 +106,8 @@ export interface OpQuadro {
   docs: DocOp[]
   /** o que a Operação ainda deve antes de passar ao fiscal (faltaParaFiscal); sem informar, vale só o status */
   faltaPreparo?: string[]
+  coleta_prevista?: string | null
+  entrega_prevista?: string | null
   ciotVpo: EstadoFiscal['ciotVpo']
   link?: LinkOp | null
   /** último "Deu problema" do link que ainda não foi superado por outro toque do motorista */
@@ -124,6 +126,8 @@ export interface PosicaoOperacao {
   toque: string | null
   /** o fiscal terminou e falta a Operação liberar para a coleta */
   retomar: boolean
+  /** tem motorista e ninguém preencheu a coleta ou a entrega */
+  semDatas: boolean
 }
 
 const DOCS_FISCAIS = ['cte', 'mdfe', 'ciot', 'vpo']
@@ -166,7 +170,7 @@ export function posicaoOperacao(o: OpQuadro, agora = new Date()): PosicaoOperaca
   const toque = canhoto ? null : l?.descarregado_em ? 'Descarregou' : l?.chegou_cliente_em ? 'Chegou no cliente' : l?.carregado_em ? (faltamSaida.length ? 'Já carregou: esperando os documentos' : 'Saiu carregado') : l?.cheguei_em ? 'Chegou para carregar' : null
   const entregue = canhoto || Boolean(l?.descarregado_em) || Boolean(o.entregue_em) || STATUS_ENTREGUE.has(o.status) || STATUS_FINAL.has(o.status)
   const mdfeEncerrado = Boolean(mdfe?.encerrado_em) || String(mdfe?.status ?? '').includes('encerr')
-  const base = { faltam: [] as string[], travado: null as Trava | null, canhoto, fiscalConcluidas, toque, retomar: STATUS_FISCAL.has(o.status) && !faltamSaida.length }
+  const base = { faltam: [] as string[], travado: null as Trava | null, canhoto, fiscalConcluidas, toque, retomar: STATUS_FISCAL.has(o.status) && !faltamSaida.length, semDatas: Boolean(o.pessoa_alocada_id) && (o.coleta_prevista === null || o.entrega_prevista === null) }
 
   // Finalizada: status final, ou entregue com MDF-e encerrado. Só fica no quadro por 15 dias.
   if (STATUS_FINAL.has(o.status) || (entregue && canhoto && mdfeEncerrado)) {

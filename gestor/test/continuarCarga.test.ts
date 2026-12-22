@@ -16,6 +16,15 @@ test('o link vai logo na alocação, antes dos documentos e de carregar', () => 
   assert.equal(acao(op()), 'link')
 })
 
+test('sem coleta e entrega, as datas vêm antes do link e da liberação', () => {
+  const sem = { coleta_prevista: null, entrega_prevista: null }
+  assert.equal(acao(op(sem)), 'datas')
+  assert.equal(acao(op({ ...sem, coleta_prevista: '2026-12-23T08:00:00Z' })), 'datas')
+  assert.equal(acao(op({ ...sem, docs: TODOS, ciotVpo: CV, link: {} })), 'datas')
+  assert.equal(acao(op({ coleta_prevista: 'x', entrega_prevista: 'y' })), 'link')
+  assert.equal(acao(op({ ...sem, status: 'em_transito', docs: TODOS, ciotVpo: CV, link: {} })), 'esperar')
+})
+
 test('depois do último documento sempre sobra uma ação até a baixa', () => {
   const pronto = { docs: TODOS, ciotVpo: CV }
   assert.equal(acao(op(pronto)), 'liberar_e_link')

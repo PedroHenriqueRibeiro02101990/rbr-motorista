@@ -1,7 +1,7 @@
 // node --test gestor/test/finalizacao.test.ts   (sem rede, sem segredos)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { passosPendentes, resumoFinalizacao } from '../src/lib/finalizacao.ts'
+import { contasDaViagem, passosPendentes, resumoFinalizacao } from '../src/lib/finalizacao.ts'
 
 test('B11: passos pendentes mostram só o que falta', () => {
   assert.deepEqual(passosPendentes({ mdfeAutorizado: true, mdfeEncerrado: false, ciotStatus: 'emitido' }).map((p) => p.id), ['mdfe', 'ciot'])
@@ -17,4 +17,11 @@ test('B11: resumo diz qual falhou e o que já foi encerrado', () => {
   assert.equal(r.tudoCerto, false)
   assert.match(r.mensagem, /CIOT \(efrete fora do ar\)/)
   assert.match(r.mensagem, /Já encerrado: MDF-e/)
+})
+
+test('contas da viagem: adiantamento e pedágio baixam sozinhos, o saldo é perguntado', () => {
+  const c = (fim: string, valor: number, valor_pago = 0) => ({ id: fim, origem_chave: `op:x:${fim}`, valor, valor_pago, desconto: 0 })
+  assert.deepEqual(contasDaViagem([c('motorista:adiantamento', 800, 300), c('pedagio', 90), c('motorista:saldo', 200), c('seguro', 50)]), { sozinhas: 590, saldo: { id: 'motorista:saldo', valor: 200 } })
+  assert.deepEqual(contasDaViagem([c('motorista:avista', 1000)]), { sozinhas: 1000, saldo: null })
+  assert.deepEqual(contasDaViagem([]), { sozinhas: 0, saldo: null })
 })

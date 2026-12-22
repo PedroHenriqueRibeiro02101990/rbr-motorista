@@ -2,11 +2,12 @@ import { lazy, Suspense, type ComponentProps, useCallback, useEffect, useRef, us
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarPosicoes, COLUNAS_POSICAO, type OpBase, type Posicao } from '../../lib/posicaoDb'
-import { continuarCarga, marcarPorEle } from '../../lib/continuarCarga'
+import { type AcaoContinuar, continuarCarga, marcarPorEle } from '../../lib/continuarCarga'
 import { abrirWhatsAppDoMotorista } from '../../lib/linkMotoristaDb'
 import { avisarMudanca, useAoVivo } from '../../lib/aoVivo'
 import { mensagemClara } from '../../lib/mensagemClara'
 import { mostrarToast } from '../../lib/toast'
+import DatasPrevistas from './DatasPrevistas'
 import FinalizarViagem from './FinalizarViagem'
 
 // Próximo passo da carga, no topo da Operação e do Fiscal: quem emitiu o último documento continua dali mesmo, sem trocar de tela.
@@ -19,14 +20,17 @@ async function liberarCarga(id: string) {
   if (error) throw error
 }
 
-export default function ContinuarCarga({ operacaoId, onMudou, liberarSozinho = false }: {
+export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSozinho = false }: {
   operacaoId: string
   onMudou?: () => void
+  /** avisa a tela qual ação está aqui no topo, para ela não repetir o mesmo botão embaixo */
+  onAcao?: (acao: AcaoContinuar | null) => void
   /** no Fiscal: o último documento saiu com a tela aberta, a carga é liberada sem mais um clique (na Operação isso já acontece) */
   liberarSozinho?: boolean
 }) {
   const [op, setOp] = useState<OpBase | null>(null)
   const [p, setP] = useState<Posicao | null>(null)
+  const [km, setKm] = useState<number | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const arquivo = useRef<HTMLInputElement>(null)
@@ -39,6 +43,7 @@ export default function ContinuarCarga({ operacaoId, onMudou, liberarSozinho = f
     const nova = (await carregarPosicoes([o])).get(operacaoId) ?? null
     setOp(o)
     setP(nova)
+    if (nova?.pos?.semDatas && o.cotacao_id) setKm((await supabase.from('cotacoes').select('distancia_km').eq('id', o.cotacao_id).maybeSingle()).data?.distancia_km ?? null)
   }, [operacaoId])
   useEffect(() => { void ler() }, [ler])
   useAoVivo(() => void ler())
@@ -63,10 +68,12 @@ export default function ContinuarCarga({ operacaoId, onMudou, liberarSozinho = f
     if (!p?.pos) return
     const antes = faltavam.current, n = 4 - p.pos.fiscalConcluidas
     faltavam.current = { id: operacaoId, n }
-    if (liberarSozinho && p.pos.retomar && antes?.id === operacaoId && antes.n > 0) void fazer(async () => { await liberar(); return 'Último documento emitido: a carga foi liberada sozinha.' })
+    if (liberarSozinho && p.pos.retomar && !p.pos.semDatas && antes?.id === operacaoId && antes.n > 0) void fazer(async () => { await liberar(); return 'Último documento emitido: a carga foi liberada sozinha.' })
   }, [p, operacaoId, liberarSozinho, fazer, liberar])
 
   const c = p ? continuarCarga(p.pos, p.link) : null
+  const acao = c?.acao ?? null
+  useEffect(() => { onAcao?.(acao) }, [acao, onAcao])
   if (!op || !p?.pos || !c) return null
   if (c.acao === 'baixa') return <FinalizarViagem operacaoId={operacaoId} statusOperacao={op.status as ComponentProps<typeof FinalizarViagem>['statusOperacao']} entregueEm={op.entregue_em} onAtualizado={() => { avisarMudanca(); onMudou?.() }} />
 
@@ -106,6 +113,7 @@ export default function ContinuarCarga({ operacaoId, onMudou, liberarSozinho = f
           {c.botao && <button type="button" disabled={ocupado} onClick={agir} className="text-[14px] font-semibold px-4 py-2.5 rounded-lg text-white disabled:opacity-60" style={{ background: 'var(--ac)' }}>{ocupado ? 'Um momento…' : c.botao}</button>}
         </div>
       </div>
+      {c.acao === 'datas' && <DatasPrevistas key={`${op.coleta_prevista}|${op.entrega_prevista}|${km}`} operacaoId={operacaoId} coleta={op.coleta_prevista ?? null} entrega={op.entrega_prevista ?? null} km={km} onSalvo={() => { mostrarToast('Datas salvas. Agora mande o link ao motorista.'); avisarMudanca(); onMudou?.() }} />}
       <input ref={arquivo} type="file" hidden accept="image/*,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void guardarCanhoto(f) }} />
       {erro && <div role="alert" className="text-[13px] font-semibold" style={{ color: '#b42318' }}>{erro}</div>}
       {(porEle || VerComoMotorista) && (

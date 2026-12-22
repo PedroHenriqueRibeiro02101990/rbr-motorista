@@ -3,7 +3,7 @@
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
 import { enviarCaixa, RPC_CAIXA } from './caixaDemo'
 import { criarRadarDemo } from './radarDemo'
-import { FX_FIN, RPC_FIN } from './financeiroDemo'
+import { baixar, baixarAoFinalizar, criarDocumento, criarLancamentos, FX_FIN, lerDocumento, RPC_FIN } from './financeiroDemo'
 import { criarRepomDemo } from './repomDemo'
 import { passoAtual, primeiroNome, statusPelosToques } from '../../../supabase/functions/link-motorista/regras.ts'
 import { previaAssinatura } from '../lib/comercialPerfil'
@@ -13,7 +13,7 @@ const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: nu
 const pronta = (frete, pedagio, km) => ({ valor_frete_motorista: frete, pedagio, distancia_km: km, tipo_carga: 'Carga Geral', eixos: 5, valor_nf: 180000, faixa_risco_seguro: 'baixo', taxa_seguro_tag_pct: 0.0008, piso_antt_calculado: Math.round(frete * 0.8), margem_ajustada: 0.286 })
 const CARGA = { peso_bruto_kg: 15000, ncms_produtos: ['84798999'], valor_nf: 240000 }
 const operacao = (id, cotacao_id, cliente_id, extra = {}) => ({ id, cotacao_id, cliente_id, sequencia: 1, grupo_saida_id: null, status: 'alocando_motorista', pessoa_alocada_id: null, veiculo_id: null, assumida_por: null, assumida_em: null, coleta_prevista: null, entrega_prevista: null, entregue_em: null, finalizada_em: null, comprovante_entrega_path: null, pagamento_pos_entrega_confirmado_em: null, bloqueio_fiscal: false, carga_complexa: false, eh_teste: false, tipo_documento_cliente: 'cte_mdfe', deleted_at: null, ...extra })
-const mot = (id, nome, cidade, uf, extra = {}) => ({ id, auth_user_id: null, nome, papel: 'titular_motorista', titular_id: null, status: 'ativo', aprovacao_status: 'aprovado', rntrc_status: 'ativo', cnh_validade: '2029-05-10', cpf: '00000000000', data_nascimento: '1980-01-01', pix: 'demo', celular: '11900000000', cidade, uf, status_online: false, email: null, deleted_at: null, ...extra })
+const mot = (id, nome, cidade, uf, extra = {}) => ({ id, auth_user_id: null, nome, papel: 'titular_motorista', titular_id: null, status: 'ativo', aprovacao_status: 'aprovado', rntrc_status: 'ativo', cnh_validade: '2029-05-10', cnh_categoria: 'E', cpf: '00000000000', data_nascimento: '1980-01-01', pix: 'demo', celular: '11900000000', cidade, uf, status_online: false, email: null, deleted_at: null, ...extra })
 const vei = (id, placa, titular_id, tipo_veiculo, extra = {}) => ({ id, placa, titular_id, tipo_veiculo, quantidade_eixos: 3, e_reboque: false, ativo: true, deleted_at: null, aprovacao_status: 'aprovado', rntrc_status: 'ativo', tara_kg: 8000, capacidade_carga: 32000, crlv_exercicio: 2026, seguro_veiculo_vencimento: null, is_veiculo_proprio: false, uf_licenciamento: 'SP', updated_at: null, ...extra })
 const OPF = (n) => `00000000-0000-4000-8000-000000000${n}`
 const linkNovo = (operacao_id) => ({ id: `lk-${operacao_id}`, codigo: operacao_id, operacao_id, revogado_em: null, aberturas: 0, primeira_abertura_em: null, ultima_abertura_em: null, ultima_lat: null, ultima_lng: null, ultima_localizacao_em: null, cheguei_em: null, carregado_em: null, carregado_path: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, descarregado_path: null, canhoto_em: null, canhoto_path: null })
@@ -78,15 +78,17 @@ FX.cotacoes.push(cot('k12', 380, 'convertida', 'c2', 'São Paulo/SP', 'Belo Hori
 // O banco devolve o veículo junto da carreta.
 const comVeiculo = (r) => Object.assign(r, { veiculos: FX.veiculos.find((v) => v.id === r.veiculo_id) ?? null })
 FX.operacao_reboques.forEach(comVeiculo)
+// Exigências que o banco cria sozinho em toda carga.
+for (const n of ['405', '407']) for (const tipo of ['cte', 'atm', 'vpo', 'ciot', 'mdfe']) if (!FX.documentacao_operacao.some((d) => d.operacao_id === OPF(n) && d.tipo === tipo)) FX.documentacao_operacao.push({ id: `pend-${n}-${tipo}`, operacao_id: OPF(n), tipo, status: 'pendente', exigido: true, numero_documento: null, conferencia_status: null, atualizado_em: h(1) })
 // S-0380 já terminou: todos os documentos existem e o MDF-e está encerrado.
 FX.documentacao_operacao.push(...FX.documentacao_operacao.filter((d) => d.operacao_id === OPF('403')).map((d) => ({ ...d, id: `${d.id}-380`, operacao_id: OPF('380'), encerrado_em: d.tipo === 'mdfe' ? h(24 * 34) : null })))
 FX.operacao_ciot_vpo.push({ ...FX.operacao_ciot_vpo[0], operacao_id: OPF('380') })
 FX.operacao_nfes.push({ ...FX.operacao_nfes[0], id: 'nf380', operacao_id: OPF('380') })
 // O que a Repom precisa para montar o vale e o contrato (tudo inventado).
-FX.operacoes.forEach((o) => Object.assign(o, { peso_bruto: 15000, valor_declarado_nfe: 240000, ncm: '84798999', entrega_prevista: o.coleta_prevista ? new Date(Date.parse(o.coleta_prevista) + 36 * 3_600_000).toISOString() : null }))
+FX.operacoes.forEach((o) => Object.assign(o, { peso_bruto: o.veiculo_id === 'v5' ? 9000 : 15000, valor_declarado_nfe: 240000, ncm: '84798999', entrega_prevista: o.coleta_prevista ? new Date(Date.parse(o.coleta_prevista) + 36 * 3_600_000).toISOString() : null }))
 FX.cotacoes.forEach((c) => Object.assign(c, { ibge_origem: '3550308', ibge_destino: '3106200' }))
-FX.documentacao_operacao.filter((d) => d.tipo === 'cte').forEach((d) => { d.chave_acesso = `3526120000000000010057001${d.numero_documento.padStart(9, '0')}1000000000` })
-FX.parametros_sistema.push({ chave: 'dados_empresa', valor: { razao_social: 'RBR Cargo (exemplo)', cnpj: '00000000000100', inscricao_estadual: '000000000000' } }, { chave: 'assessoria_contato', valor: { nome: 'Assessoria Exemplo', whatsapp: '11900000000', email: 'fiscal@exemplo.invalid' } }, { chave: 'saldo_minimo_alerta', valor: 10000 })
+FX.documentacao_operacao.filter((d) => d.tipo === 'cte' && d.numero_documento).forEach((d) => { d.ambiente = 'producao'; d.chave_acesso = `3526${d.operacao_id === OPF('380') ? '11' : '12'}0000000000010057001${d.numero_documento.padStart(9, '0')}1000000000` })
+FX.parametros_sistema.push({ chave: 'dados_empresa', valor: { razao_social: 'RBR Cargo (exemplo)', cnpj: '00000000000100', inscricao_estadual: '000000000000' } }, { chave: 'assessoria_contato', valor: { nome: 'Assessoria Exemplo', whatsapp: '11900000000', email: 'fiscal@exemplo.invalid' } }, { chave: 'saldo_minimo_alerta', valor: 10000 }, { chave: 'contador_xml', valor: { email: 'contador@exemplo.invalid', ultimo_mes: null } })
 FX.apolices_seguro = [['RCTR-C', 'Seguradora Exemplo', 3000000], ['RCDC', 'Seguradora Exemplo', 3000000], ['RCV', 'Seguradora Modelo', 500000]].map(([tipo, seguradora_nome, teto_cobertura_por_embarque], i) => ({ id: `ap${i}`, tipo, seguradora_nome, seguradora_cnpj: '77777777000107', numero_apolice: `EX-000${i}`, responsavel_seguro: 'emitente', teto_cobertura_por_embarque, premio_minimo_mensal: 780, vigencia_inicio: '2026-03-01', vigencia_fim: '2027-03-01', detalhes: null }))
 FX.parametros_fiscais = [{ id: 'pf1', provedor: 'focusnfe', ambiente: 'producao', ativo: true, razao_social: 'RBR Cargo (exemplo)', cnpj: '00000000000100', inscricao_estadual: '000000000000', inscricao_municipal: '0000000', csosn: '102', item_lista_servico_transporte_municipal: '16.02', endereco_logradouro: 'Rua Exemplo', endereco_numero: '100', endereco_bairro: 'Centro', endereco_cep: '00000000', endereco_uf: 'SP', endereco_codigo_municipio: '3550308', rntrc: '00000000', nfse_nacional_habilitada: false }]
 Object.assign(FX, FX_FIN)
@@ -143,7 +145,12 @@ export function reboque(metodo, operacao_id, corpo) {
   if (metodo === 'DELETE') FX.operacao_reboques = FX.operacao_reboques.filter((r) => r.operacao_id !== operacao_id)
   else for (const r of [corpo].flat()) FX.operacao_reboques.push(comVeiculo({ ...r }))
 }
+FX.v_checklist_prontidao = FX.operacoes.map((o) => { const c = FX.cotacoes.find((x) => x.id === o.cotacao_id); return { operacao_id: o.id, placa: FX.veiculos.find((v) => v.id === o.veiculo_id)?.placa ?? null, motorista_nome: FX.pessoas.find((x) => x.id === o.pessoa_alocada_id)?.nome ?? null, cidade_destino: c?.cidade_destino, uf_destino: c?.uf_destino } })
 export const RPC = {
+  iniciar_finalizacao: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); if (o) o.status = 'finalizando'; return null },
+  terminar_finalizacao: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); if (o) { o.status = a.p_ok ? 'finalizada' : 'entregue'; o.finalizada_em = h(0); if (a.p_ok) baixarAoFinalizar(o.id) } return null },
+  criar_lancamentos: (a) => criarLancamentos(a.p),
+  registrar_baixa: (a) => { baixar(a.p?.lancamento_id); return null },
   ...RPC_FIN,
   mapa_operacional: () => ({ cargas: [], motoristas: [] }),
   obter_link_motorista: (a) => linkDe(a.p_operacao_id).codigo,
@@ -209,12 +216,16 @@ export const RPC = {
 const semEmitir = (a) => a.previa ? { regras: [] } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
 export const FUNCOES = {
   'link-motorista': linkMotoristaDemo,
+  'xmls-contador': (a) => ({ sucesso: true, faltas: [], arquivos: FX.documentacao_operacao.filter((d) => d.tipo === 'cte' && d.chave_acesso?.slice(2, 6) === a.mes.slice(2).replace('-', '')).map((d) => ({ nome: `CTe-${d.numero_documento}.xml`, xml: '<exemplo/>' })) }),
+  'financeiro-ia': (a) => (a.acao === 'ler_documento' ? lerDocumento(a.documento_id) : { sucesso: true }),
+  'eventos-fiscais': (a) => { const d = FX.documentacao_operacao.find((x) => x.operacao_id === a.operacao_id && x.tipo === 'mdfe'); if (d) Object.assign(d, { encerrado_em: h(0), encerramento_origem: 'manual' }); return { sucesso: true } },
   ...criarRepomDemo((op, campos) => { const l = FX.operacao_ciot_vpo.find((x) => x.operacao_id === op); if (l) Object.assign(l, campos); else FX.operacao_ciot_vpo.push({ operacao_id: op, ...campos }) }),
   'emitir-cte': semEmitir, 'emitir-mdfe': semEmitir, 'averbar-seguro': semEmitir, 'cancelar-documento-fiscal': semEmitir,
   'prospeccao-enviar-ficha': (a) => { if (a.caixa) return enviarCaixa(a); const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
 }
 /** Cliente ou cotação nova: fica na memória da aba. Como no banco, a cotação tira o lead do mesmo CNPJ de "Em conversa". */
 export function criar(tabela, linha) {
+  if (tabela === 'documentos_financeiros') return criarDocumento(linha)
   const id = crypto.randomUUID()
   if (tabela === 'clientes') { const c = { id, nome_fantasia: null, cidade: null, uf: null, celular_whatsapp: null, created_at: h(0), deleted_at: null, ...linha }; FX.clientes.push(c); return c }
   const nova = comCliente({ ...cot(id, Math.max(...FX.cotacoes.map((c) => c.numero_servico)) + 1, 'rascunho', linha.cliente_id, '/', '/', 0, { created_at: h(0), updated_at: h(0) }), ...Object.fromEntries(Object.entries(linha).filter(([, v]) => v != null)) })

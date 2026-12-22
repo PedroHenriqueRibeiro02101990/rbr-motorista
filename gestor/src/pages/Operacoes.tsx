@@ -1,3 +1,4 @@
+import { avisarMudanca } from '../lib/aoVivo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CampoPeso from '../components/campos/CampoPeso'
 import { Link, useSearchParams } from 'react-router-dom'
@@ -21,7 +22,7 @@ import { PainelSobreposto } from '../components/PainelSobreposto'
 import { ordenarFila } from '@rbr/shared/regrasOperacao'
 import NavegacaoServico from '../components/NavegacaoServico'
 import PassosServico, { FaixaResumo } from '../components/operacao/PassosServico'
-import { resumoNfes, vizinhos } from '../lib/painelOperacao'
+import { vizinhos } from '../lib/painelOperacao'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
@@ -117,15 +118,6 @@ function CampoFiltro({ rotulo, children }: { rotulo: string; children: React.Rea
       {rotulo}
       {children}
     </label>
-  )
-}
-
-function ResumoItem({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)]">{rotulo}</div>
-      <div className="font-semibold truncate">{valor}</div>
-    </div>
   )
 }
 
@@ -991,12 +983,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     { rotulo: 'Pedágio', valor: (op.cotacaoDetalhe as any)?.pedagio != null ? formatMoney((op.cotacaoDetalhe as any).pedagio) : null },
                   ]}
                 />
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1.5 text-xs">
-                  <ResumoItem rotulo="Motorista" valor={motoristas.find((m) => m.id === op.pessoa_alocada_id)?.nome ?? 'sem motorista'} />
-                  <ResumoItem rotulo="Placa" valor={veiculos.find((v) => v.id === op.veiculo_id)?.placa ?? 'sem veículo'} />
-                  <ResumoItem rotulo="Valor do cliente" valor={op.valorCliente != null ? formatMoney(op.valorCliente) : '—'} />
-                  <ResumoItem rotulo="NF-es" valor={resumoNfes(nfesPorOp[op.id] ?? [])} />
-                </div>
                 {vizinhosAbertos && (
                   <div className="flex items-center gap-2 text-xs">
                     <button
@@ -1040,7 +1026,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                         {sinal && (
                           <span
                             className="inline-block w-2 h-2 rounded-full ml-1.5 align-middle"
-                            style={{ background: sinal === 'problema' ? 'var(--rbr-danger)' : 'var(--rbr-gold)' }}
+                            style={{ background: sinal === 'problema' ? 'var(--rbr-danger)' : 'var(--ac)' }}
                             title={sinal === 'problema' ? 'Há um passo com problema' : 'Há algo a fazer'}
                           />
                         )}
@@ -1422,7 +1408,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                   ) : undefined,
                   // "Finalizar viagem" (encerrar o MDF-e) continua aqui, dentro da etapa da viagem.
                   viagem: !['alocando_motorista', 'aguardando_liberacao_fiscal', 'cancelada'].includes(op.status) ? (
-                    <FinalizarViagem operacaoId={op.id} statusOperacao={op.status} entregueEm={op.entregue_em} />
+                    <FinalizarViagem operacaoId={op.id} statusOperacao={op.status} entregueEm={op.entregue_em} onAtualizado={avisarMudanca} />
                   ) : undefined,
                   rodape: (
                     <label className="flex items-center gap-2 text-[11px] text-[color:var(--rbr-muted)] cursor-pointer self-start">

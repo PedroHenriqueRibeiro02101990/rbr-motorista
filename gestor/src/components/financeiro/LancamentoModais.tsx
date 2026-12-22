@@ -650,7 +650,7 @@ export function LancamentoForm({
       : apoio.clientes.filter((c) => c.status === 'ativo' || c.id === cliente).map((c) => ({ id: c.id, nome: nomeCliente(c) }))
 
   return (
-    <Modal titulo={editar ? 'Editar lançamento' : tipo === 'pagar' ? 'Nova conta a pagar' : 'Nova conta a receber'} onFechar={onFechar} largura="max-w-3xl">
+    <Modal titulo={editar ? (tipo === 'receber' && editar.origem === 'operacao' ? 'Confirmar recebimento' : 'Editar lançamento') : documentoIds?.length ? (tipo === 'pagar' ? 'Confirme a conta a pagar' : 'Confirme a conta a receber') : tipo === 'pagar' ? 'Nova conta a pagar' : 'Nova conta a receber'} onFechar={onFechar} largura="max-w-3xl">
       {!editar && (
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex gap-1.5">
@@ -673,7 +673,7 @@ export function LancamentoForm({
               </button>
             ))}
           </div>
-          <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
+          <label hidden={!!documentoIds?.length} className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
             {lendoDoc ? 'IA lendo o arquivo…' : 'Preencher com IA a partir de NF/boleto'}
             <input
               type="file"
@@ -872,7 +872,7 @@ export function LancamentoForm({
         )
       )}
 
-      <details className="rounded-xl border p-3" style={{ borderColor: 'var(--rbr-border)' }} open={!!(linha || pixCC || numeroDoc)}>
+      <details className="rounded-xl border p-3" style={{ borderColor: 'var(--rbr-border)' }} open={!!(linha || pixCC || numeroDoc) || (tipo === 'receber' && !!(editar?.operacao_id ?? inicial?.operacao_id))}>
         <summary className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)] cursor-pointer">Forma de pagamento, boleto e conta</summary>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
           <Campo label="Forma">

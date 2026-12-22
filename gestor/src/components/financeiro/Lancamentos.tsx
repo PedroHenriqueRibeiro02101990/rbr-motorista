@@ -4,6 +4,7 @@ import { IconSearch } from '../../icons-local'
 import { type Apoio, type Lancamento, type TipoLanc, addDias, brl, fmtData, hojeISO } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './LancamentoModais'
+import ReceberDaOperacao from './ReceberDaOperacao'
 import { NovaFaturaModal } from './Faturas'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
@@ -45,7 +46,7 @@ export default function Lancamentos({
   const [erro, setErro] = useState<string | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [detalhe, setDetalhe] = useState<string | null>(null)
-  const [modal, setModal] = useState<null | 'novo' | 'baixa' | 'cobrar' | 'fatura'>(null)
+  const [modal, setModal] = useState<null | 'novo' | 'baixa' | 'cobrar' | 'fatura' | 'operacao'>(null)
   const [baixaAlvo, setBaixaAlvo] = useState<Lancamento[]>([])
 
   const carregar = useCallback(async () => {
@@ -121,7 +122,10 @@ export default function Lancamentos({
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <Chips opcoes={FILTROS} valor={filtro} onChange={setFiltro} />
-        <Botao onClick={() => setModal('novo')}>{tipo === 'pagar' ? '+ Nova conta a pagar' : '+ Nova conta a receber'}</Botao>
+        <div className="flex gap-2 flex-wrap">
+          {tipo === 'receber' && <Botao onClick={() => setModal('operacao')}>Lançar da operação</Botao>}
+          <Botao variante={tipo === 'receber' ? 'secundario' : 'primario'} onClick={() => setModal('novo')}>{tipo === 'pagar' ? '+ Nova conta a pagar' : '+ Outro recebimento'}</Botao>
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-[1fr_200px_150px_150px] gap-2">
@@ -276,6 +280,7 @@ export default function Lancamentos({
       )}
 
       {modal === 'novo' && <LancamentoForm tipoInicial={tipo} apoio={apoio} onFechar={() => setModal(null)} onSalvo={onMudou} />}
+      {modal === 'operacao' && <ReceberDaOperacao apoio={apoio} onFechar={() => setModal(null)} onMudou={onMudou} />}
       {modal === 'baixa' && <BaixaModal lancamentos={baixaAlvo} apoio={apoio} onFechar={() => setModal(null)} onFeito={onMudou} />}
       {modal === 'cobrar' && <CobrancaModal lancamentos={selAbertos} onFechar={() => setModal(null)} />}
       {modal === 'fatura' && (

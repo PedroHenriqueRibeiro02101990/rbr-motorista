@@ -8,9 +8,9 @@ const db = supabase as unknown as SupabaseClient // links_motorista ainda não e
 
 export interface OpBase {
   id: string; status: string; cotacao_id: string | null; pessoa_alocada_id: string | null; assumida_por: string | null; veiculo_id: string | null
-  entregue_em: string | null; comprovante_entrega_path: string | null; finalizada_em: string | null; updated_at: string; tipo_documento_cliente?: string | null
+  entregue_em: string | null; comprovante_entrega_path: string | null; finalizada_em: string | null; updated_at: string; tipo_documento_cliente?: string | null; coleta_prevista?: string | null; entrega_prevista?: string | null
 }
-export const COLUNAS_POSICAO = 'id, status, cotacao_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, updated_at, tipo_documento_cliente'
+export const COLUNAS_POSICAO = 'id, status, cotacao_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, updated_at, tipo_documento_cliente, coleta_prevista, entrega_prevista'
 export interface Posicao { pos: PosicaoOperacao | null; link: (LinkOp & { id: string }) | null; placa: string | null }
 
 function porOp<T extends { operacao_id: string }>(rows: T[]): Map<string, T[]> {

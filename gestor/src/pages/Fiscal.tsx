@@ -1,3 +1,4 @@
+import XmlsContador from '../components/fiscal/XmlsContador'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import RegrasFiscais, { type RegraFiscal } from '../components/operacao/RegrasFiscais'
@@ -1523,6 +1524,7 @@ export default function Fiscal() {
           })}
         </div>
       </div>
+      <XmlsContador />
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal" hidden={emQuadro}>
         {FILAS_FISCAL.map((f) => (
           <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>

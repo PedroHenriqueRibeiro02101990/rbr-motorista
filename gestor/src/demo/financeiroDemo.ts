@@ -26,7 +26,7 @@ function lanc(tipo, cat, descricao, contraparte, valor, venc, pago, extra = {}) 
 }
 const OP = (x) => `00000000-0000-4000-8000-000000000${x}`
 const OPS = [ // número, cliente, valor do cliente, frete, pedágio, vencimento, recebido, frete pago
-  ['380', 'c2', 'Radiomex', 21000, 12800, 520, -6, -5, -34], ['391', 'c4', 'Hospitalar Norte', 12600, 7600, 290, 17, null, -1], ['396', 'c3', 'Consórcio Manancial', 15400, 9200, 360, 26, null, null],
+  ['380', 'c2', 'Radiomex', 21000, 12800, 520, -6, -5, -34], ['391', 'c4', 'Hospitalar Norte', 12600, 7600, 290, 17, null, null], ['396', 'c3', 'Consórcio Manancial', 15400, 9200, 360, 26, null, null],
   ['403', 'c2', 'Radiomex', 11900, 7100, 418.3, 22, null, null], ['405', 'c3', 'Consórcio Manancial', 15800, 9400, 342.6, 28, null, null], ['407', 'c1', 'Logik Transportes', 14200, 8600, 310, 30, null, null],
 ]
 const FAT = []
@@ -39,9 +39,9 @@ for (const [num, cid, cli, valor, frete, ped, venc, rec, pago] of OPS) {
   const e = { operacao_id: OP(num), origem: 'operacao' }
   lanc('receber', 'rec', `Frete S-0${num}`, cli, valor, venc, rec, { ...e, cliente_id: cid })
   fatura(Number(num) - 200, cid, cli, [L[L.length - 1]])
-  lanc('pagar', 'mot', `Adiantamento do motorista S-0${num}`, num === '396' || num === '380' ? 'Marcos Vieira' : 'Antônio Prado', frete * 0.8, pago ?? 1, pago, e)
-  lanc('pagar', 'mot', `Saldo do motorista S-0${num}`, num === '396' || num === '380' ? 'Marcos Vieira' : 'Antônio Prado', frete * 0.2, num === '380' ? -30 : 8, num === '380' ? -30 : null, e)
-  lanc('pagar', 'ped', `Vale-pedágio S-0${num}`, 'Repom', ped, pago ?? 1, pago, e)
+  lanc('pagar', 'mot', `Adiantamento do motorista S-0${num}`, num === '396' || num === '380' ? 'Marcos Vieira' : 'Antônio Prado', frete * 0.8, pago ?? 1, pago, { ...e, origem_chave: `op:${num}:motorista:adiantamento` })
+  lanc('pagar', 'mot', `Saldo do motorista S-0${num}`, num === '396' || num === '380' ? 'Marcos Vieira' : 'Antônio Prado', frete * 0.2, num === '380' ? -30 : 8, num === '380' ? -30 : null, { ...e, origem_chave: `op:${num}:motorista:saldo` })
+  lanc('pagar', 'ped', `Vale-pedágio S-0${num}`, 'Repom', ped, pago ?? 1, pago, { ...e, origem_chave: `op:${num}:pedagio` })
 }
 // Uma fatura atrasada, para a tela mostrar como cobra, e o histórico dos meses anteriores.
 lanc('receber', 'rec', 'Frete S-0362', 'Logik Transportes', 9800, -4, null, { cliente_id: 'c1' }); fatura(162, 'c1', 'Logik Transportes', [L[L.length - 1]])
@@ -60,7 +60,7 @@ const INICIAL = 26000
 const SALDO = Math.round((INICIAL + soma((l) => l.tipo === 'receber', 'valor_pago') - soma((l) => l.tipo === 'pagar', 'valor_pago')) * 100) / 100
 const conta = (id, nome, banco_nome, saldo_atual, padrao, extra = {}) => ({ id, nome, banco_nome, banco_codigo: '000', agencia: '0001', conta: '00000-0', tipo: 'corrente', ativa: true, padrao, saldo_inicial: INICIAL, saldo_inicial_em: dia(-160), saldo_atual, itens_extrato_pendentes: 0, ultimo_extrato_em: dia(-1), ultimo_saldo_extrato: saldo_atual, created_at: iso(-300), updated_at: iso(-1), ...extra })
 const cond = (id, nome, dias, aplica_a, padrao) => ({ id, nome, codigo: id, descricao: null, aplica_a, ativa: true, base: 'emissao_fatura', modo: 'dias', dia_fixo: null, ajustar_dia_util: true, forma_padrao: aplica_a === 'pagar' ? 'pix' : 'boleto', padrao_receber: padrao && aplica_a !== 'pagar', padrao_pagar: padrao && aplica_a === 'pagar', parcelas: dias.map((d) => ({ dias: d, percentual: 100 / dias.length })), created_at: iso(-300), updated_at: iso(-1) })
-const docFin = (id, tipo, direcao, nome, valor, venc, revisado, extra = {}) => ({ id, tipo, direcao, emitente_nome: direcao === 'recebida' ? nome : 'RBR Cargo', destinatario_nome: direcao === 'recebida' ? 'RBR Cargo' : nome, emitente_documento: null, destinatario_documento: null, numero: String(1000 + n++), serie: '1', valor, data_emissao: dia(venc - 15), data_vencimento: dia(venc), revisado, revisado_em: revisado ? iso(-3) : null, status_ia: 'ok', erro_ia: null, extraido: null, sugestao: null, arquivo_nome: `${tipo}-${nome.split(' ')[0].toLowerCase()}.pdf`, arquivo_path: 'demo.pdf', arquivo_mime: 'application/pdf', descricao: null, categoria_id: null, fornecedor_id: null, cliente_id: null, operacao_id: null, pessoa_id: null, created_at: iso(-3), updated_at: iso(-3), ...extra })
+const docFin = (id, tipo, direcao, nome, valor, venc, revisado, extra = {}) => ({ id, tipo, direcao, emitente_nome: direcao === 'recebido' ? nome : 'RBR Cargo', destinatario_nome: direcao === 'recebido' ? 'RBR Cargo' : nome, emitente_documento: null, destinatario_documento: null, numero: String(1000 + n++), serie: '1', valor, data_emissao: dia(venc - 15), data_vencimento: dia(venc), revisado, revisado_em: revisado ? iso(-3) : null, status_ia: 'ok', erro_ia: null, extraido: null, sugestao: null, arquivo_nome: `${tipo}-${nome.split(' ')[0].toLowerCase()}.pdf`, arquivo_path: 'demo.pdf', arquivo_mime: 'application/pdf', descricao: null, categoria_id: null, fornecedor_id: null, cliente_id: null, operacao_id: null, pessoa_id: null, created_at: iso(-3), updated_at: iso(-3), ...extra })
 const achar = (t) => L.find((l) => l.descricao.startsWith(t))
 const cand = (l) => l && { lancamento_id: l.id, descricao: l.descricao, contraparte: l.contraparte, valor: l.valor, saldo: l.saldo_aberto, data_vencimento: l.data_vencimento, vencimento: l.data_vencimento, score: 95, motivo: 'mesmo valor' }
 const extr = (id, d, descricao, valor, status, sug = null) => ({ id, conta_bancaria_id: 'cta1', extrato_id: 'ext1', data: dia(d), descricao, valor, status, sugestao: sug, documento_ref: null, hash: id, baixa_id: null, transferencia_id: null, ignorado_motivo: null, created_at: iso(d) })
@@ -71,7 +71,7 @@ export const FX_FIN = {
   v_saldos_contas: [conta('cta1', 'Conta principal', 'Banco Exemplo', SALDO, true, { itens_extrato_pendentes: 3 }), conta('cta2', 'Conta Repom (frete e pedágio)', 'Repom', 2350, false)],
   contas_bancarias: [], condicoes_prazo: [cond('30d', '30 dias', [30], 'receber', true), cond('28d', '28 dias', [28], 'receber', false), cond('8020', '80% na coleta, 20% na entrega', [0, 7], 'pagar', true)],
   v_lancamentos: L, lancamentos_financeiros: L, v_faturas: FAT, faturas: FAT, baixas_financeiras: [], lancamento_documentos: [], auditoria_financeira: [], comissoes_agenciador: [], assinaturas_motorista: [], transferencias_contas: [],
-  documentos_financeiros: [docFin('df1', 'boleto', 'recebida', 'Escritório Contábil Modelo', 890, 7, false, { fornecedor_id: 'f1' }), docFin('df2', 'nfse', 'recebida', 'Gráfica Exemplo', 640, -2, false, { fornecedor_id: 'f5' }), docFin('df3', 'boleto', 'recebida', 'Imobiliária Exemplo', 1650, 6, true, { fornecedor_id: 'f2' })],
+  documentos_financeiros: [docFin('df1', 'boleto', 'recebido', 'Escritório Contábil Modelo', 890, 7, false, { fornecedor_id: 'f1' }), docFin('df2', 'nfse', 'recebido', 'Gráfica Exemplo', 640, -2, false, { fornecedor_id: 'f5' }), docFin('df3', 'boleto', 'recebido', 'Imobiliária Exemplo', 1650, 6, true, { fornecedor_id: 'f2' })],
   extrato_itens: [
     extr('ex1', -1, 'PIX ENVIADO ANTONIO PRADO', -6080, 'pendente', { candidatos: [cand(achar('Saldo do motorista S-0391'))].filter(Boolean) }), extr('ex2', -1, 'TARIFA PACOTE DE SERVICOS', -69.9, 'pendente', { categoria_id: 'cat-tar', categoria_nome: 'Tarifas do banco' }),
     extr('ex3', 0, 'BOLETO RECEBIDO LOGIK TRANSPORTES', 9800, 'pendente', { candidatos: [cand(achar('Frete S-0362'))].filter(Boolean) }), extr('ex4', -5, 'BOLETO RECEBIDO RADIOMEX', 21000, 'conciliado'),
@@ -111,3 +111,17 @@ export const RPC_FIN = {
     return [...m.values()]
   },
 }
+
+const quitar = (l) => l && Object.assign(l, { status: 'pago', situacao: 'pago', valor_pago: l.valor, saldo_aberto: 0, data_pagamento: HOJE, dias_atraso: 0 })
+/** Mesma regra da migration 20261222-1500: finalizou a viagem, adiantamento e pedágio recebem baixa. */
+export const baixarAoFinalizar = (op) => L.filter((l) => l.operacao_id === op && l.tipo === 'pagar' && l.status !== 'pago' && /:(adiantamento|avista|pedagio)$/.test(l.origem_chave ?? '')).forEach(quitar)
+export const baixar = (id) => quitar(L.find((l) => l.id === id))
+
+/** Prévia: qualquer arquivo solto vira um boleto de exemplo, para mostrar o cartão de confirmação. */
+export const criarDocumento = (d) => { const x = { ...docFin(`df${++n}`, 'boleto', 'recebido', 'Escritório Contábil Modelo', 890, 9, false, { fornecedor_id: 'f1' }), ...d, status_ia: 'pendente' }; FX_FIN.documentos_financeiros.unshift(x); return x }
+export const lerDocumento = (id) => {
+  const d = FX_FIN.documentos_financeiros.find((x) => x.id === id)
+  if (d) Object.assign(d, { status_ia: 'ok', sugestao: { acao: 'criar_lancamento', tipo_lancamento: 'pagar', contraparte: { tipo: 'fornecedor', id: 'f1', nome: 'Escritório Contábil Modelo' }, lancamento: { descricao: 'Contabilidade, honorários do mês', categoria_id: 'cat-ctb', fornecedor_id: 'f1', valor_total: 890, data_emissao: HOJE, numero_documento: '4471', forma_pagamento: 'boleto', parcelas: [{ vencimento: dia(9), valor: 890 }] } } })
+  return { sucesso: true, sugestao: d?.sugestao }
+}
+export const criarLancamentos = (p) => { for (const x of p?.parcelas ?? []) { const c = CAT.find((k) => k.id === p.categoria_id) ?? CAT[1]; lanc(p.tipo ?? 'pagar', c.codigo, p.descricao, FORN.find((f) => f.id === p.fornecedor_id)?.nome ?? p.contraparte_nome ?? '—', Number(x.valor), Math.round((Date.parse(x.vencimento) - Date.parse(HOJE)) / 86_400_000), null) } for (const id of p?.documento_ids ?? []) { const d = FX_FIN.documentos_financeiros.find((k) => k.id === id); if (d) d.revisado = true } return L.slice(-1).map((l) => l.id) }
