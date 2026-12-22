@@ -154,12 +154,17 @@ function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i:
   }
   const toque = (canal: 'whatsapp' | 'email') => () => rodar(() => registrar(i.cnpj, canal, 'enviado', nota, undefined), canal === 'whatsapp' ? 'WhatsApp registrado.' : 'E-mail registrado.')
   const btn = 'rounded-[10px] px-3 py-2.5 text-[13px] font-semibold text-center'
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') onFechar() }
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [onFechar])
 
   return (
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center" style={{ background: 'rgba(31,36,48,.4)' }} onClick={(e) => { if (e.target === e.currentTarget) onFechar() }}>
       <div className="bg-white w-full max-w-[560px] max-h-[90vh] overflow-auto rounded-t-[18px] md:rounded-[18px] p-4" role="dialog" aria-label={i.empresa}>
-        <div className="-mx-4 -mt-4 mb-3 px-4 pt-4 pb-3 relative border-b" style={{ borderColor: LINHA }}>
-          <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute right-3 top-3 w-8 h-8 rounded-full" style={{ background: '#f0f2f5', color: MUDO }}>✕</button>
+        <div className="-mx-4 -mt-4 mb-3 px-4 pt-4 pb-3 sticky -top-4 z-10 bg-white border-b" style={{ borderColor: LINHA }}>
+          <button type="button" onClick={onFechar} aria-label="Fechar" className="absolute z-10 right-3 top-3 w-9 h-9 rounded-full cursor-pointer" style={{ background: '#f0f2f5', color: MUDO }}>✕</button>
           <div className="flex items-center gap-3 relative pr-10">
             <span className="w-[52px] h-[52px] rounded-full grid place-items-center flex-shrink-0" style={{ background: `conic-gradient(var(--ac) ${(i.nota ?? 0) * 3.6}deg, #eceef2 0)` }} aria-label={`Nota ${notaTxt(i.nota)} de 10`}>
               <span className="w-[45px] h-[45px] rounded-full bg-white grid place-items-center text-[15px] font-bold" style={{ color: TINTA, fontFamily: 'Archivo, sans-serif' }}>{notaTxt(i.nota)}</span>
