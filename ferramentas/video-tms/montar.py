@@ -1,7 +1,11 @@
-"""Junta as cenas mudas (cenas/0.mp4 ...) com a narração (um arquivo de áudio por cena) em um MP4 só.
-Uso: python montar.py <pasta_das_cenas> <pasta_dos_audios> <extensão_do_áudio> <saida.mp4> [legenda.srt]
-Se a fala de uma cena for mais longa que a cena, o último quadro fica parado até a fala acabar."""
-import json, os, re, shutil, subprocess, sys
+"""Junta as cenas mudas (cenas/0.mp4 ...) com a narração em um MP4 só.
+Narração pode vir de duas formas:
+  1) uma PASTA com um áudio por cena, nomeados 0, 1, 2 ... (mp3, m4a, ogg ou wav);
+  2) UM ÚNICO arquivo (gravado no celular, m4a/ogg/mp3/wav) com todas as cenas, com uma pausa de ~2 s entre elas.
+Cada cena dura o que o vídeo dela dura ou o que a fala dura, o que for maior (o último quadro fica parado).
+Se existir musica.mp3 ao lado deste arquivo, entra baixinha por baixo da voz.
+Uso: python montar.py <pasta_das_cenas> <pasta_ou_arquivo_de_audio> <saida.mp4> [legenda.srt]"""
+import glob, json, os, re, shutil, subprocess, sys
 
 def ffmpeg_exe():
     exe = shutil.which('ffmpeg')
@@ -10,6 +14,9 @@ def ffmpeg_exe():
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 FF = ffmpeg_exe()
+AQUI = os.path.dirname(os.path.abspath(__file__))
+
+def run(*a): subprocess.run([FF, '-y', '-v', 'error', *a], check=True)
 
 def duracao(arq):
     r = subprocess.run([FF, '-i', arq], capture_output=True, text=True)
@@ -20,24 +27,59 @@ def srt_t(s):
     h, s = divmod(s, 3600); m, s = divmod(s, 60)
     return f'{int(h):02d}:{int(m):02d}:{s:06.3f}'.replace('.', ',')
 
-def main(cenas, audios, ext, saida, srt=None):
-    aqui = os.path.dirname(os.path.abspath(__file__))
-    textos = json.load(open(os.path.join(aqui, 'roteiro.json'), encoding='utf-8'))
+def achar(pasta, i):
+    for e in ('mp3', 'm4a', 'ogg', 'wav', 'opus', 'aac'):
+        p = os.path.join(pasta, f'{i}.{e}')
+        if os.path.exists(p): return p
+    raise SystemExit(f'Falta o áudio da cena {i} em {pasta}')
+
+def dividir(arq, textos, tmp):
+    """Corta um áudio único nos N-1 maiores silêncios; se não achar, divide pelo tamanho do texto."""
+    n, total = len(textos), duracao(arq)
+    r = subprocess.run([FF, '-i', arq, '-af', 'silencedetect=noise=-33dB:d=0.7', '-f', 'null', '-'], capture_output=True, text=True)
+    ini = [float(x) for x in re.findall(r'silence_start: ([\d.]+)', r.stderr)]
+    fim = [float(x) for x in re.findall(r'silence_end: ([\d.]+)', r.stderr)]
+    gaps = [((a + b) / 2, b - a) for a, b in zip(ini, fim) if 1.0 < (a + b) / 2 < total - 1.0]
+    if len(gaps) >= n - 1:
+        cortes = sorted(x[0] for x in sorted(gaps, key=lambda g: -g[1])[:n - 1])
+    else:
+        print('Aviso: não achei pausas suficientes; dividi pelo tamanho do texto.')
+        pesos = [len(t) for t in textos]; acc, cortes = 0, []
+        for p in pesos[:-1]:
+            acc += p; cortes.append(total * acc / sum(pesos))
+    pontos = [0] + cortes + [total]
+    saidas = []
+    for i in range(n):
+        s = os.path.join(tmp, f'a{i}.wav')
+        run('-ss', f'{pontos[i]:.2f}', '-t', f'{pontos[i+1]-pontos[i]:.2f}', '-i', arq, '-ac', '1', '-ar', '44100', s)
+        saidas.append(s)
+    return saidas
+
+def main(cenas, audio, saida, srt=None):
+    textos = [x['texto'] for x in json.load(open(os.path.join(AQUI, 'roteiro.json'), encoding='utf-8'))]
     tmp = os.path.join(os.path.dirname(os.path.abspath(saida)), '_tmp_montar'); os.makedirs(tmp, exist_ok=True)
+    auds = dividir(audio, textos, tmp) if os.path.isfile(audio) else [achar(audio, i) for i in range(len(textos))]
     lista, legendas, t = [], [], 0.0
     for i, texto in enumerate(textos):
-        v, a = os.path.join(cenas, f'{i}.mp4'), os.path.join(audios, f'{i}.{ext}')
-        dv, da = duracao(v), duracao(a)
+        v = os.path.join(cenas, f'{i}.mp4')
+        dv, da = duracao(v), duracao(auds[i])
         alvo = max(dv, da + 0.9)
         seg = os.path.join(tmp, f'seg{i}.mp4')
-        subprocess.run([FF, '-y', '-v', 'error', '-i', v, '-i', a,
-                        '-vf', f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25,format=yuv420p',
-                        '-af', 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
-                        '-c:a', 'aac', '-ar', '44100', '-ac', '1', seg], check=True)
+        run('-i', v, '-i', auds[i], '-vf', f'tpad=stop_mode=clone:stop_duration={max(0, alvo - dv):.2f},fps=25,format=yuv420p',
+            '-af', 'apad,aresample=44100', '-t', f'{alvo:.2f}', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20',
+            '-c:a', 'aac', '-ar', '44100', '-ac', '1', seg)
         lista.append(f"file '{seg.replace(os.sep, '/')}'")
         legendas.append((t + 0.3, t + 0.3 + da, texto)); t += alvo
     open(os.path.join(tmp, 'lista.txt'), 'w', encoding='utf-8').write('\n'.join(lista))
-    subprocess.run([FF, '-y', '-v', 'error', '-f', 'concat', '-safe', '0', '-i', os.path.join(tmp, 'lista.txt'), '-c', 'copy', saida], check=True)
+    mudo = os.path.join(tmp, 'tudo.mp4')
+    run('-f', 'concat', '-safe', '0', '-i', os.path.join(tmp, 'lista.txt'), '-c', 'copy', mudo)
+    musica = os.path.join(AQUI, 'musica.mp3')
+    if os.path.exists(musica):
+        run('-i', mudo, '-stream_loop', '-1', '-i', musica, '-filter_complex',
+            f'[1:a]volume=0.14,afade=t=in:d=2,afade=t=out:st={t-3:.1f}:d=3[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[a]',
+            '-map', '0:v', '-map', '[a]', '-c:v', 'copy', '-c:a', 'aac', '-t', f'{t:.2f}', saida)
+    else:
+        shutil.copy(mudo, saida)
     if srt:
         with open(srt, 'w', encoding='utf-8') as f:
             for k, (a, b, x) in enumerate(legendas, 1):
@@ -46,4 +88,4 @@ def main(cenas, audios, ext, saida, srt=None):
     print('Pronto:', saida, f'({t:.0f} s)')
 
 if __name__ == '__main__':
-    main(*sys.argv[1:6])
+    main(*sys.argv[1:5])
