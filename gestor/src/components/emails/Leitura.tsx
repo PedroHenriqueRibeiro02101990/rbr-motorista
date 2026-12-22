@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { CLASSES, CLASSES_ESCOLHA, dadosDaCarga, nomeDe, passoSugerido, tamanhoLegivel, type Acao, type AnexoCaixa, type Classe, type MsgAberta } from '../../lib/comercialCaixa'
+import { CLASSES, CLASSES_ESCOLHA, dadosDaCarga, nomeDe, passoSugerido, tamanhoLegivel, type Acao, type AnexoCaixa, type Cadastro, type Classe, type MsgAberta } from '../../lib/comercialCaixa'
 import { abrirAnexo } from '../../lib/comercialCaixaDb'
 import { AC, AC_TEXTO, LINHA, MUDO, TINTA } from '../prospeccao/estilo'
 
@@ -13,7 +13,7 @@ const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-
 // A mensagem aberta segue a ordem em que a pessoa trabalha: 1) quem é e o que quer (uma frase da IA), 2) a conversa, 3) o próximo passo e a resposta.
 
 /** Quem é, do que se trata e, em uma frase, o que a pessoa quer. */
-export function Topo({ m, onClasse }: { m: MsgAberta; onClasse: (c: Classe) => void }) {
+export function Topo({ m, cadastro, onClasse }: { m: MsgAberta; cadastro?: Cadastro; onClasse: (c: Classe) => void }) {
   const [corrigindo, setCorrigindo] = useState(false)
   const lendo = m.ia === 'pendente' || m.ia === 'lendo'
   const entrada = m.direcao === 'entrada'
@@ -24,6 +24,8 @@ export function Topo({ m, onClasse }: { m: MsgAberta; onClasse: (c: Classe) => v
       <div className="text-[13px] flex items-center gap-x-2 gap-y-1 flex-wrap" style={{ color: MUDO }}>
         <span className="break-all">{entrada ? nomeDe(m.de) : `Para ${m.para || '…'}`}</span>
         {m.empresa && (m.cnpj ? <Link to={`/prospeccao?empresa=${m.cnpj}`} className="underline font-semibold" style={{ color: AC_TEXTO }}>{m.empresa}</Link> : <span className="font-semibold" style={{ color: TINTA }}>{m.empresa}</span>)}
+        {cadastro && <Link to={`/cadastros?aba=clientes&cliente=${cadastro.id}`} className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: '#e3f3ea', color: '#1a6b3c' }} title={cadastro.nome}>Já é cliente</Link>}
+        {cadastro === null && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: '#fff0d6', color: '#7a5200' }}>Sem cadastro</span>}
         {entrada && <button type="button" onClick={() => setCorrigindo((v) => !v)} aria-expanded={corrigindo} title="Trocar o tipo ensina a IA" aria-label={`Tipo: ${m.classe ? CLASSES[m.classe].nome : 'sem tipo'}. Trocar`}>{m.classe ? <SeloClasse c={m.classe} /> : <span className="underline">Dizer o que é</span>}</button>}
       </div>
       {corrigindo && <div className="flex items-center gap-1.5 flex-wrap text-[12px]" role="group" aria-label="Qual é o tipo certo?">
@@ -37,12 +39,12 @@ export function Topo({ m, onClasse }: { m: MsgAberta; onClasse: (c: Classe) => v
 }
 
 /** Uma linha entre a conversa e a resposta: o que fazer agora e, se resolver em outra tela, o botão que leva até lá. */
-export function ProximoPasso({ m, ocupado, onAcao }: { m: MsgAberta; ocupado: boolean; onAcao: (a: Acao) => void }) {
+export function ProximoPasso({ m, semCadastro, ocupado, onAcao }: { m: MsgAberta; semCadastro: boolean; ocupado: boolean; onAcao: (a: Acao) => void }) {
   const p = passoSugerido(m)
   if (!p.texto) return null
   return (
     <div className="rounded-[12px] px-3 py-2 flex items-center gap-x-3 gap-y-2 flex-wrap text-[13px]" style={{ background: 'var(--ac-suave)' }} aria-label="Próximo passo">
-      <span className="flex-1 basis-[220px]"><b>Próximo passo:</b> {p.texto}</span>
+      <span className="flex-1 basis-[220px]"><b>Próximo passo:</b> {p.texto}{semCadastro && p.acao === 'cotacao' ? (m.cnpj ? ' Ainda não tem cadastro: a cotação abre com ele preenchido pela Receita.' : ' Ainda não tem cadastro: peça o CNPJ, que o sistema preenche o resto.') : ''}</span>
       {p.acao && <button type="button" disabled={ocupado} onClick={() => onAcao(p.acao!)} className="rounded-[9px] px-3 py-1.5 font-semibold border bg-white disabled:opacity-50" style={{ borderColor: AC, color: AC_TEXTO }}>{p.rotulo}</button>}
     </div>
   )

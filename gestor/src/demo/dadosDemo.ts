@@ -3,6 +3,8 @@
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
 import { enviarCaixa, RPC_CAIXA } from './caixaDemo'
 import { criarRadarDemo } from './radarDemo'
+import { FX_FIN, RPC_FIN } from './financeiroDemo'
+import { criarRepomDemo } from './repomDemo'
 import { passoAtual, primeiroNome, statusPelosToques } from '../../../supabase/functions/link-motorista/regras.ts'
 import { previaAssinatura } from '../lib/comercialPerfil'
 export const USER = '11111111-1111-4111-8111-111111111111'
@@ -76,6 +78,18 @@ FX.cotacoes.push(cot('k12', 380, 'convertida', 'c2', 'São Paulo/SP', 'Belo Hori
 // O banco devolve o veículo junto da carreta.
 const comVeiculo = (r) => Object.assign(r, { veiculos: FX.veiculos.find((v) => v.id === r.veiculo_id) ?? null })
 FX.operacao_reboques.forEach(comVeiculo)
+// S-0380 já terminou: todos os documentos existem e o MDF-e está encerrado.
+FX.documentacao_operacao.push(...FX.documentacao_operacao.filter((d) => d.operacao_id === OPF('403')).map((d) => ({ ...d, id: `${d.id}-380`, operacao_id: OPF('380'), encerrado_em: d.tipo === 'mdfe' ? h(24 * 34) : null })))
+FX.operacao_ciot_vpo.push({ ...FX.operacao_ciot_vpo[0], operacao_id: OPF('380') })
+FX.operacao_nfes.push({ ...FX.operacao_nfes[0], id: 'nf380', operacao_id: OPF('380') })
+// O que a Repom precisa para montar o vale e o contrato (tudo inventado).
+FX.operacoes.forEach((o) => Object.assign(o, { peso_bruto: 15000, valor_declarado_nfe: 240000, ncm: '84798999', entrega_prevista: o.coleta_prevista ? new Date(Date.parse(o.coleta_prevista) + 36 * 3_600_000).toISOString() : null }))
+FX.cotacoes.forEach((c) => Object.assign(c, { ibge_origem: '3550308', ibge_destino: '3106200' }))
+FX.documentacao_operacao.filter((d) => d.tipo === 'cte').forEach((d) => { d.chave_acesso = `3526120000000000010057001${d.numero_documento.padStart(9, '0')}1000000000` })
+FX.parametros_sistema.push({ chave: 'dados_empresa', valor: { razao_social: 'RBR Cargo (exemplo)', cnpj: '00000000000100', inscricao_estadual: '000000000000' } }, { chave: 'assessoria_contato', valor: { nome: 'Assessoria Exemplo', whatsapp: '11900000000', email: 'fiscal@exemplo.invalid' } }, { chave: 'saldo_minimo_alerta', valor: 10000 })
+FX.apolices_seguro = [['RCTR-C', 'Seguradora Exemplo', 3000000], ['RCDC', 'Seguradora Exemplo', 3000000], ['RCV', 'Seguradora Modelo', 500000]].map(([tipo, seguradora_nome, teto_cobertura_por_embarque], i) => ({ id: `ap${i}`, tipo, seguradora_nome, seguradora_cnpj: '77777777000107', numero_apolice: `EX-000${i}`, responsavel_seguro: 'emitente', teto_cobertura_por_embarque, premio_minimo_mensal: 780, vigencia_inicio: '2026-03-01', vigencia_fim: '2027-03-01', detalhes: null }))
+FX.parametros_fiscais = [{ id: 'pf1', provedor: 'focusnfe', ambiente: 'producao', ativo: true, razao_social: 'RBR Cargo (exemplo)', cnpj: '00000000000100', inscricao_estadual: '000000000000', inscricao_municipal: '0000000', csosn: '102', item_lista_servico_transporte_municipal: '16.02', endereco_logradouro: 'Rua Exemplo', endereco_numero: '100', endereco_bairro: 'Centro', endereco_cep: '00000000', endereco_uf: 'SP', endereco_codigo_municipio: '3550308', rntrc: '00000000', nfse_nacional_habilitada: false }]
+Object.assign(FX, FX_FIN)
 FX.operacoes.forEach(completar)
 FX.cotacoes.forEach(comCliente)
 const QUADRO = [
@@ -130,6 +144,8 @@ export function reboque(metodo, operacao_id, corpo) {
   else for (const r of [corpo].flat()) FX.operacao_reboques.push(comVeiculo({ ...r }))
 }
 export const RPC = {
+  ...RPC_FIN,
+  mapa_operacional: () => ({ cargas: [], motoristas: [] }),
   obter_link_motorista: (a) => linkDe(a.p_operacao_id).codigo,
   avancar_em_nome_do_motorista: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); Object.assign(o, { status: a.p_status, updated_at: h(0), ...(a.p_status === 'entregue' ? { entregue_em: h(0) } : {}) }); return null },
   ...RPC_CAIXA,
@@ -193,6 +209,7 @@ export const RPC = {
 const semEmitir = (a) => a.previa ? { regras: [] } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
 export const FUNCOES = {
   'link-motorista': linkMotoristaDemo,
+  ...criarRepomDemo((op, campos) => { const l = FX.operacao_ciot_vpo.find((x) => x.operacao_id === op); if (l) Object.assign(l, campos); else FX.operacao_ciot_vpo.push({ operacao_id: op, ...campos }) }),
   'emitir-cte': semEmitir, 'emitir-mdfe': semEmitir, 'averbar-seguro': semEmitir, 'cancelar-documento-fiscal': semEmitir,
   'prospeccao-enviar-ficha': (a) => { if (a.caixa) return enviarCaixa(a); const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
 }

@@ -590,7 +590,7 @@ export default function Cotacao() {
 
   const [margemMin, setMargemMin] = useState(0.26)
   const [pesoLimiarKg, setPesoLimiarKg] = useState<number | null>(null)
-  // Teto de cobertura por embarque da apólice vigente (Operações → Dados de emissão).
+  // Teto de cobertura por embarque da apólice vigente (Configurações → Dados de emissão).
   const [tetoSeguro, setTetoSeguro] = useState<number | null>(null)
   const [lucroPadrao, setLucroPadrao] = useState(0.4)
   const [aliquotaPadrao, setAliquotaPadrao] = useState<number | null>(null)
@@ -679,6 +679,8 @@ export default function Cotacao() {
   }, [cotacaoDaUrl, cotacoes])
   const ganharDaUrl = params.get('ganhar') === '1' // botão "Ganha" do Quadro: abre direto a confirmação
   const voltaAoQuadro = params.get('volta') === 'quadro'
+  // Veio de uma conversa: fechar (ou salvar) a cotação volta para ela, que é onde o vendedor estava trabalhando.
+  const voltaConversa = params.get('volta') === 'conversas' ? `/conversas?msg=${params.get('msg') ?? ''}` : null
   const abriuGanharDaUrl = useRef(false)
   // ?nova=1 (Quadro, Prospecção, Clientes) abre o formulário de nova cotação, uma vez; &cliente=<id> já vem com o cliente escolhido.
   const novaDaUrl = params.get('nova') === '1'
@@ -691,7 +693,8 @@ export default function Cotacao() {
     abriuNovaDaUrl.current = true
     abrirNovaCotacao()
     if (clienteDaUrl || obsDaUrl) setForm((f) => (f ? { ...f, ...(clienteDaUrl ? { cliente_id: clienteDaUrl } : {}), ...(obsDaUrl ? { observacoes: obsDaUrl.slice(0, 1000) } : {}) } : f))
-    if (cnpjDaUrl) void clienteDoLead(cnpjDaUrl)
+    if (cnpjDaUrl.length === 14) void clienteDoLead(cnpjDaUrl)
+    else if (params.get('novo_cliente') === '1') abrirCadastroDoLead('')
   }, [novaDaUrl, clienteDaUrl, obsDaUrl, cotacoes]) // eslint-disable-line react-hooks/exhaustive-deps
   const { confirmacao, rodar: rodarAcao, ocupado: ocupadoAcao } = useConfirmacao()
   const [tipoCotacao, setTipoCotacao] = useState<TipoCotacaoValor>('carga_unica')
@@ -1347,6 +1350,7 @@ export default function Cotacao() {
     if (rascunho.sujo) rascunho.limpar()
     fecharForm()
     if (voltaAoQuadro) navigate('/quadros?q=comercial')
+    else if (voltaConversa) navigate(voltaConversa)
   }
 
   async function processXmlFile(file: File) {
@@ -1478,12 +1482,15 @@ export default function Cotacao() {
     const { data } = await supabase.from('clientes').select('id').in('cnpj', [cnpj, cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')]).is('deleted_at', null).limit(1)
     const ja = data?.[0]?.id
     if (ja) return setForm((f) => (f ? { ...f, cliente_id: ja } : f))
+    abrirCadastroDoLead(cnpj)
+    await puxarReceita(cnpj)
+  }
+  function abrirCadastroDoLead(cnpj: string) {
     setNovoClienteTipo('PJ')
     setNovoClienteCnpj(cnpj)
     setNovoClienteRazao(params.get('empresa') ?? '')
     setNovoClienteContato({ nome: params.get('contato') ?? '', whatsapp: formatarTelefone(params.get('fone')), email: params.get('email') ?? '' })
     setShowNovoCliente(true)
-    await puxarReceita(cnpj)
   }
 
   // Mesmas regras do cadastro completo de clientes (Cadastros): PJ exige razão social + CNPJ, PF exige nome + CPF.
@@ -3776,7 +3783,7 @@ export default function Cotacao() {
                   checked={form.flag_valor_acima_teto_seguro}
                   onChange={(e) => setForm((f) => (f ? { ...f, flag_valor_acima_teto_seguro: e.target.checked } : f))}
                 />
-                Valor acima do teto de seguro (marcação manual — cadastre a apólice em Operações → Dados de emissão pra ficar automático)
+                Valor acima do teto de seguro (marcação manual — cadastre a apólice em Configurações → Dados de emissão pra ficar automático)
               </label>
             )}
             </div>

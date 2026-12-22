@@ -21,6 +21,7 @@ import VencimentoBoleto, { type EscolhaVencimento } from './VencimentoBoleto'
 import { Aviso, Botao, Campo, Card, Carregando, Chips, Modal, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, Copiar } from './LancamentoModais'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
+import { plural } from '../../lib/plural'
 
 type Filtro = 'abertas' | 'vencidas' | 'pagas' | 'canceladas' | 'todas'
 
@@ -96,7 +97,7 @@ export default function Faturas({ apoio, versao, onMudou }: { apoio: Apoio; vers
                     <td className="p-3 font-semibold tabular-nums">{f.numero}</td>
                     <td className="p-3">
                       <div className="font-semibold truncate max-w-[240px]">{f.cliente_nome ?? '—'}</div>
-                      <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{f.qtd_lancamentos} item(ns)</div>
+                      <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{plural(f.qtd_lancamentos ?? 0, 'item', 'itens')}</div>
                     </td>
                     <td className="p-3 tabular-nums">{fmtData(f.data_vencimento)}</td>
                     <td className="p-3 text-right tabular-nums font-semibold">{brl(Number(f.valor_total))}</td>

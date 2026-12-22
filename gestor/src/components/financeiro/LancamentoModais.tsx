@@ -32,6 +32,8 @@ import {
 } from '../../lib/financeiro'
 import { Aviso, Botao, Campo, Modal, Pill, inputClass, inputStyle } from './ui'
 import { OpcoesCategoria } from './CategoriaOpcoes'
+import CampoMoeda from '../campos/CampoMoeda'
+import { plural } from '../../lib/plural'
 
 export function Copiar({ texto, rotulo = 'Copiar' }: { texto: string; rotulo?: string }) {
   const [ok, setOk] = useState(false)
@@ -220,7 +222,7 @@ export function BaixaModal({
         </Campo>
         {unico && (
           <Campo label="Valor movimentado (R$)">
-            <input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
+            <CampoMoeda value={valor} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
           </Campo>
         )}
         <Campo label="Conta">
@@ -248,10 +250,10 @@ export function BaixaModal({
         {unico && (
           <>
             <Campo label="Juros / multa (R$)" dica="Parte do valor que é encargo">
-              <input inputMode="decimal" value={juros} onChange={(e) => setJuros(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+              <CampoMoeda value={juros} onChange={(e) => setJuros(e.target.value)} className={inputClass} style={inputStyle} />
             </Campo>
             <Campo label="Desconto (R$)" dica="Abatimento concedido">
-              <input inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+              <CampoMoeda value={desconto} onChange={(e) => setDesconto(e.target.value)} className={inputClass} style={inputStyle} />
             </Campo>
           </>
         )}
@@ -740,7 +742,7 @@ export function LancamentoForm({
           </select>
         </Campo>
         <Campo label={pago ? 'Valor (já tem pagamento — não muda)' : 'Valor total (R$)'}>
-          <input inputMode="decimal" value={valor} disabled={pago} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+          <CampoMoeda value={valor} disabled={pago} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
         </Campo>
         <Campo label="Data do documento / emissão">
           <input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} className={inputClass} style={inputStyle} />
@@ -835,8 +837,7 @@ export function LancamentoForm({
                       className={inputClass}
                       style={inputStyle}
                     />
-                    <input
-                      inputMode="decimal"
+                    <CampoMoeda
                       value={p.valor}
                       onChange={(e) => setParcelasManuais((ps) => ps.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))}
                       className={inputClass}
@@ -1205,7 +1206,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
             </div>
           ))}
         </div>
-        {l.dias_atraso != null && l.dias_atraso > 0 && aberto && <Aviso tipo="atencao">Vencido há {l.dias_atraso} dia(s).</Aviso>}
+        {l.dias_atraso != null && l.dias_atraso > 0 && aberto && <Aviso tipo="atencao">Vencido há {plural(l.dias_atraso, 'dia', 'dias')}.</Aviso>}
         {l.status === 'cancelado' && <Aviso tipo="info">Cancelado: {l.cancelado_motivo}</Aviso>}
         {l.observacoes && <div className="text-xs text-[color:var(--rbr-muted)]">Obs.: {l.observacoes}</div>}
         {l.linha_digitavel && (

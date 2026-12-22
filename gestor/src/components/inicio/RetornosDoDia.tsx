@@ -4,13 +4,13 @@ import { lerRetornos, type Retorno } from '../../lib/prospeccaoTrabDb'
 import { textoRetorno } from '../../lib/prospeccaoTrab'
 
 /** "Ligar depois" marcado na Prospecção: aparece no Início quando chega o dia. Sem retorno para hoje (ou sem acesso), não mostra nada. */
-export default function RetornosDoDia() {
+export default function RetornosDoDia({ onTotal }: { onTotal?: (n: number) => void }) {
   const [itens, setItens] = useState<Retorno[]>([])
   useEffect(() => {
     let vivo = true
-    void lerRetornos().then((r) => { if (vivo) setItens(r) })
+    void lerRetornos().then((r) => { if (!vivo) return; setItens(r); onTotal?.(r.filter((i) => { const t = textoRetorno(i, new Date()); return t && t.tom !== 'futuro' }).length) }, () => { if (vivo) onTotal?.(0) })
     return () => { vivo = false }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const agora = new Date()
   const doDia = itens.map((i) => ({ i, r: textoRetorno(i, agora) })).filter((x) => x.r && x.r.tom !== 'futuro')
   if (doDia.length === 0) return null

@@ -4,8 +4,8 @@
 import { useAoVivo } from '../lib/aoVivo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { CLASSES, PASTAS, VAZIA, encaminhar, fraseAprendizado, nomeDe, obsCotacao, quandoLista, quemE, responder, retomar, separarEntrada, type Acao, type Classe, type Escrita, type ItemCaixa, type Lista, type MsgAberta, type Pasta, type ResumoIa } from '../lib/comercialCaixa'
-import { abrir, corrigirClasse, esquecer, lerResumoIa, listar, mudar, type AcaoCaixa } from '../lib/comercialCaixaDb'
+import { CLASSES, PASTAS, VAZIA, encaminhar, fraseAprendizado, linkCotacao, nomeDe, quandoLista, quemE, responder, retomar, separarEntrada, type Acao, type Cadastro, type Classe, type Escrita, type ItemCaixa, type Lista, type MsgAberta, type Pasta, type ResumoIa } from '../lib/comercialCaixa'
+import { abrir, buscarCadastro, corrigirClasse, esquecer, lerResumoIa, listar, mudar, type AcaoCaixa } from '../lib/comercialCaixaDb'
 import { lerEnvio, registrar } from '../lib/prospeccaoTrabDb'
 import type { EstadoEnvio } from '../lib/prospeccaoTrab'
 import Escrever from '../components/emails/Escrever'
@@ -19,7 +19,7 @@ const btnTopo = 'rounded-[10px] px-2.5 py-1.5 text-[13px] font-semibold border b
 const menor = 'rounded-[8px] px-2 py-1.5 text-[12px] font-medium hover:bg-[#f0f2f5] disabled:opacity-50'
 
 export default function Conversas() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const nav = useNavigate()
   const [pasta, setPasta] = useState<Pasta>('entrada')
   const [clientes, setClientes] = useState(() => params.get('ver') === 'clientes') // vista "Em conversa": por empresa, com qualquer canal
@@ -28,6 +28,7 @@ export default function Conversas() {
   const [erro, setErro] = useState('')
   const [aberta, setAberta] = useState<MsgAberta | null>(null)
   const [novo, setNovo] = useState<{ chave: number; e: Escrita } | null>(null)
+  const [cadastro, setCadastro] = useState<Cadastro | undefined>(undefined)
   const [respondendo, setRespondendo] = useState(false)
   const [enviada, setEnviada] = useState(false)
   const [envio, setEnvio] = useState<EstadoEnvio | null>(null)
@@ -55,6 +56,24 @@ export default function Conversas() {
   const recarregarAberta = useCallback(async (id: string) => { try { const m = await abrir(id); if (alvo.current === id) setAberta(m) } catch { /* tenta de novo depois */ } }, [])
   useEffect(() => { if (!lendo || !aberta) return; const t = setInterval(() => void recarregarAberta(aberta.id), 8000); return () => clearInterval(t) }, [lendo, aberta, recarregarAberta])
 
+  // já tem cadastro ou não? O vendedor precisa saber antes de cotar
+  const abertaId = aberta?.id, abertaCnpj = aberta?.cnpj ?? null, abertaContato = aberta?.contato ?? null
+  useEffect(() => {
+    setCadastro(undefined)
+    if (!abertaId) return
+    let vivo = true
+    void buscarCadastro(abertaCnpj, abertaContato).then((c) => { if (vivo) setCadastro(c) })
+    return () => { vivo = false }
+  }, [abertaId, abertaCnpj, abertaContato])
+  // voltou da cotação (?msg=): reabre a mesma conversa, uma vez
+  const msgDaUrl = params.get('msg'), reabriu = useRef(false)
+  useEffect(() => {
+    if (!msgDaUrl || reabriu.current) return
+    reabriu.current = true
+    void abrirMsg(msgDaUrl)
+    setParams((p) => { const n = new URLSearchParams(p); n.delete('msg'); return n }, { replace: true })
+  }, [msgDaUrl]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const fechar = () => { alvo.current = null; setAberta(null); setNovo(null); setEnviada(false); setRespondendo(false) }
   async function abrirMsg(id: string) {
     alvo.current = id; setNovo(null); setEnviada(false); setRespondendo(false)
@@ -81,7 +100,7 @@ export default function Conversas() {
   }
   async function agir(a: Acao) {
     if (!aberta) return
-    if (a === 'cotacao') return nav(`/cotacao?nova=1&obs=${encodeURIComponent(obsCotacao(aberta))}`)
+    if (a === 'cotacao') return nav(linkCotacao(aberta, cadastro))
     if (a === 'nao_contatar' && aberta.cnpj) {
       setOcupado(true)
       try { await registrar(aberta.cnpj, 'email', 'nao_contatar', 'Pediu por e-mail para não receber contato.') } catch (e) { avisar(msgErro(e)); return } finally { setOcupado(false) }
@@ -195,12 +214,12 @@ export default function Conversas() {
             </>
           ) : aberta ? (
             <>
-              <Topo key={`t-${aberta.id}`} m={aberta} onClasse={(c) => void corrigir(c)} />
+              <Topo key={`t-${aberta.id}`} m={aberta} cadastro={aberta.direcao === 'entrada' && aberta.classe !== 'promocao' ? cadastro : undefined} onClasse={(c) => void corrigir(c)} />
               {aberta.pasta === 'saida' && <div role="status" className="rounded-[12px] px-3 py-2.5 text-[13px] flex items-center gap-3 flex-wrap" style={{ background: '#fbe9e9', color: '#7d2020' }}>
                 <span className="flex-1 basis-[220px]">{aberta.envio_erro ? 'Este e-mail não saiu, ou a conexão caiu no meio. Confira em Enviados da Hostinger antes de mandar de novo.' : 'Este e-mail está saindo agora.'}</span>
                 {aberta.envio_erro && !respondendo && <button type="button" onClick={() => setRespondendo(true)} className={btnTopo} style={{ borderColor: '#e3b9b9', color: '#7d2020' }}>Tentar de novo</button>}</div>}
               {aberta.pasta !== 'rascunhos' && !(aberta.pasta === 'saida' && respondendo) && <Conversa key={`c-${aberta.id}`} m={aberta} aviso={avisar} />}
-              {aberta.direcao === 'entrada' && <ProximoPasso m={aberta} ocupado={ocupado} onAcao={(a) => void agir(a)} />}
+              {aberta.direcao === 'entrada' && <ProximoPasso m={aberta} semCadastro={cadastro === null} ocupado={ocupado} onAcao={(a) => void agir(a)} />}
               {respondendo && <div>
                 <Escrever key={`e-${aberta.id}`} inicial={aberta.direcao === 'entrada' ? responder(aberta) : retomar(aberta)} origem={aberta.direcao === 'entrada' ? aberta : undefined} envio={envio} aviso={avisar}
                   onEnviado={() => void depoisDeEnviar()} onFechar={() => { setRespondendo(false); if (aberta.pasta === 'rascunhos') fechar(); void carregar() }} onPediuIa={() => void recarregarAberta(aberta.id)} onRascunho={() => void carregar()} acoes={acoes} />

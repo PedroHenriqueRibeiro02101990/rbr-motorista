@@ -3,6 +3,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { type Apoio, type Lancamento, addDias, brl, brlCurto, erroMsg, fmtData, hojeISO, invocarIA, lerParametro } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Kpi, Pill } from './ui'
 import { BaixaModal, DetalheLancamento } from './LancamentoModais'
+import { plural } from '../../lib/plural'
 
 interface DiaFluxo {
   dia: string
@@ -150,12 +151,12 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
     })
   if (vencReceber > 0) alertas.push({ tom: 'erro', texto: `${brl(vencReceber)} a receber já vencido.`, acao: () => ir('receber', 'vencidos'), rotulo: 'Cobrar' })
   if (vencPagar > 0) alertas.push({ tom: 'atencao', texto: `${brl(vencPagar)} a pagar vencido (juros correndo).`, acao: () => ir('pagar', 'vencidos'), rotulo: 'Ver' })
-  if (pend.docs > 0) alertas.push({ tom: 'info', texto: `${pend.docs} documento(s) esperando revisão.`, acao: () => ir('documentos'), rotulo: 'Revisar' })
-  if (pend.extrato > 0) alertas.push({ tom: 'info', texto: `${pend.extrato} movimentação(ões) do extrato para conciliar.`, acao: () => ir('conciliacao'), rotulo: 'Conciliar' })
+  if (pend.docs > 0) alertas.push({ tom: 'info', texto: `${plural(pend.docs, 'documento', 'documentos')} esperando revisão.`, acao: () => ir('documentos'), rotulo: 'Revisar' })
+  if (pend.extrato > 0) alertas.push({ tom: 'info', texto: `${plural(pend.extrato, 'movimentação', 'movimentações')} do extrato para conciliar.`, acao: () => ir('conciliacao'), rotulo: 'Conciliar' })
   if (pend.semContraparte > 0)
-    alertas.push({ tom: 'info', texto: `${pend.semContraparte} lançamento(s) com motorista/fornecedor “a definir” (defina na operação ou no custo adicional da cotação).` })
+    alertas.push({ tom: 'info', texto: `${plural(pend.semContraparte, 'lançamento', 'lançamentos')} com motorista/fornecedor “a definir” (defina na operação ou no custo adicional da cotação).` })
   if (pend.pagosEmCancelada > 0)
-    alertas.push({ tom: 'atencao', texto: `${pend.pagosEmCancelada} operação(ões) cancelada(s) com pagamento já feito — confira se precisa pedir devolução.`, acao: () => ir('pagar', 'pagos'), rotulo: 'Ver' })
+    alertas.push({ tom: 'atencao', texto: `${plural(pend.pagosEmCancelada, 'operação cancelada', 'operações canceladas')} com pagamento já feito. Confira se precisa pedir devolução.`, acao: () => ir('pagar', 'pagos'), rotulo: 'Ver' })
   if (apoio.contas.every((c) => Number(c.saldo_inicial) === 0))
     alertas.push({ tom: 'info', texto: 'Informe o saldo inicial das contas bancárias para o fluxo de caixa partir do valor real.', acao: () => ir('config'), rotulo: 'Configurar' })
 
@@ -166,8 +167,24 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
           {erro}
         </Aviso>
       )}
+      {alertas.length > 0 && (
+        <div className="flex flex-col gap-2">
+          {alertas.map((a, i) => (
+            <Aviso key={i} tipo={a.tom}>
+              <span className="flex items-center justify-between gap-2 flex-wrap">
+                <span>{a.texto}</span>
+                {a.acao && (
+                  <button type="button" onClick={a.acao} className="text-[11px] font-bold underline">
+                    {a.rotulo}
+                  </button>
+                )}
+              </span>
+            </Aviso>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
-        <Kpi label="Saldo em contas hoje" valor={brlCurto(saldoHoje)} sub={`${apoio.contas.filter((c) => c.ativa).length} conta(s)`} tom={saldoHoje < 0 ? 'ruim' : undefined} />
+        <Kpi label="Saldo em contas hoje" valor={brlCurto(saldoHoje)} sub={plural(apoio.contas.filter((c) => c.ativa).length, 'conta', 'contas')} tom={saldoHoje < 0 ? 'ruim' : undefined} />
         <Kpi label={`Entra em ${horizonte} dias`} valor={brlCurto(somaFut('entradas_previstas'))} sub={vencReceber > 0 ? `+ ${brlCurto(vencReceber)} vencido` : 'previsto'} tom="bom" />
         <Kpi label={`Sai em ${horizonte} dias`} valor={brlCurto(somaFut('saidas_previstas'))} sub={vencPagar > 0 ? `+ ${brlCurto(vencPagar)} vencido` : 'previsto'} />
         <Kpi label={`Saldo projetado em ${fmtData(fim?.dia).slice(0, 5)}`} valor={brlCurto(fim?.saldo ?? 0)} tom={(fim?.saldo ?? 0) < saldoMin ? 'ruim' : undefined} />
@@ -204,7 +221,7 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
             <span className="inline-block w-4 h-0.5" style={{ background: 'var(--rbr-navy)' }} /> realizado (últimos 30 dias)
           </span>
           <span className="flex items-center gap-1.5">
-            <span className="inline-block w-4 h-0.5 border-t-2 border-dashed" style={{ borderColor: 'var(--rbr-gold)' }} /> projetado
+            <span className="inline-block w-4 h-0.5 border-t-2 border-dashed" style={{ borderColor: 'var(--ac)' }} /> projetado
           </span>
           {saldoMin > 0 && (
             <span className="flex items-center gap-1.5">
@@ -214,23 +231,6 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
         </div>
         <TabelaSemanal serie={futuro} />
       </Card>
-
-      {alertas.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {alertas.map((a, i) => (
-            <Aviso key={i} tipo={a.tom}>
-              <span className="flex items-center justify-between gap-2 flex-wrap">
-                <span>{a.texto}</span>
-                {a.acao && (
-                  <button type="button" onClick={a.acao} className="text-[11px] font-bold underline">
-                    {a.rotulo}
-                  </button>
-                )}
-              </span>
-            </Aviso>
-          ))}
-        </div>
-      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Card
@@ -396,13 +396,13 @@ function GraficoFluxo({ serie, hoje, saldoMin }: { serie: DiaFluxo[]; hoje: stri
         ))}
         {min < 0 && <line x1={pad.l} x2={W - pad.r} y1={y(0)} y2={y(0)} stroke="#9CA3AF" strokeWidth="1" />}
         {saldoMin > 0 && <line x1={pad.l} x2={W - pad.r} y1={y(saldoMin)} y2={y(saldoMin)} stroke="#E8A6A6" strokeDasharray="3 3" />}
-        <path d={area} fill="rgba(184,134,59,0.10)" />
+        <path d={area} fill="var(--ac-suave)" opacity="0.6" />
         <path d={caminho(0, iHoje)} fill="none" stroke="var(--rbr-navy)" strokeWidth="2" />
-        <path d={caminho(iHoje, serie.length - 1)} fill="none" stroke="var(--rbr-gold)" strokeWidth="2" strokeDasharray="5 4" />
+        <path d={caminho(iHoje, serie.length - 1)} fill="none" stroke="var(--ac)" strokeWidth="2" strokeDasharray="5 4" />
         <line x1={x(iHoje)} x2={x(iHoje)} y1={pad.t} y2={H - pad.b} stroke="#C9CDDA" strokeDasharray="2 3" />
         <circle cx={x(iHoje)} cy={y(serie[iHoje].saldo)} r="3.5" fill="var(--rbr-navy)" />
         {marcasX.map(({ d, i }) => (
-          <text key={d.dia} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === serie.length - 1 ? 'end' : 'middle'} fontSize="10" fill={d.dia === hoje ? '#12173D' : '#6B7280'} fontWeight={d.dia === hoje ? 700 : 400}>
+          <text key={d.dia} x={x(i)} y={H - 8} textAnchor={i === 0 ? 'start' : i === serie.length - 1 ? 'end' : 'middle'} fontSize="10" fill={d.dia === hoje ? 'var(--tinta)' : '#6B7280'} fontWeight={d.dia === hoje ? 700 : 400}>
             {d.dia === hoje ? 'hoje' : fmtData(d.dia).slice(0, 5)}
           </text>
         ))}

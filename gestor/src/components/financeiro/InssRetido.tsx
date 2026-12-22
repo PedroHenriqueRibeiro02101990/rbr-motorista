@@ -69,7 +69,7 @@ export default function InssRetido() {
               return (
                 <div key={comp} className="flex flex-col gap-1.5">
                   <div className="flex items-center justify-between flex-wrap gap-2">
-                    <div className="text-sm font-bold capitalize">{mesAno(comp)}</div>
+                    <div className="text-sm font-bold first-letter:uppercase">{mesAno(comp)}</div>
                     <div className="text-xs">
                       Recolher até <b>{dataBr(ls[0].vencimento)}</b> · total <b className="tabular-nums">{formatMoney(total)}</b>
                     </div>

@@ -31,6 +31,7 @@ import { EditorParcelas, PreviaRegra } from './PrazoEditor'
 import { mostrarToast } from '../../lib/toast'
 import { NATUREZA_LABEL, OpcoesCategoria } from './CategoriaOpcoes'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
+import { plural } from '../../lib/plural'
 
 type Secao = 'contas' | 'prazos' | 'recorrencias' | 'categorias' | 'parametros' | 'regras'
 
@@ -96,7 +97,7 @@ function Contas({ apoio, onMudou }: { apoio: Apoio; onMudou: () => void }) {
               <div className="rbr-display font-bold tabular-nums" style={{ color: Number(c.saldo_atual) < 0 ? 'var(--rbr-danger)' : 'var(--rbr-navy-dark)' }}>
                 {brl(Number(c.saldo_atual))}
               </div>
-              {Number(c.itens_extrato_pendentes) > 0 && <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{c.itens_extrato_pendentes} item(ns) do extrato a conciliar</div>}
+              {Number(c.itens_extrato_pendentes) > 0 && <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{plural(Number(c.itens_extrato_pendentes), 'item', 'itens')} do extrato a conciliar</div>}
             </div>
             <Botao variante="secundario" onClick={() => setEditar(c)}>
               Editar

@@ -78,8 +78,8 @@ export default function PainelPendencias({
 
   if (erro) return null
   if (itens === null) return null
-  // Cotações: sem pendência, a caixa vazia só ocupava a tela.
-  if (itens.length === 0 && (modulo === 'cotacoes' || soTipo)) return null
+  // Sem pendência, a caixa vazia só ocupava a tela.
+  if (itens.length === 0) return null
 
   // Filtro por tipo (grupo): só aparece quando há mais de um tipo pendente.
   const grupos = [...new Set(itens.map((i) => i.grupo).filter((g): g is string => !!g))]
@@ -87,11 +87,8 @@ export default function PainelPendencias({
   const visiveis = todas || filtro ? doFiltro : doFiltro.slice(0, 4)
 
   return (
-    <Card titulo="O que fazer agora" acao={itens.length > 0 ? <span className="text-xs text-[color:var(--rbr-muted)]">{plural(itens.length, 'pendente', 'pendentes')}</span> : undefined}>
-      {itens.length === 0 ? (
-        <div className="text-sm text-[color:var(--rbr-muted)]">Nenhum aviso automático nesta área. Confira os números da tela abaixo.</div>
-      ) : (
-        <>
+    <Card titulo="O que fazer agora" acao={<span className="text-xs text-[color:var(--rbr-muted)]">{plural(itens.length, 'pendente', 'pendentes')}</span>}>
+      <>
         {grupos.length > 1 && (
           <div className="flex flex-wrap gap-1.5 mb-2">
             {[null, ...grupos].map((g) => (
@@ -151,8 +148,7 @@ export default function PainelPendencias({
             {todas ? 'Mostrar menos' : `Ver todas (${doFiltro.length})`}
           </button>
         )}
-        </>
-      )}
+      </>
     </Card>
   )
 }

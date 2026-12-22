@@ -5,7 +5,6 @@ import { TelaEntrada, TelaNovaSenha } from '@rbr/shared/AuthTelas'
 import { BiometriaGate } from '@rbr/shared/biometria'
 import Inicio from './pages/Inicio'
 import Cotacao from './pages/Cotacao'
-import NotasParceiros from './pages/NotasParceiros'
 import Conformidade from './pages/Conformidade'
 import Operacoes from './pages/Operacoes'
 import Financeiro from './pages/Financeiro'
@@ -139,7 +138,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Inicio nome={pessoa.nome} papel={pessoa.papel} />} />
           <Route path="/cotacao" element={<Cotacao />} />
-          <Route path="/notas-parceiros" element={<NotasParceiros />} />
+          <Route path="/notas-parceiros" element={<Navigate to="/financeiro?aba=parceiros" replace />} />
           <Route path="/conformidade" element={<Conformidade />} />
           <Route path="/operacoes" element={<Operacoes gestor={pessoa} />} />
           <Route path="/pessoas" element={<Navigate to="/cadastros?aba=motoristas" replace />} />

@@ -19,7 +19,21 @@ function casa(l: Linha, coluna: string, filtro: string): boolean {
   if (filtro.startsWith('eq.')) return v === filtro.slice(3)
   if (filtro.startsWith('neq.')) return v !== filtro.slice(4)
   if (filtro.startsWith('in.(')) return filtro.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, '')).includes(v)
+  if (filtro === 'not.is.null') return l[coluna] != null
+  const cmp = /^(gte|gt|lte|lt)\.(.*)$/.exec(filtro)
+  if (cmp) {
+    if (l[coluna] == null) return false
+    const n = Number(l[coluna]), m = Number(cmp[2]), d = Number.isFinite(n) && Number.isFinite(m) ? n - m : v.localeCompare(cmp[2])
+    return cmp[1] === 'gte' ? d >= 0 : cmp[1] === 'gt' ? d > 0 : cmp[1] === 'lte' ? d <= 0 : d < 0
+  }
   return true
+}
+
+function ordenar(linhas: Linha[], ordem: string | null) {
+  const [c, dir] = (ordem ?? '').split(',')[0].split('.')
+  if (!c || !linhas.some((l) => l[c] != null)) return
+  const s = dir === 'desc' ? -1 : 1
+  linhas.sort((a, b) => (a[c] == null ? 1 : b[c] == null ? -1 : typeof a[c] === 'number' && typeof b[c] === 'number' ? s * (a[c] - b[c]) : s * String(a[c]).localeCompare(String(b[c]))))
 }
 
 export async function ativarDemo(): Promise<void> {
@@ -48,9 +62,13 @@ export async function ativarDemo(): Promise<void> {
         return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(alvo ?? {}) : resp(alvo ? [alvo] : [], 201)
       }
       const linhas = ((FX as Record<string, Linha[]>)[url.pathname.split('/').pop() ?? ''] ?? []).filter((l) => [...url.searchParams].every(([k, v]) => casa(l, k, v)))
+      const total = linhas.length
+      ordenar(linhas, url.searchParams.get('order'))
+      const limite = Number(url.searchParams.get('limit'))
+      if (limite > 0) linhas.length = Math.min(linhas.length, limite)
       const objeto = (cab.get('accept') ?? '').includes('vnd.pgrst.object')
       if (objeto) return linhas.length ? resp(linhas[0]) : resp({ code: 'PGRST116', message: 'sem linhas' }, 406)
-      return resp(linhas, 200, { 'content-range': `0-${Math.max(0, linhas.length - 1)}/${linhas.length}` })
+      return resp(linhas, 200, { 'content-range': `0-${Math.max(0, linhas.length - 1)}/${total}` })
     }
     return resp({})
   }

@@ -9,8 +9,10 @@ import { Aviso, Botao, Campo, Modal, inputClass, inputStyle } from '../component
 import CancelarOperacaoInteira from '../components/operacao/CancelarOperacaoInteira'
 import { useConfirmacao } from '../components/Confirmacao'
 import PainelPendencias from '../components/PainelPendencias'
+import { CelulaColeta, CelulaSituacao } from '../components/operacao/CelulasCarga'
+import { carregarPosicoes, type OpBase, type Posicao } from '../lib/posicaoDb'
+import { JA_COLETOU, situacaoCarga } from '../lib/situacaoCarga'
 import OperacaoFluxo from '../components/operacao/OperacaoFluxo'
-import DadosEmissao from '../components/operacao/DadosEmissao'
 import FinalizarViagem from '../components/operacao/FinalizarViagem'
 import { AvisoCargasAguardando, carregarCargasAguardando, type CargaAguardando } from '../components/operacao/CargasAguardando'
 import type { AssessoriaContato } from '../lib/operacaoDetalhe'
@@ -140,8 +142,6 @@ function tempoEsperando(iso: string): string {
   return h < 48 ? `há ${h} h` : `há ${Math.round(h / 24)} dias`
 }
 
-// Status em que a coleta já aconteceu (ou não vai mais acontecer): não cabe selo de urgência.
-const JA_COLETOU = ['carregando', 'em_transito', 'em_viagem', 'finalizando', 'finalizada', 'entregue', 'fechada', 'cancelada']
 
 export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [operacoes, setOperacoes] = useState<OperacaoEnriquecida[] | null>(null)
@@ -183,6 +183,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [motivoLiberacao, setMotivoLiberacao] = useState('')
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   // Saída conjunta / carga N de M (colunas novas, lidas sem tipagem).
+  // A lista usa a mesma posição do Quadro: as duas vistas nunca dizem coisas diferentes.
+  const [posicoes, setPosicoes] = useState<Map<string, Posicao> | null>(null)
   const [responsaveis, setResponsaveis] = useState<Map<string, string>>(new Map())
   const [extras, setExtras] = useState<Record<string, { sequencia: number | null; grupo: string | null; total: number | null }>>({})
   const [cancelFeito, setCancelFeito] = useState(false)
@@ -210,7 +212,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
     }
   }
   const [busca, setBusca] = useState('')
-  const [showDadosEmissao, setShowDadosEmissao] = useState(false)
   const [mostrarFiltros, setMostrarFiltros] = useState(false)
   const [recargaQuadro, setRecargaQuadro] = useState(0)
   const [assessoria, setAssessoria] = useState<AssessoriaContato>({ nome: '', whatsapp: '', email: '' })
@@ -248,6 +249,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       cotacaoDetalhe: (op as any).cotacoes ?? null,
     }))
     setOperacoes(mapeadas)
+    void carregarPosicoes(mapeadas as unknown as OpBase[]).then(setPosicoes)
     const donos = [...new Set(mapeadas.map((o) => o.assumida_por).filter((x): x is string => !!x))]
     if (donos.length) void supabase.from('pessoas').select('id, nome').in('id', donos).then(({ data: ps }) => setResponsaveis(new Map((ps ?? []).map((x) => [x.id, (x.nome ?? '').split(' ')[0]]))))
     const ids = mapeadas.map((o) => o.id)
@@ -857,57 +859,52 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       )}
 
       <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--rbr-border)' }} hidden={loading || lista.length === 0}>
-        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[10px] font-extrabold tracking-[0.08em] uppercase" style={{ background: '#f7f8fc', color: 'var(--rbr-muted)' }}>
-          <span className="flex-1">Cliente e rota</span>
-          <span className="w-[130px] flex-shrink-0">Veículo</span>
-          <span className="w-[110px] flex-shrink-0">Coleta</span>
-          <span className="w-[120px] flex-shrink-0">Responsável</span>
-          <span className="w-[100px] flex-shrink-0">Esperando</span>
-          <span className="w-[110px] flex-shrink-0" />
+        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[12px] font-semibold" style={{ background: '#f7f8fa', color: 'var(--mudo)' }}>
+          <span className="flex-1">Carga</span>
+          <span className="w-[230px] flex-shrink-0">Onde está e o que falta</span>
+          <span className="w-[130px] flex-shrink-0">Coleta</span>
+          <span className="w-[150px] flex-shrink-0">Motorista</span>
+          <span className="w-[110px] flex-shrink-0">Com quem</span>
+          <span className="w-[100px] flex-shrink-0" />
         </div>
         {!loading &&
           lista.map((op) => {
             const motorista = motoristas.find((m) => m.id === op.pessoa_alocada_id)
             const placa = veiculos.find((v) => v.id === op.veiculo_id)?.placa
             const ex = extras[op.id]
+            const p = posicoes?.get(op.id)
+            const s = situacaoCarga(p?.pos, p?.link)
             return (
               <button
                 key={op.id}
                 id={`op-${op.id}`}
                 type="button"
                 onClick={() => abrirOperacao(op)}
-                className="w-full text-left px-4 py-3 flex items-center gap-x-3 gap-y-1 flex-wrap md:flex-nowrap hover:bg-[#f7f8fc]"
-                style={{ borderTop: '1px solid #eef0f5', ...(ex?.grupo ? { borderLeft: '4px solid var(--rbr-gold)' } : {}), ...(op.coleta_prevista && !['cancelada', 'fechada', 'entregue'].includes(op.status) && Date.parse(op.coleta_prevista) - Date.now() < 24 * 3_600_000 ? { background: '#fff7f6' } : {}) }}
+                className="w-full text-left px-4 py-3 flex items-center gap-x-3 gap-y-1.5 flex-wrap md:flex-nowrap hover:bg-[#fafbfc]"
+                style={{ borderTop: '1px solid #eef0f5', ...(ex?.grupo ? { borderLeft: '3px solid var(--ac)' } : {}) }}
               >
                 <span className="min-w-0 basis-full md:basis-0 md:flex-1">
-                  <b className="block text-[15px] truncate text-[color:var(--rbr-navy-dark)]">
-                    <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(op.id)}</span>
+                  <b className="block text-[14px] truncate" style={{ color: 'var(--tinta)' }}>
                     {op.clienteNome ?? 'Cliente a confirmar'}
                     {ex?.grupo && ex.sequencia != null && (ex.total ?? 1) > 1 ? ` · viagem ${ex.sequencia} de ${ex.total}` : ''}
+                    <span className="ml-1.5 text-[12px] font-normal" style={{ color: 'var(--mudo)' }}>{numeroDe(op.id)}</span>
                   </b>
-                  <span className="text-xs text-[color:var(--rbr-muted)] truncate block">
+                  <span className="text-[13px] truncate block" style={{ color: 'var(--mudo)' }}>
                     {op.cotacaoDetalhe?.cidade_origem ?? '?'}/{op.cotacaoDetalhe?.uf_origem ?? '?'} → {op.cotacaoDetalhe?.cidade_destino ?? '?'}/{op.cotacaoDetalhe?.uf_destino ?? '?'}
                   </span>
                 </span>
-                <span className={`text-[13px] md:w-[130px] flex-shrink-0 truncate ${placa || motorista ? '' : 'hidden md:inline'}`}>{placa ?? (motorista ? motorista.nome : '—')}</span>
-                <span className="text-[13px] font-bold md:w-[110px] flex-shrink-0">
-                  {op.coleta_prevista ? new Date(op.coleta_prevista).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) : 'sem data'}
-                  {(() => {
-                    // Selo da coleta: só antes de coletar. Já coletou (em viagem, entregue, fechada...) = sem selo.
-                    if (!op.coleta_prevista || JA_COLETOU.includes(op.status)) return null
-                    const falta = Date.parse(op.coleta_prevista) - Date.now()
-                    if (falta < 0) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fbe3e1', color: '#b42318' }} title="A data de coleta já passou e a carga ainda não foi coletada">coleta atrasada</span>
-                    if (falta < 24 * 3_600_000) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fdf1dc', color: '#8a5a00' }} title="Coleta nas próximas 24 horas">urgente</span>
-                    return null
-                  })()}
+                <span className="min-w-0 basis-full md:basis-auto md:w-[230px] flex-shrink-0">
+                  {s ? <CelulaSituacao s={s} /> : posicoes && <span className="text-[13px]" style={{ color: 'var(--mudo)' }}>{STATUS_OPERACAO_LABEL[op.status] ?? op.status}</span>}
                 </span>
-                <span className="text-[13px] md:w-[120px] flex-shrink-0 truncate">{op.assumida_por ? (responsaveis.get(op.assumida_por) ?? '') : <span className="hidden md:inline opacity-60">—</span>}</span>
-                <span className="md:w-[100px] flex-shrink-0">
-                  <span className="text-[11px] font-extrabold rounded-full px-2.5 py-1" style={{ background: '#eef0fa', color: 'var(--mudo)' }}>
-                    {tempoEsperando(op.updated_at)}
-                  </span>
+                <span className="md:w-[130px] flex-shrink-0"><CelulaColeta data={op.coleta_prevista} jaColetou={p?.pos ? JA_COLETOU.has(p.pos.coluna) : true} /></span>
+                <span className={`text-[13px] md:w-[150px] flex-shrink-0 min-w-0 ${motorista ? '' : 'hidden md:block'}`}>
+                  {motorista ? <><span className="block truncate" style={{ color: 'var(--tinta)' }}>{motorista.nome}</span><span className="block text-[12px]" style={{ color: 'var(--mudo)' }}>{placa ?? 'sem veículo'}</span></> : <span style={{ color: 'var(--mudo)' }}>—</span>}
                 </span>
-                <span className="flex items-center gap-1 flex-shrink-0 ml-auto md:ml-0 md:w-[110px] md:justify-end">
+                <span className="text-[13px] md:w-[110px] flex-shrink-0 min-w-0">
+                  <span className="block truncate" style={{ color: 'var(--tinta)' }}>{op.assumida_por ? (responsaveis.get(op.assumida_por) ?? '') : <span className="hidden md:inline" style={{ color: 'var(--mudo)' }}>ninguém</span>}</span>
+                  {s && s.tom !== 'fim' && <span className="block text-[12px]" style={{ color: 'var(--mudo)' }} title="Última mudança na carga">{tempoEsperando(op.updated_at)}</span>}
+                </span>
+                <span className="flex items-center gap-1 flex-shrink-0 ml-auto md:ml-0 md:w-[100px] md:justify-end">
                   {op.eh_teste && (
                     <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded" style={{ background: '#FDF1DC', color: '#8A5A00' }}>teste</span>
                   )}
@@ -946,14 +943,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       <div className="flex items-center gap-4 text-[12px] flex-wrap" style={{ color: 'var(--mudo)' }}>
         <label className="flex items-center gap-1.5"><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes</label>
         <button type="button" onClick={() => void load()} className="underline">Atualizar</button>
-        <button type="button" onClick={() => setShowDadosEmissao((v) => !v)} className="underline">{showDadosEmissao ? 'Fechar dados de emissão' : 'Dados de emissão'}</button>
       </div>
-      {showDadosEmissao && (
-        <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Dados de emissão</div>
-          <DadosEmissao onSalvo={(a) => setAssessoria(a)} />
-        </div>
-      )}
 
       {opAberta && (() => {
         const op = opAberta
@@ -963,7 +953,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
             titulo={numeroDe(op.id)}
             cabecalho={
               <span className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full" style={{ background: badgeBackground(op.status) }}>
-                {STATUS_OPERACAO_LABEL[op.status]}
+                {STATUS_OPERACAO_LABEL[op.status] ?? op.status}
               </span>
             }
             fixo={

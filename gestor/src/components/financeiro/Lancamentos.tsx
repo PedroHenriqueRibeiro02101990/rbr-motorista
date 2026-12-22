@@ -7,6 +7,7 @@ import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './
 import { NovaFaturaModal } from './Faturas'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
+import { plural } from '../../lib/plural'
 
 type Filtro = 'abertos' | 'vencidos' | 'semana' | 'mes' | 'previstos' | 'pagos' | 'cancelados' | 'todos'
 
@@ -157,13 +158,13 @@ export default function Lancamentos({
             {tipo === 'pagar' ? 'Pago' : 'Recebido'}: <b className="tabular-nums">{brl(totais.pago)}</b>
           </span>
         )}
-        <span className="text-[color:var(--rbr-muted)]">{filtrados.length} lançamento(s)</span>
+        <span className="text-[color:var(--rbr-muted)]">{plural(filtrados.length, 'lançamento', 'lançamentos')}</span>
       </div>
 
       {selecionados.length > 0 && (
         <div className="sticky top-2 z-10 flex items-center gap-2 flex-wrap rounded-xl px-3 py-2 shadow" style={{ background: 'var(--rbr-navy-dark)', color: '#fff' }}>
           <span className="text-xs font-semibold">
-            {selecionados.length} selecionado(s) · {brl(selAbertos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0))}
+            {plural(selecionados.length, 'selecionado', 'selecionados')} · {brl(selAbertos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0))}
           </span>
           {selAbertos.length > 0 && (
             <Botao
@@ -231,7 +232,7 @@ export default function Lancamentos({
                     <td className="p-3 whitespace-nowrap tabular-nums">
                       {fmtData(l.status === 'pago' ? l.data_pagamento : l.data_vencimento)}
                       {l.vencimento_estimado && aberto(l) && <div className="text-[10.5px] text-[color:var(--rbr-muted)]">estimado</div>}
-                      {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{l.dias_atraso} dia(s) de atraso</div>}
+                      {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{plural(l.dias_atraso ?? 0, 'dia', 'dias')} de atraso</div>}
                     </td>
                     <td className="p-3 min-w-[140px]">
                       <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>

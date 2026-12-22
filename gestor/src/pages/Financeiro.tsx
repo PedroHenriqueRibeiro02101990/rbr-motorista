@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { carregarApoio, erroMsg, type Apoio } from '../lib/financeiro'
-import PainelPendencias from '../components/PainelPendencias'
 import { Aviso, Carregando } from '../components/financeiro/ui'
 
 const VisaoGeral = lazy(() => import('../components/financeiro/VisaoGeral'))
@@ -11,6 +10,7 @@ const Documentos = lazy(() => import('../components/financeiro/Documentos'))
 const Conciliacao = lazy(() => import('../components/financeiro/Conciliacao'))
 const Resultado = lazy(() => import('../components/financeiro/Resultado'))
 const Configuracoes = lazy(() => import('../components/financeiro/Configuracoes'))
+const NotasParceiros = lazy(() => import('./NotasParceiros'))
 const InssRetido = lazy(() => import('../components/financeiro/InssRetido'))
 
 const ABAS = [
@@ -19,6 +19,7 @@ const ABAS = [
   { id: 'pagar', label: 'A pagar' },
   { id: 'faturas', label: 'Faturas' },
   { id: 'documentos', label: 'Notas e boletos' },
+  { id: 'parceiros', label: 'Notas dos parceiros' },
   { id: 'conciliacao', label: 'Conciliação' },
   { id: 'resultado', label: 'Resultado' },
   { id: 'inss', label: 'INSS retido' },
@@ -69,8 +70,6 @@ export default function Financeiro() {
         <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Financeiro</h1>
       </div>
 
-      <PainelPendencias modulo="financeiro" recarregarKey={versao} />
-
       <nav className="-mx-1 overflow-x-auto" aria-label="Seções do financeiro">
         <div className="flex gap-1 px-1 border-b min-w-max" style={{ borderColor: 'var(--rbr-border)' }}>
           {ABAS.map((a) => {
@@ -111,6 +110,7 @@ export default function Financeiro() {
           {aba === 'documentos' && <Documentos versao={versao} apoio={apoio} onMudou={mudou} filtroInicial={filtro} />}
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'resultado' && <Resultado versao={versao} />}
+          {aba === 'parceiros' && <NotasParceiros />}
           {aba === 'inss' && <InssRetido />}
           {aba === 'config' && <Configuracoes versao={versao} apoio={apoio} onMudou={mudou} />}
         </Suspense>

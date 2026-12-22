@@ -39,9 +39,8 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       id: 'fiscal',
       label: 'Fiscal',
       itens: [
-        { to: '/fiscal', label: 'Emitir' },
-        { to: '/saude-fiscal', label: 'Saúde fiscal' },
-        { to: '/fiscal?parametros=1', label: 'Parâmetros' },
+        // Decisão do Pedro (22/12): Saúde fiscal e parâmetros saem do menu e ficam em Configurações (engrenagem).
+        { to: '/fiscal', label: 'Fiscal' },
       ],
     },
     {
@@ -49,7 +48,7 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
       label: 'Financeiro',
       itens: [
         { to: '/financeiro', label: 'Financeiro' },
-        { to: '/notas-parceiros', label: 'Notas parceiros' },
+        // Notas dos parceiros virou uma aba do Financeiro.
       ],
     },
     {
@@ -88,7 +87,7 @@ export function itemAtivo(to: string, pathname: string, search: string): boolean
   return true
 }
 
-// Qual item do grupo acende: o mais específico (com filtro) ganha do genérico (/fiscal vs /fiscal?parametros=1).
+// Qual item do grupo acende: o mais específico (com filtro) ganha do genérico (/quadros?q=comercial&vista=lista vs /quadros?q=comercial).
 export function itemAtivoDoGrupo(g: GrupoMenu, pathname: string, search: string): ItemMenu | null {
   const ativos = g.itens.filter((i) => itemAtivo(i.to, pathname, search) || (i.tambem ?? []).some((t) => itemAtivo(t, pathname, search)))
   if (ativos.length === 0) return null

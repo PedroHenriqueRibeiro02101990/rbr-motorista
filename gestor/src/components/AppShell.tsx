@@ -6,6 +6,7 @@ import { IconLogOut } from '@rbr/shared/icons'
 import { initials } from '@rbr/shared/format'
 import { IconSearch, IconAlertTriangle } from '../icons-local'
 import ToastHost from './ToastHost'
+import { ajudaDaTela } from '../lib/ajudaPorTela'
 import AjudaFlutuante from '@rbr/shared/AjudaFlutuante'
 import { BiometriaToggle } from '@rbr/shared/biometria'
 import { montarMenu, itemAtivoDoGrupo } from '../lib/menuGrupos'
@@ -193,7 +194,7 @@ export default function AppShell({
       <main className="flex-1 w-full max-w-[1480px] mx-auto px-3 py-3 md:px-5 md:py-4 min-w-0">{children}</main>
 
       <ToastHost />
-      <div data-ajuda><AjudaFlutuante app="gestor" /></div>
+      <div data-ajuda><AjudaFlutuante app="gestor" tela={ajudaDaTela(pathname)} discreto /></div>
     </div>
   )
 }

@@ -1645,7 +1645,7 @@ function FichaAssessoria({ d, assessoria }: { d: DetalheOperacao; assessoria: As
         </div>
       )}
       {!assessoria.whatsapp && !assessoria.email && (
-        <div className="text-[11px] text-[color:var(--rbr-muted)]">Cadastre o WhatsApp/e-mail da assessoria em “Dados de emissão”, no topo da página.</div>
+        <div className="text-[11px] text-[color:var(--rbr-muted)]">Cadastre o WhatsApp/e-mail da assessoria em Configurações → Dados de emissão.</div>
       )}
       <div className="flex gap-2 flex-wrap">
         <button type="button" onClick={() => void whatsapp()} className="text-xs font-bold px-3.5 py-2 rounded-lg" style={{ background: '#1F8F4E', color: '#fff' }}>

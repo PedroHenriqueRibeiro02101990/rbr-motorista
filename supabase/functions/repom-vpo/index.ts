@@ -6,10 +6,9 @@
 // valor acima de REPOM_VALOR_MAXIMO_OPERACAO (padrão 3000) = 422 sem chamar a Repom; limite diário global REPOM_LIMITE_DIARIO (padrão 100) = 429.
 // Emissão: estado gravado ANTES ("enviado"); timeout/5xx NUNCA reenvia, confere antes; homologação (qa) nunca libera MDF-e em produção.
 // Esta função NÃO substitui o nspedagio-vpo (a demonstração e o provedor padrão continuam nele).
-import { servir } from "../_shared/repomEdge.ts";
+import { gravarNaEsteira, servir } from "../_shared/repomEdge.ts";
 import { criarRepomVprClient } from "../_shared/repomVprClient.ts";
 import { efeitoEmOperacaoCiotVpo, fluxoVpo, type EntradaVpo } from "../_shared/repomFluxos.ts";
-import { admin } from "../_shared/repomEdge.ts";
 
 servir("vpo", async (corpo, ctx) => {
   const s = ctx.segredo;
@@ -25,12 +24,6 @@ servir("vpo", async (corpo, ctx) => {
   const saida = await fluxoVpo(entrada, vpr, ctx.deps);
   // O IDVPO e o valor do vale vêm SÓ da conta 9501 (aqui) e vão para operacao_ciot_vpo (origem: api); o CIOT do Frete (9520) apenas referencia o número.
   // Só em produção: o vale de QA nunca vira dado da operação (o MDF-e leria um vale que não vale).
-  const efeito = ctx.ambiente === "prd" && entrada.operacao_id ? efeitoEmOperacaoCiotVpo(entrada.acao, saida) : null;
-  if (efeito) {
-    const campos = "gravar" in efeito ? efeito.gravar : { vpo_idvpo: null, vpo_valor: null };
-    const { data: existe } = await admin.from("operacao_ciot_vpo").select("id").eq("operacao_id", entrada.operacao_id!).maybeSingle();
-    if (existe) await admin.from("operacao_ciot_vpo").update(campos).eq("id", existe.id);
-    else if ("gravar" in efeito) await admin.from("operacao_ciot_vpo").insert({ operacao_id: entrada.operacao_id!, origem: "api", ...campos });
-  }
+  if (ctx.ambiente === "prd" && entrada.operacao_id) await gravarNaEsteira(entrada.operacao_id, efeitoEmOperacaoCiotVpo(entrada.acao, saida), "vpo_idvpo", { vpo_idvpo: null, vpo_valor: null });
   return saida;
 });

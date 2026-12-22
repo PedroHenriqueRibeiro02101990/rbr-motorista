@@ -1,5 +1,5 @@
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import RegrasFiscais, { type RegraFiscal } from '../components/operacao/RegrasFiscais'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
@@ -12,8 +12,9 @@ import EsteiraEmissao, { DesfazerEPrazos, TrocaMotoristaVeiculo } from '../compo
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mostrarToast, tituloOperacao } from '../lib/toast'
 import { mensagemClara } from '../lib/mensagemClara'
-import ParametrosFiscaisPanel from '../components/operacao/ParametrosFiscaisPanel'
-import PainelPendencias from '../components/PainelPendencias'
+import { plural } from '../lib/plural'
+import { JA_COLETOU } from '../lib/situacaoCarga'
+import { CelulaColeta, DocsSaida } from '../components/operacao/CelulasCarga'
 import { estiloDeteccao, rotuloDocumento } from '@rbr/shared/DocumentoCliente'
 import ConferenciaEmissaoModal, { type TipoConferencia } from '../components/operacao/ConferenciaEmissaoModal'
 import NfesCliente from '../components/operacao/NfesCliente'
@@ -710,7 +711,47 @@ export default function Fiscal() {
   const filaDe = (o: OperacaoEnriquecida) => posicoes ? filaDoFiscal(o.status as string, posicoes.get(o.id)?.pos ?? null) : null
   const contFiscal = (f: FilaFiscal) => lista.filter((o) => filaDe(o) === f).length
   const opAbertaId = params.get('op')
+  // Quem o Fiscal resolve vem primeiro; o que espera a Operação e o que terminou ficam no fim.
+  const ORDEM_FILA: FilaFiscal[] = ['erro', 'prontas', 'emissao', 'baixa', 'devolvidas', 'operacao', 'concluidas']
+  const ordemFila = (o: OperacaoEnriquecida) => { const f = filaDe(o); return f ? ORDEM_FILA.indexOf(f) : ORDEM_FILA.length }
   const listaFiscal = lista.filter((o) => o.id !== opAbertaId && (filaFiscal === null || filaDe(o) === filaFiscal))
+    .sort((a, b) => ordemFila(a) - ordemFila(b))
+  // Duas vistas da mesma fila, como em Operações: Lista (padrão) ou Quadro.
+  const emQuadro = params.get('vista') === 'quadro'
+  const verComo = (v: 'lista' | 'quadro') => setParams((p) => { const n = new URLSearchParams(p); if (v === 'quadro') n.set('vista', v); else n.delete('vista'); return n }, { replace: true })
+  const abrirNoFiscal = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('op', id); return n }, { replace: true })
+  const [nomesMotoristas, setNomesMotoristas] = useState<Map<string, string>>(new Map())
+  useEffect(() => {
+    const ids = [...new Set((operacoes ?? []).map((o) => o.pessoa_alocada_id).filter((x): x is string => !!x))]
+    if (ids.length) void supabase.from('pessoas').select('id, nome').in('id', ids).then(({ data }) => setNomesMotoristas(new Map((data ?? []).map((x) => [x.id, x.nome ?? '']))))
+  }, [operacoes])
+  // O que importa para quem emite: a próxima ação, os documentos pelo nome e para quando é.
+  function dadosFiscal(o: OperacaoEnriquecida) {
+    const p = posicoes?.get(o.id), pos = p?.pos ?? null, fila = filaDe(o)
+    const docs = docsPorOperacao.get(o.id) ?? []
+    const NOME: Record<string, string> = { cte: 'CT-e', vpo: 'Vale-pedágio', ciot: 'CIOT', mdfe: 'MDF-e' }
+    const erros = fila === 'erro' ? docs.filter((d) => d.status === 'erro' || d.status === 'bloqueado').map((d) => NOME[d.tipo] ?? '') : []
+    const carregando = pos?.coluna === 'carregando'
+    const [fazer, cor] =
+      fila === 'erro' ? [pos?.travado ? `${pos.travado.motivo} · com ${pos.travado.dono}` : 'Documento com erro', '#b42318']
+      : fila === 'prontas' ? [carregando ? 'Urgente: o motorista já está carregando' : 'Pronta para emitir', carregando ? '#b42318' : 'var(--ac-texto)']
+      : fila === 'emissao' ? [`${carregando ? 'Urgente, já está carregando. ' : ''}Falta emitir: ${pos?.faltam.join(', ')}`, carregando ? '#b42318' : 'var(--ac-texto)']
+      : fila === 'baixa' ? ['Encerrar o MDF-e', 'var(--ac-texto)']
+      : fila === 'devolvidas' ? ['Devolvida à Operação', '#8a5a00']
+      : fila === 'operacao' ? [`Esperando a Operação: ${(pos?.faltam.length ? pos.faltam.join(', ') : 'motorista').toLowerCase()}`, 'var(--mudo)']
+      : [pos?.retomar ? 'Emitida, voltou para a Operação' : 'Concluída', '#1a6b3c']
+    const mostraDocs = !!pos && (['prontas', 'emissao', 'erro'].includes(fila ?? '') || pos.retomar)
+    return {
+      fazer, cor, agir: fila === 'prontas' || fila === 'emissao', motorista: nomesMotoristas.get(o.pessoa_alocada_id ?? '') ?? null, placa: p?.placa ?? 'sem veículo', jaColetou: pos ? JA_COLETOU.has(pos.coluna) : true,
+      docs: mostraDocs ? <DocsSaida faltam={pos.faltam} erros={erros} /> : null,
+    }
+  }
+  const cargaFiscal = (o: OperacaoEnriquecida) => (
+    <span className="block min-w-0">
+      <b className="block text-[14px] truncate" style={{ color: 'var(--tinta)' }}>{o.clienteNome ?? 'Cliente a confirmar'}<span className="ml-1.5 text-[12px] font-normal" style={{ color: 'var(--mudo)' }}>{numeroDe(o.id)}{o.eh_teste ? ' · teste' : ''}</span></b>
+      <span className="block text-[13px] truncate" style={{ color: 'var(--mudo)' }}>{o.cidadeOrigem ?? '?'}/{o.ufOrigem ?? '?'} → {o.cidadeDestino ?? '?'}/{o.ufDestino ?? '?'}</span>
+    </span>
+  )
 
   // Painel do Fiscal: /fiscal?op=<id> abre a operação por cima da lista (mesmo padrão do painel da Operação).
   const opAberta = opAbertaId ? lista.find((o) => o.id === opAbertaId) ?? null : null
@@ -1471,17 +1512,18 @@ export default function Fiscal() {
           <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Fiscal</h1>
           {!loading && (
             <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
-              <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas')} operações prontas para emitir.</b> Abra uma para conferir o pré-voo e emitir.
+              <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas') === 0 ? 'Nenhuma carga esperando emissão.' : plural(contFiscal('prontas'), 'carga pronta para emitir.', 'cargas prontas para emitir.')}</b>
             </div>
           )}
         </div>
-        <div className="flex p-1 rounded-xl" style={{ background: '#eceef2' }} role="group" aria-label="Etapa do serviço">
-          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: 'var(--mudo)' }}>Cotação</Link>
-          <Link to="/operacoes" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: 'var(--mudo)' }}>Operação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 3px rgba(31,36,48,.14)' }} aria-current="page">Fiscal</span>
+        <div className="flex p-1 rounded-xl bg-white border" style={{ borderColor: 'var(--linha)' }} role="group" aria-label="Ver como">
+          {(['quadro', 'lista'] as const).map((v) => {
+            const on = (v === 'quadro') === emQuadro
+            return <button key={v} type="button" aria-pressed={on} onClick={() => verComo(v)} className="text-[13px] font-semibold px-3.5 py-1.5 rounded-lg" style={on ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)' } : { color: 'var(--mudo)' }}>{v === 'quadro' ? 'Quadro' : 'Lista'}</button>
+          })}
         </div>
       </div>
-      <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal">
+      <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal" hidden={emQuadro}>
         {FILAS_FISCAL.map((f) => (
           <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
             {f.rotulo} · {contFiscal(f.id)}
@@ -1490,14 +1532,8 @@ export default function Fiscal() {
         <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
           Todas · {lista.length}
         </button>
-        <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white opacity-50 cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)' }}>Cancelamentos</button>
       </div>
 
-      <details className="text-xs"><summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>O que fazer agora (pendências do fiscal)</summary><div className="mt-3"><PainelPendencias modulo="fiscal" /></div></details>
-
-      <div id="parametros-fiscais" ref={(el) => { if (el && params.get('parametros')) el.scrollIntoView({ block: 'start' }) }}>
-        {params.get('parametros') ? <ParametrosFiscaisPanel /> : null}
-      </div>
       {evento && (
         <EventoFiscalModal
           operacaoId={evento.op.id}
@@ -1587,74 +1623,56 @@ export default function Fiscal() {
         </div>
       )}
 
-      <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--rbr-border)' }} hidden={loading || listaFiscal.length === 0}>
-        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[10px] font-extrabold tracking-[0.08em] uppercase" style={{ background: '#f7f8fc', color: 'var(--rbr-muted)' }}>
-          <span className="flex-1">Operação e rota</span>
-          <span className="w-[170px] flex-shrink-0">Gerou / alocou</span>
-          <span className="w-[150px] flex-shrink-0">Coleta</span>
-          <span className="w-[170px] flex-shrink-0">Documentos</span>
-          <span className="w-[80px] flex-shrink-0" />
-        </div>
-        {!loading &&
-          listaFiscal.map((o, i) => {
-            const docs = docsPorOperacao.get(o.id) ?? []
-            const pos = posicoes?.get(o.id)?.pos ?? null
-            const emitidos = pos?.fiscalConcluidas ?? 4
-            const fila = filaDe(o)
-            const problema = docs.some((d) => d.status === 'erro' || d.status === 'bloqueado')
+      {!emQuadro && !loading && listaFiscal.length > 0 && (
+        <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--linha)' }}>
+          <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[12px] font-semibold" style={{ background: '#f7f8fa', color: 'var(--mudo)' }}>
+            <span className="flex-1">Carga</span>
+            <span className="w-[210px] flex-shrink-0">O que fazer</span>
+            <span className="w-[230px] flex-shrink-0">Documentos</span>
+            <span className="w-[130px] flex-shrink-0">Coleta</span>
+            <span className="w-[140px] flex-shrink-0">Motorista</span>
+            <span className="w-[80px] flex-shrink-0" />
+          </div>
+          {listaFiscal.map((o, i) => {
+            const d = dadosFiscal(o)
             return (
-              <div key={o.id} className="px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3" style={{ borderTop: i ? '1px solid #eef0f5' : undefined, background: problema ? '#fff7f6' : undefined }}>
-                <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-extrabold truncate">
-                    {o.clienteNome ?? 'Cliente a confirmar'} <span className="font-mono text-[11px] font-normal text-[color:var(--rbr-muted)]">{numeroDe(o.id)}</span>
-                    {o.eh_teste && <span className="ml-2 text-[10px] font-bold uppercase" style={{ color: 'var(--rbr-danger)' }}>teste</span>}
-                  </div>
-                  <div className="text-[12px] truncate" style={{ color: 'var(--rbr-muted)' }}>
-                    {o.cidadeOrigem ?? '?'}/{o.ufOrigem ?? '?'} → {o.cidadeDestino ?? '?'}/{o.ufDestino ?? '?'}
-                  </div>
-                </div>
-                <div className="md:w-[170px] flex-shrink-0">
-                  <span className="text-[11px]" style={{ color: 'var(--rbr-muted)' }} title="Ainda não disponível: a operação não guarda quem a gerou nem quem a alocou">—</span>
-                </div>
-                <div className="md:w-[150px] flex-shrink-0 text-[13px] font-bold">{o.coleta_prevista ? formatDateTime(o.coleta_prevista) : '—'}</div>
-                <div className="md:w-[170px] flex-shrink-0 text-[11px] font-bold">
-                  {problema ? (
-                    <span className="rounded-full px-2.5 py-1" style={{ background: '#fbe3e1', color: '#b42318' }}>✕ bloqueio</span>
-                  ) : fila === 'prontas' ? (
-                    <span className="rounded-full px-2.5 py-1" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{pos?.coluna === 'carregando' ? 'urgente: já está carregando' : 'pronta para emitir'}</span>
-                  ) : fila === 'operacao' ? (
-                    <span style={{ color: 'var(--mudo)' }}>Falta: {pos?.faltam.length ? pos.faltam.join(', ').toLowerCase() : 'alocar o motorista'}</span>
-                  ) : fila === 'baixa' ? (
-                    <span className="rounded-full px-2.5 py-1" style={{ background: '#fff0d6', color: '#7a5200' }}>encerrar MDF-e</span>
-                  ) : fila === 'concluidas' ? (
-                    <span className="rounded-full px-2.5 py-1" style={{ background: '#d6ecdf', color: '#1a6b3c' }}>✓ {pos?.retomar ? 'voltou à Operação' : 'concluída'}</span>
-                  ) : (
-                    <span style={{ color: 'var(--rbr-muted)' }}>{emitidos} de 4 emitidos</span>
-                  )}
-                </div>
-                <div className="md:w-[80px] flex-shrink-0 md:text-right">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setParams(
-                        (prev) => {
-                          const n = new URLSearchParams(prev)
-                          n.set('op', o.id)
-                          return n
-                        },
-                        { replace: true },
-                      )
-                    }
-                    className="text-[12px] font-bold px-4 py-1.5 rounded-[10px]"
-                    style={fila === 'prontas' || fila === 'emissao' || fila === 'baixa' ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}
-                  >
-                    Abrir
-                  </button>
-                </div>
-              </div>
+              <button key={o.id} type="button" onClick={() => abrirNoFiscal(o.id)} className="w-full text-left px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3 hover:bg-[#fafbfc]" style={{ borderTop: i ? '1px solid #eef0f5' : undefined }}>
+                <span className="min-w-0 w-full md:w-auto md:flex-1">{cargaFiscal(o)}</span>
+                <span className="md:w-[210px] flex-shrink-0 text-[13px] font-semibold leading-snug" style={{ color: d.cor }}>{d.fazer}</span>
+                <span className="md:w-[230px] flex-shrink-0">{d.docs}</span>
+                <span className="md:w-[130px] flex-shrink-0"><CelulaColeta data={o.coleta_prevista} jaColetou={d.jaColetou} /></span>
+                <span className="md:w-[140px] flex-shrink-0 text-[13px] min-w-0">{d.motorista ? <><span className="block truncate">{d.motorista}</span><span className="block text-[12px]" style={{ color: 'var(--mudo)' }}>{d.placa}</span></> : <span className="hidden md:inline" style={{ color: 'var(--mudo)' }}>—</span>}</span>
+                <span className="md:w-[80px] flex-shrink-0 md:text-right"><span className="inline-block text-[12px] font-semibold px-3.5 py-1.5 rounded-[10px] border" style={d.agir ? { background: 'var(--ac)', borderColor: 'var(--ac)', color: '#fff' } : { background: '#fff', borderColor: 'var(--linha)', color: 'var(--tinta)' }}>{d.agir ? 'Emitir' : 'Abrir'}</span></span>
+              </button>
             )
           })}
-      </div>
+        </div>
+      )}
+      {emQuadro && !loading && (
+        <div className="flex gap-2.5 overflow-x-auto pb-2 items-start rbr-sem-barra">
+          {FILAS_FISCAL.filter((f) => f.id !== 'devolvidas' || contFiscal('devolvidas') > 0).map((f) => {
+            const doCol = lista.filter((o) => filaDe(o) === f.id)
+            return (
+              <section key={f.id} className="w-[250px] flex-shrink-0 xl:flex-1 xl:w-auto xl:min-w-[180px] rounded-2xl p-2 flex flex-col gap-2" style={{ background: '#f0f2f5' }} aria-label={f.rotulo}>
+                <h2 className="px-1.5 pt-1 text-[13px] font-semibold flex justify-between gap-2" style={{ color: 'var(--tinta)' }}>{f.rotulo}<span style={{ color: 'var(--mudo)' }}>{doCol.length}</span></h2>
+                {doCol.slice(0, 8).map((o) => {
+                  const d = dadosFiscal(o)
+                  return (
+                    <button key={o.id} type="button" onClick={() => abrirNoFiscal(o.id)} className="text-left bg-white rounded-xl px-3 py-2.5 flex flex-col gap-1.5 border border-[#d9dee7] shadow-[0_1px_2px_rgba(31,36,48,.06),0_4px_10px_rgba(31,36,48,.08)] hover:shadow-[0_2px_4px_rgba(31,36,48,.08),0_10px_20px_rgba(31,36,48,.14)] transition-shadow">
+                      {cargaFiscal(o)}
+                      {d.fazer !== f.rotulo && <span className="text-[12px] font-semibold leading-snug" style={{ color: d.cor }}>{d.fazer}</span>}
+                      {d.docs}
+                      <CelulaColeta data={o.coleta_prevista} jaColetou={d.jaColetou} />
+                    </button>
+                  )
+                })}
+                {doCol.length > 8 && <button type="button" onClick={() => { setFilaFiscal(f.id); verComo('lista') }} className="text-[12px] font-semibold py-1" style={{ color: 'var(--ac-texto)' }}>Ver mais {doCol.length - 8}</button>}
+                {doCol.length === 0 && <span className="px-1.5 pb-1 text-[12px]" style={{ color: 'var(--mudo)' }}>Nada aqui</span>}
+              </section>
+            )
+          })}
+        </div>
+      )}
 
       {!loading && opAbertaId && !opAberta && (
         <div className="text-xs rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 flex-wrap" style={{ background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' }}>

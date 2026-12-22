@@ -51,10 +51,16 @@ test('item com filtro só acende quando o filtro bate', () => {
   assert.equal(itemAtivo('/operacoes', '/operacoes/lote/x', ''), true)
 })
 
-test('no Fiscal, Parâmetros ganha de Emitir quando o filtro está na barra', () => {
-  const fiscal = montarMenu('gestor_rbr').find((g) => g.id === 'fiscal')!
-  assert.equal(itemAtivoDoGrupo(fiscal, '/fiscal', '?parametros=1')?.label, 'Parâmetros')
-  assert.equal(itemAtivoDoGrupo(fiscal, '/fiscal', '')?.label, 'Emitir')
+test('Fiscal e Financeiro têm uma tela só: Saúde fiscal e parâmetros em Configurações, notas dos parceiros numa aba', () => {
+  const itens = (id: string) => montarMenu('gestor_rbr').find((g) => g.id === id)!.itens.map((i) => i.to)
+  assert.deepEqual(itens('fiscal'), ['/fiscal'])
+  assert.deepEqual(itens('financeiro'), ['/financeiro'])
+})
+
+test('Cotações ganha de Quadro quando o filtro de lista está na barra', () => {
+  const comercial = montarMenu('gestor_rbr').find((g) => g.id === 'comercial')!
+  assert.equal(itemAtivoDoGrupo(comercial, '/quadros', '?q=comercial&vista=lista')?.label, 'Cotações')
+  assert.equal(itemAtivoDoGrupo(comercial, '/quadros', '?q=comercial')?.label, 'Quadro')
 })
 
 test('Comercial = Quadro, Cotações, Relatório (Clientes saiu do menu); só quem usa cotação o vê', () => {

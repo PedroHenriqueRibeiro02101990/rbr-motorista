@@ -1,5 +1,7 @@
 @import "tailwindcss";
 @import "@rbr/shared/theme.css";
+/* Sem cor declarada, a linha entre itens (divide-y) saía da cor do texto. */
+@layer base { *, ::before, ::after { border-color: var(--linha, #e6e8ec); } }
 /* shared/ fica fora do src/: sem isto o Tailwind não gera as classes usadas só lá (ex.: AuthTelas) */
 @source "../../shared";
 

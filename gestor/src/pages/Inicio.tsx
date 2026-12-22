@@ -8,6 +8,8 @@ import { COR_SINAL, type CargaMapa, type MotoristaMapa } from '../components/map
 import { DetalheMotorista, DetalheViagem } from '../components/inicio/DetalheViagem'
 import { haQuanto, previsaoChegada } from '../components/inicio/util'
 import InicioFuncao from './InicioFuncao'
+import { separarEntrada } from '../lib/comercialCaixa'
+import { listar as listarCaixa } from '../lib/comercialCaixaDb'
 import CargasParadas from '../components/operacao/CargasParadas'
 import RetornosDoDia from '../components/inicio/RetornosDoDia'
 import { blocosDaFuncao, funcaoInicial, type FuncaoInicio } from '../lib/inicioPorFuncao'
@@ -123,9 +125,9 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
     setErro(p.error?.message ?? m.error?.message ?? null)
     if (!p.error) setPainel(p.data as unknown as Painel)
     if (!m.error) {
-      const d = m.data as unknown as { cargas: CargaMapa[]; motoristas: MotoristaMapa[] }
-      setCargas(d.cargas ?? [])
-      setMotoristas(d.motoristas ?? [])
+      const d = m.data as unknown as { cargas?: CargaMapa[]; motoristas?: MotoristaMapa[] } | null
+      setCargas(d?.cargas ?? [])
+      setMotoristas(d?.motoristas ?? [])
     }
   }, [])
 
@@ -239,10 +241,21 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
   const conversao = com?.cotacoes_mes ? Math.round((n(com.convertidas_mes) / n(com.cotacoes_mes)) * 100) : null
   const semViagens = carregado && viagens.length === 0
 
-  // "Agora": o que precisa de uma pessoa, tirado dos dados reais (sem motorista, sem sinal, avisos não lidos).
-  const semMotorista = cargas.filter((c) => c.status === 'alocando_motorista')
+  // O que precisa de uma pessoa, tirado dos dados reais. Só diz "nada" depois de conferir tudo: cargas paradas, retornos da
+  // Prospecção, conversas esperando resposta, viagens sem sinal e avisos não lidos.
+  const [paradas, setParadas] = useState<number | 'erro' | null>(null)
+  const [retornos, setRetornos] = useState(0)
+  const [conversas, setConversas] = useState(0)
+  useEffect(() => {
+    if (!blocos.comercial) return
+    let vivo = true
+    void listarCaixa('entrada', '').then((l) => { if (vivo) setConversas(separarEntrada(l.itens).primeiro.length) }, () => {}) // sem acesso às Conversas: não conta
+    return () => { vivo = false }
+  }, [blocos.comercial])
   const semSinal = viagens.filter((c) => c.sinal === 'alerta')
-  const precisam = semMotorista.length + semSinal.length + (naoLidos > 0 ? 1 : 0)
+  const precisamAqui = semSinal.length + (naoLidos > 0 ? 1 : 0)
+  const precisam = precisamAqui + (typeof paradas === 'number' ? paradas : 0) + retornos + conversas
+  const conferido = carregado && paradas !== null
   const hora = new Date().getHours()
   const saudacao = hora < 12 ? 'Bom dia' : hora < 18 ? 'Boa tarde' : 'Boa noite'
   const primeiroNome = (nome ?? '').split(' ')[0]
@@ -305,9 +318,9 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
             {primeiroNome ? `, ${primeiroNome}` : ''}
           </h1>
           <div className="text-[13px] mt-1.5" style={{ color: 'var(--mudo)' }}>
-            {carregado ? (
+            {conferido ? (
               <>
-                <b style={{ color: 'var(--rbr-navy-dark)' }}>{precisam === 0 ? 'Nada precisa de você agora.' : precisam === 1 ? '1 coisa precisa de você.' : `${precisam} coisas precisam de você.`}</b>
+                <b style={{ color: 'var(--rbr-navy-dark)' }}>{precisam === 0 ? (paradas === 'erro' ? 'Não consegui conferir as cargas agora.' : 'Nada precisa de você agora.') : precisam === 1 ? '1 coisa precisa de você.' : `${precisam} coisas precisam de você.`}</b>
                 {destaque ? ` ${destaque}` : painel ? ` Atualizado ${haQuanto(painel.gerado_em)}.` : ''}
               </>
             ) : (
@@ -323,8 +336,13 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
         </div>
       </div>
 
-      {blocos.comercial && <RetornosDoDia />}
-      <CargasParadas />
+      <CargasParadas onTotal={setParadas} />
+      {blocos.comercial && conversas > 0 && (
+        <Link to="/conversas" className="bg-white border rounded-2xl px-4 py-3 flex items-center justify-between gap-3 text-[14px] font-semibold hover:bg-[#fafbfc]" style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>
+          {conversas === 1 ? '1 cliente esperando resposta' : `${conversas} clientes esperando resposta`}<span style={{ color: 'var(--ac-texto)' }} className="text-[13px]">Responder</span>
+        </Link>
+      )}
+      {blocos.comercial && <RetornosDoDia onTotal={setRetornos} />}
 
       {blocos.atalhos.length > 0 && (
         <div className="flex gap-2 flex-wrap">
@@ -477,10 +495,10 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
               <div className="flex-1 min-h-0 overflow-y-auto">
                 {!carregado ? (
                   <div className="text-sm text-[color:var(--rbr-muted)] py-8 text-center">Carregando…</div>
-                ) : precisam === 0 ? (
+                ) : precisamAqui === 0 ? (
                   <div className="flex flex-col items-center justify-center text-center gap-1 py-12 px-6">
-                    <div className="text-sm font-semibold text-[color:var(--rbr-navy-dark)]">Tudo em ordem agora</div>
-                    <div className="text-xs text-[color:var(--rbr-muted)]">Quando algo precisar de você, aparece aqui.</div>
+                    <div className="text-sm font-semibold text-[color:var(--rbr-navy-dark)]">Nenhuma viagem sem sinal</div>
+                    <div className="text-xs text-[color:var(--rbr-muted)]">Viagem sem sinal e aviso novo aparecem aqui.</div>
                   </div>
                 ) : (
                   <>
@@ -497,20 +515,6 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                         <button type="button" onClick={() => setSel({ tipo: 'viagem', id: c.id })} className={botao} style={{ background: 'var(--rbr-navy)' }}>
                           Abrir serviço
                         </button>
-                      </div>
-                    ))}
-                    {semMotorista.map((c) => (
-                      <div key={`m-${c.id}`} className="px-5 py-3 flex flex-col gap-1" style={{ borderTop: '1px solid #eef0f5' }}>
-                        <div className="flex items-center gap-2 text-[14px] font-extrabold">
-                          <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: COR_SINAL.alerta }} />
-                          Sem motorista alocado
-                        </div>
-                        <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
-                          {c.origem} → {c.destino}
-                        </div>
-                        <Link to="/operacoes" className={botao} style={{ background: 'var(--rbr-navy)' }}>
-                          Escolher motorista
-                        </Link>
                       </div>
                     ))}
                     {naoLidos > 0 && (

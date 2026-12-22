@@ -3,12 +3,24 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { db } from './prospeccaoDb'
 import { mensagemClara } from './mensagemClara'
 import { avisarMudanca } from './aoVivo'
-import type { AnexoCaixa, Classe, Escrita, Lista, MsgAberta, Pasta, ResumoIa } from './comercialCaixa'
+import type { Cadastro, AnexoCaixa, Classe, Escrita, Lista, MsgAberta, Pasta, ResumoIa } from './comercialCaixa'
 
 async function rpc<T>(nome: string, args: Record<string, unknown> = {}): Promise<T> {
   const { data, error } = await db.rpc(nome, args)
   if (error) throw new Error(/could not find the function|schema cache/i.test(error.message) ? 'A caixa de e-mail ainda não foi ligada no banco.' : error.message)
   return data as T
+}
+/** O remetente já é cliente? Procura pelo CNPJ e pelo e-mail do cadastro. `undefined` = não deu para conferir. */
+export async function buscarCadastro(cnpj: string | null, email: string | null): Promise<Cadastro | undefined> {
+  const d = (cnpj ?? '').replace(/\D/g, '')
+  const base = () => supabase.from('clientes').select('id, razao_social, nome_fantasia').is('deleted_at', null).limit(1)
+  const r = await Promise.all([
+    d.length === 14 ? base().in('cnpj', [d, d.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')]) : null,
+    email ? base().ilike('email', email.replace(/[%_\\]/g, '\\$&')) : null,
+  ])
+  if (r.some((x) => x?.error)) return undefined
+  const c = r.flatMap((x) => x?.data ?? [])[0]
+  return c ? { id: c.id, nome: c.nome_fantasia || c.razao_social || 'Cliente' } : null
 }
 export const listar = (pasta: Pasta, busca: string) => rpc<Lista>('comercial_caixa_listar', { p_pasta: pasta, p_busca: busca || null })
 export const abrir = (id: string) => rpc<MsgAberta>('comercial_caixa_abrir', { p_id: id })

@@ -31,6 +31,8 @@ export type PropsPainelRepom = {
   desligada: boolean
   ambiente: string | null
   demo?: boolean
+  /** só um dos dois documentos, sem esteira e sem cabeçalho: a aba Fiscal já tem os dela */
+  so?: 'vpo' | 'ciot'
   resolvido: ResolvidoRepom
   extra?: { tipoCarga?: string | null; cte?: string | null }
   ciot: PropsBloco
@@ -153,7 +155,8 @@ function Acoes({ b, desligada, dados }: { b: PropsBloco; desligada: boolean; dad
 }
 
 export default function PainelRepom(p: PropsPainelRepom) {
-  const [aba, setAba] = useState<'vpo' | 'ciot'>('vpo')
+  const [abaLocal, setAba] = useState<'vpo' | 'ciot'>('vpo')
+  const aba = p.so ?? abaLocal
   const linhasVpo = useMemo(() => linhasValeRepom(p.dados, p.resolvido, p.vpo.valor), [p.dados, p.resolvido, p.vpo.valor])
   const linhasCiot = useMemo(() => linhasCiotRepom(p.dados, p.resolvido, p.extra), [p.dados, p.resolvido, p.extra])
   const concluidos = [p.vpo.registro, p.ciot.registro].filter((r) => r?.estado === 'emitido').length
@@ -167,6 +170,26 @@ export default function PainelRepom(p: PropsPainelRepom) {
   const rota = p.dados.rota.origem && p.dados.rota.destino ? `${p.dados.rota.origem} → ${p.dados.rota.destino}` : 'rota não informada'
   const veic = p.dados.veiculos.length ? p.dados.veiculos.map((v) => v.placa).join(' + ') : 'veículos não informados'
   const bloco = aba === 'vpo' ? p.vpo : p.ciot
+  const corpo = (
+      <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-stretch" data-aba={aba}>
+        <section className="rounded-xl border p-3.5 flex flex-col gap-3 bg-white min-w-0" style={borda}>
+          <h4 className={tituloSecao}>O que enviamos e de onde vem</h4>
+          <TabelaDados linhas={aba === 'vpo' ? linhasVpo : linhasCiot} />
+          <div className="text-[11px] text-[color:var(--rbr-muted)] mt-auto border-t pt-2.5" style={borda}>Tudo é puxado sozinho da operação, dos cadastros e da consulta de rota da Repom. Nada é digitado aqui.</div>
+        </section>
+        <Acoes key={aba} b={bloco} desligada={p.desligada} dados={p.dados} />
+      </div>
+  )
+  if (p.so) {
+    return (
+      <div className="flex flex-col gap-3 text-[13px]" data-cartao="repom">
+        <div className="rounded-xl px-3.5 py-2.5 text-[13px]" style={p.desligada ? { background: '#fff6e5', color: '#7a5200' } : { background: '#e3f3ea', color: '#1a6b3c' }} role="status">
+          {p.desligada ? <><b>Emissão pela Repom ainda desligada.</b> Os dados já estão prontos para conferir. Até ligar, emita no portal da Repom e lance o número logo abaixo.</> : <><b>Repom ligada.</b> {aba === 'vpo' ? 'O vale sai da conta de vale-pedágio (9501).' : 'O contrato sai da conta de frete (9520).'} O número volta sozinho para esta tela.</>}
+        </div>
+        {corpo}
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-3 text-[13px]" data-cartao="repom">
       {p.demo ? <FaixaFixa texto="DEMONSTRAÇÃO: dados fictícios, nada é enviado à Repom" /> : (
@@ -192,14 +215,7 @@ export default function PainelRepom(p: PropsPainelRepom) {
         })}
       </div>
       <Cabecalho titulo={aba === 'vpo' ? '1. Vale-pedágio (Repom)' : '2. CIOT (Repom)'} fluxo="à Repom" selo={p.desligada ? 'Trava ligada' : 'Produção'} aviso={p.desligada} />
-      <div className="grid gap-4 min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-stretch" data-aba={aba}>
-        <section className="rounded-xl border p-3.5 flex flex-col gap-3 bg-white min-w-0" style={borda}>
-          <h4 className={tituloSecao}>O que enviamos e de onde vem</h4>
-          <TabelaDados linhas={aba === 'vpo' ? linhasVpo : linhasCiot} />
-          <div className="text-[11px] text-[color:var(--rbr-muted)] mt-auto border-t pt-2.5" style={borda}>Tudo é puxado sozinho da operação, dos cadastros e da consulta de rota da Repom. Nada é digitado aqui.</div>
-        </section>
-        <Acoes key={aba} b={bloco} desligada={p.desligada} dados={p.dados} />
-      </div>
+      {corpo}
     </div>
   )
 }

@@ -16,6 +16,7 @@ import {
 } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Modal, Pill, Vazio } from './ui'
 import { BaixaModal, LancamentoForm, type LancamentoInicial } from './LancamentoModais'
+import { plural } from '../../lib/plural'
 
 type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas'
 
@@ -114,7 +115,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
           if (e.dataTransfer.files?.length) subir(e.dataTransfer.files)
         }}
         className="rounded-2xl border-2 border-dashed p-5 flex flex-col md:flex-row items-center gap-3 justify-between"
-        style={{ borderColor: arrastando ? 'var(--rbr-gold)' : 'var(--rbr-border)', background: arrastando ? '#FBF6EC' : '#FAFBFD' }}
+        style={{ borderColor: arrastando ? 'var(--ac)' : 'var(--rbr-border)', background: arrastando ? 'var(--ac-suave)' : '#FAFBFD' }}
       >
         <div className="text-sm">
           <div className="font-bold text-[color:var(--rbr-navy-dark)]">Solte aqui notas, boletos, faturas, guias e comprovantes</div>
@@ -137,7 +138,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
           />
         </label>
       </div>
-      {fila.length > 0 && <Aviso tipo="info">IA lendo {fila.length} documento(s)… pode continuar usando o sistema.</Aviso>}
+      {fila.length > 0 && <Aviso tipo="info">IA lendo {plural(fila.length, 'documento', 'documentos')}… pode continuar usando o sistema.</Aviso>}
 
       <Chips
         opcoes={[
@@ -193,7 +194,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                             .filter(Boolean)
                             .join(' · ')}
                   </div>
-                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-gold)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
+                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--ac)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
                   {!lendo && (s.alertas?.length ?? 0) > 0 && !d.revisado && (
                     <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-danger)' }}>
                       ⚠ {s.alertas![0]}
@@ -376,7 +377,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
                 <label key={o} className="flex items-center gap-2 text-sm">
                   <input type="radio" checked={acao === o} onChange={() => setAcao(o)} />
                   {o === 'arquivar' ? 'Só arquivar (já está tratado)' : o === 'criar_lancamento' && tipoLanc === 'receber' ? 'Criar conta a receber' : ACAO_DOC_LABEL[o] ?? o}
-                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--rbr-gold)' }}>sugerido</span>}
+                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--ac)' }}>sugerido</span>}
                 </label>
               ))}
             </div>

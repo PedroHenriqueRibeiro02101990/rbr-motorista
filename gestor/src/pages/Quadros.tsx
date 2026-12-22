@@ -28,6 +28,8 @@ import {
   type ColunaComercial,
   type PosicaoOperacao,
 } from '../lib/quadros'
+import { JA_COLETOU, situacaoCarga, type Situacao } from '../lib/situacaoCarga'
+import { CelulaColeta } from '../components/operacao/CelulasCarga'
 
 // Quadros do Comercial e da Operação (decisão de 02/12/2026). O cartão anda sozinho pelo estado real;
 // só "Ganha"/"Perdida" no Comercial são movidos por pessoa. Fiscal não é coluna: é trava, e aparece duas vezes
@@ -382,15 +384,7 @@ function JanelaPerdida({ cartao, onFechar, onFeito }: { cartao: CartaoCom; onFec
 }
 
 // ------------------------------------------------------------------ Operação
-type CartaoOp = { id: string; pos: PosicaoOperacao; cliente: string; rota: string; motorista: string | null; placa: string | null; abriuLink: string | null; saldoPago: boolean; teste: boolean; atualizada: string; responsavel: string | null }
-const COR_DONO: Record<string, { bg: string; fg: string }> = {
-  Cliente: { bg: '#fff0d6', fg: '#7a5200' },
-  Motorista: { bg: '#e0ecfb', fg: '#1f5a99' },
-  Eduardo: { bg: '#dfe3f5', fg: '#1c2559' },
-  Karen: { bg: '#f3e3f7', fg: '#6b2a7a' },
-  Alan: { bg: '#e2f2ee', fg: '#1d5f52' },
-  Pedro: { bg: '#fdeceb', fg: '#b42318' },
-}
+type CartaoOp = { id: string; coleta: string | null; falta: Situacao | null; pos: PosicaoOperacao; cliente: string; rota: string; motorista: string | null; placa: string | null; saldoPago: boolean; teste: boolean; atualizada: string; responsavel: string | null }
 
 /** Quadro da Operação: é a vista "Quadro" da tela Operações. */
 export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssumiu }: { testes: boolean; recarga: number; onAbrir: (id: string) => void; onAssumiu: () => void }) {
@@ -407,7 +401,7 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
     void (async () => {
       const { data, error } = await supabase
         .from('operacoes')
-        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste, tipo_documento_cliente')
+        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste, tipo_documento_cliente, coleta_prevista')
         .is('deleted_at', null)
         .neq('status', 'cancelada')
         .order('updated_at', { ascending: false })
@@ -428,7 +422,7 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
         const { pos = null, link = null, placa = null } = posPor.get(o.id) ?? {}
         if (!pos) continue
         const cot = cotPor.get(o.cotacao_id ?? '')
-        saida.push({ id: o.id, pos, cliente: cliPor.get(o.cliente_id ?? '') ?? 'Cliente', rota: cot ? `${cot.cidade_origem ?? cot.origem ?? '—'} → ${cot.cidade_destino ?? '—'}` : '—', motorista: pesPor.get(o.pessoa_alocada_id ?? '') ?? null, placa, abriuLink: link?.ultima_abertura_em ?? null, saldoPago: !!o.pagamento_pos_entrega_confirmado_em, teste: o.eh_teste, atualizada: o.updated_at, responsavel: pesPor.get(o.assumida_por ?? '') ?? null })
+        saida.push({ id: o.id, coleta: (o as { coleta_prevista?: string | null }).coleta_prevista ?? null, falta: situacaoCarga(pos, link), pos, cliente: cliPor.get(o.cliente_id ?? '') ?? 'Cliente', rota: cot ? `${cot.cidade_origem ?? cot.origem ?? '—'} → ${cot.cidade_destino ?? '—'}` : '—', motorista: pesPor.get(o.pessoa_alocada_id ?? '') ?? null, placa, saldoPago: !!o.pagamento_pos_entrega_confirmado_em, teste: o.eh_teste, atualizada: o.updated_at, responsavel: pesPor.get(o.assumida_por ?? '') ?? null })
       }
       if (vivo) { setCards(saida); setErro(null) }
     })()
@@ -462,32 +456,25 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
       className={`text-left bg-white rounded-xl px-3 py-2.5 ${assume ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer'} ${SOMBRA}`}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] font-extrabold tracking-wide" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
+        <span className="text-[11px] font-semibold" style={{ color: 'var(--mudo)' }}>{numeroDe(c.id)}{c.teste ? ' · teste' : ''}</span>
         <span className="flex gap-0.5" title={`Fiscal de saída: ${c.pos.fiscalConcluidas} de 4`}>
           {[0, 1, 2, 3].map((i) => <span key={i} className="w-1.5 h-1.5 rounded-full" style={{ background: i < c.pos.fiscalConcluidas ? '#1a9b57' : '#cfd5e6' }} />)}
         </span>
       </div>
-      <div className="text-[13px] font-extrabold truncate">{c.cliente}</div>
-      <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
-      {c.responsavel && <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--ac-texto)' }}>Com {c.responsavel}</div>}
-      {(c.motorista || c.placa) && <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--mudo)' }}>{[c.motorista, c.placa].filter(Boolean).join(' · ')}</div>}
-      {c.pos.travado && (
-        <div className="mt-1.5 flex flex-col gap-1">
-          <span className="self-start text-[10px] font-extrabold rounded-full px-2 py-0.5" style={{ background: COR_DONO[c.pos.travado.dono].bg, color: COR_DONO[c.pos.travado.dono].fg }}>Com: {c.pos.travado.dono}</span>
-          <span className="text-[11px]" style={{ color: '#b42318' }}>{c.pos.travado.motivo}</span>
-        </div>
+      <div className="text-[13px] font-bold truncate">{c.cliente}</div>
+      <div className="text-[12px] truncate" style={{ color: 'var(--mudo)' }}>{c.rota}</div>
+      {(c.motorista || c.placa) && <div className="text-[12px] truncate mt-0.5" style={{ color: 'var(--mudo)' }}>{[c.motorista, c.placa].filter(Boolean).join(' · ')}</div>}
+      {/* Uma frase só: o que falta. Nas duas primeiras colunas o próprio título já diz. */}
+      {c.falta?.falta && !['para_assumir', 'sem_motorista'].includes(c.pos.coluna) && (
+        <div className="text-[12px] mt-1.5 font-semibold leading-snug" style={{ color: c.falta.tom === 'perigo' ? '#b42318' : c.falta.tom === 'agir' ? 'var(--ac-texto)' : 'var(--mudo)' }}>{c.falta.falta}</div>
       )}
-      {!c.pos.travado && c.pos.faltam.length > 0 && ['alocado', 'trava_saida', 'carregando', 'trava_baixa'].includes(c.pos.coluna) && (
-        <div className="text-[11px] mt-1.5" style={{ color: '#7a5200' }}>Falta: {c.pos.faltam.join(', ')}</div>
-      )}
-      {c.pos.toque && !c.pos.travado && <div className="text-[11px] mt-1.5 font-semibold" style={{ color: 'var(--ac-texto)' }}>{c.pos.toque}</div>}
-      {c.pos.retomar && <div className="text-[11px] mt-1.5 font-bold" style={{ color: '#1a6b3c' }}>Fiscal concluiu: liberar para coleta</div>}
+      {c.coleta && !JA_COLETOU.has(c.pos.coluna) && <div className="mt-1.5"><CelulaColeta data={c.coleta} jaColetou={false} /></div>}
       {c.pos.coluna === 'finalizada' && (
         <div className="text-[11px] mt-1.5 font-bold" style={{ color: c.saldoPago ? '#1a6b3c' : '#7a5200' }}>{c.saldoPago ? 'Saldo pago' : 'Saldo a liberar (Financeiro)'}</div>
       )}
-      <div className="flex items-center justify-between mt-1.5 text-[10px]" style={{ color: '#8a91ad' }}>
-        <span>{c.abriuLink ? `abriu o link há ${idade(c.abriuLink)}` : c.pos.coluna === 'aguardando_canhoto' ? 'cobrar o canhoto' : ''}</span>
-        <span>{idade(c.atualizada)}</span>
+      <div className="flex items-center justify-between gap-2 mt-1.5 text-[11px]" style={{ color: 'var(--mudo)' }}>
+        <span className="truncate">{c.responsavel ? `Com ${c.responsavel}` : ''}</span>
+        <span className="whitespace-nowrap" title="Última mudança na carga">{idade(c.atualizada)}</span>
       </div>
       {assume && (
         <button type="button" disabled={ocupado === c.id} onClick={(e) => { e.stopPropagation(); void assumir(c.id) }} className="mt-2 w-full text-[12px] font-semibold rounded-lg py-1.5 text-white disabled:opacity-60" style={{ background: 'var(--ac)' }}>{ocupado === c.id ? 'Assumindo…' : 'Assumir'}</button>

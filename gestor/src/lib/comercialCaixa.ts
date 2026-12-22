@@ -78,6 +78,20 @@ export function passoSugerido(m: Pick<MsgAberta, 'classe' | 'dados' | 'respondid
     default: return { texto: '' }
   }
 }
+export type Cadastro = { id: string; nome: string } | null
+/** Abre a cotação já com o cliente (ou com o cadastro novo preenchido) e com o caminho de volta para esta conversa. */
+export function linkCotacao(m: Pick<MsgAberta, 'id' | 'empresa' | 'cnpj' | 'de' | 'contato' | 'dados' | 'resumo'>, cadastro: Cadastro | undefined): string {
+  const p = new URLSearchParams({ nova: '1', obs: obsCotacao(m), volta: 'conversas', msg: m.id })
+  if (cadastro) p.set('cliente', cadastro.id)
+  else if (cadastro === null) {
+    p.set('novo_cliente', '1')
+    if (m.cnpj) p.set('cnpj', m.cnpj)
+    if (m.empresa) p.set('empresa', m.empresa)
+    p.set('contato', nomeDe(m.de))
+    if (m.contato) p.set('email', m.contato)
+  }
+  return `/cotacao?${p}`
+}
 /** Vai para as observações da cotação nova. */
 export function obsCotacao(m: Pick<MsgAberta, 'empresa' | 'cnpj' | 'de' | 'contato' | 'dados' | 'resumo'>): string {
   const { tem } = dadosDaCarga(m.dados)
