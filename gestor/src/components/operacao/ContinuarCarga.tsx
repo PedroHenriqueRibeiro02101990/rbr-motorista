@@ -32,6 +32,7 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
   const [op, setOp] = useState<OpBase | null>(null)
   const [p, setP] = useState<Posicao | null>(null)
   const [km, setKm] = useState<number | null>(null)
+  const [temDispensa, setTemDispensa] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const arquivo = useRef<HTMLInputElement>(null)
@@ -48,6 +49,8 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
   }, [operacaoId])
   useEffect(() => { void ler() }, [ler])
   useAoVivo(() => void ler())
+  // "Não vou usar o link" depende da migration 20261222-1800: antes dela o botão não aparece, para não dar erro.
+  useEffect(() => { void db.from('links_motorista').select('dispensado_em').limit(1).then(({ error }) => setTemDispensa(!error)) }, [])
 
   const fazer = useCallback(async (f: () => Promise<string | void>) => {
     setOcupado(true)
@@ -109,7 +112,7 @@ export default function ContinuarCarga({ operacaoId, onMudou, onAcao, liberarSoz
   })
   const sit = situacaoLink(p.link)
   const porEle = c.acao === 'esperar' || c.acao === 'link' || c.acao === 'sem_link' ? marcarPorEle(op.status) : null
-  const podeDispensar = c.acao === 'link' || c.acao === 'liberar_e_link'
+  const podeDispensar = temDispensa && (c.acao === 'link' || c.acao === 'liberar_e_link')
   const calmo = c.acao === 'esperar' || c.acao === 'sem_link'
   const secundario = 'text-[13px] font-semibold px-3.5 py-2.5 rounded-lg border bg-white disabled:opacity-60'
 
