@@ -4,6 +4,7 @@
 -- Dá baixa no que sai ANTES da viagem: adiantamento, frete à vista e vale-pedágio.
 -- NÃO mexe no saldo do motorista (a tela "Finalizar viagem" pergunta se já foi pago) nem no contas a receber do cliente.
 -- A baixa é a normal do Financeiro: aparece no extrato do lançamento e pode ser estornada. Só cria funções e gatilhos.
+-- Viagem que já estava finalizada antes desta regra não é tocada, nem se mudar para "fechada" ou tiver o MDF-e encerrado depois.
 
 create or replace function public.fin_baixar_ao_finalizar(p_op uuid)
 returns integer
@@ -45,8 +46,10 @@ begin
   if exists (
     select 1 from operacoes o
      where o.id = v_op
-       and (o.status in ('finalizada', 'fechada')
-            or ((o.entregue_em is not null or o.status in ('entregue', 'finalizando'))
+       -- MDF-e encerrado depois de a viagem já estar finalizada não faz nada: ou a baixa já saiu na finalização,
+       -- ou é viagem de antes desta regra, que fica como está.
+       and ((tg_table_name = 'operacoes' and o.status in ('finalizada', 'fechada'))
+            or (o.status not in ('finalizada', 'fechada') and (o.entregue_em is not null or o.status in ('entregue', 'finalizando'))
                 and exists (select 1 from documentacao_operacao d where d.operacao_id = o.id and d.tipo = 'mdfe' and d.encerrado_em is not null)))
   ) then
     perform fin_baixar_ao_finalizar(v_op);
@@ -58,7 +61,7 @@ revoke all on function public.trg_fn_baixa_ao_finalizar() from public, anon, aut
 -- O nome com "zz" faz rodar depois de trg_fin_sync_operacao, que atualiza os lançamentos da operação.
 drop trigger if exists trg_zz_baixa_ao_finalizar on public.operacoes;
 create trigger trg_zz_baixa_ao_finalizar after update of status, entregue_em on public.operacoes
-  for each row when (old.status is distinct from new.status or (old.entregue_em is null and new.entregue_em is not null))
+  for each row when (old.status::text not in ('finalizada', 'fechada') and (old.status is distinct from new.status or (old.entregue_em is null and new.entregue_em is not null)))
   execute function public.trg_fn_baixa_ao_finalizar();
 
 drop trigger if exists trg_zz_baixa_ao_encerrar_mdfe on public.documentacao_operacao;
