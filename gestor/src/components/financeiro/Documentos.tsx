@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import {
@@ -16,8 +17,10 @@ import {
 } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Modal, Pill, Vazio } from './ui'
 import { BaixaModal, LancamentoForm, type LancamentoInicial } from './LancamentoModais'
+import NotasParceiros from '../../pages/NotasParceiros'
+import { plural } from '../../lib/plural'
 
-type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas'
+type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas' | 'parceiros'
 
 interface Sugestao {
   acao?: string
@@ -31,17 +34,16 @@ interface Sugestao {
 }
 
 export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { apoio: Apoio; versao: number; onMudou: () => void; filtroInicial?: string }) {
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial === 'emitidos' ? 'notas_emitidas' : 'revisar')
+  const [filtro, setFiltro] = useState<Filtro>(filtroInicial === 'emitidos' ? 'notas_emitidas' : filtroInicial === 'parceiros' ? 'parceiros' : 'revisar')
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [fila, setFila] = useState<string[]>([])
   const [revisar, setRevisar] = useState<Documento | null>(null)
-  const [arrastando, setArrastando] = useState(false)
   const processando = useRef(false)
   const tentados = useRef<Set<string>>(new Set())
 
   const carregar = useCallback(async () => {
-    if (filtro === 'notas_emitidas') return
+    if (filtro === 'notas_emitidas' || filtro === 'parceiros') return
     let q = supabase.from('documentos_financeiros').select('*')
     if (filtro === 'revisar') q = q.eq('revisado', false)
     else if (filtro === 'recebidos') q = q.eq('direcao', 'recebido').neq('tipo', 'comprovante')
@@ -102,42 +104,8 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault()
-          setArrastando(true)
-        }}
-        onDragLeave={() => setArrastando(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setArrastando(false)
-          if (e.dataTransfer.files?.length) subir(e.dataTransfer.files)
-        }}
-        className="rounded-2xl border-2 border-dashed p-5 flex flex-col md:flex-row items-center gap-3 justify-between"
-        style={{ borderColor: arrastando ? 'var(--rbr-gold)' : 'var(--rbr-border)', background: arrastando ? '#FBF6EC' : '#FAFBFD' }}
-      >
-        <div className="text-sm">
-          <div className="font-bold text-[color:var(--rbr-navy-dark)]">Solte aqui notas, boletos, faturas, guias e comprovantes</div>
-          <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
-            PDF, XML ou foto. A IA identifica o que é, quem cobra, valor, vencimento e linha digitável, acha o fornecedor e a operação, sugere a categoria e avisa se
-            já foi lançado. Você só confere e confirma.
-          </div>
-        </div>
-        <label className="text-xs font-bold px-4 py-2.5 rounded-lg cursor-pointer whitespace-nowrap" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
-          Escolher arquivos
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.xml,image/*"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) subir(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-      </div>
-      {fila.length > 0 && <Aviso tipo="info">IA lendo {fila.length} documento(s)… pode continuar usando o sistema.</Aviso>}
+      {filtro !== 'parceiros' && <SoltarArquivos onArquivos={subir} />}
+      {fila.length > 0 && <Aviso tipo="info">IA lendo {plural(fila.length, 'documento', 'documentos')}… pode continuar usando o sistema.</Aviso>}
 
       <Chips
         opcoes={[
@@ -146,6 +114,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
           { valor: 'emitidos', label: 'Emitidos pela RBR' },
           { valor: 'comprovantes', label: 'Comprovantes' },
           { valor: 'notas_emitidas', label: 'CT-e / NFS-e das operações' },
+          { valor: 'parceiros', label: 'Notas dos parceiros' },
           { valor: 'todos', label: 'Todos' },
         ]}
         valor={filtro}
@@ -157,7 +126,9 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
         </Aviso>
       )}
 
-      {filtro === 'notas_emitidas' ? (
+      {filtro === 'parceiros' ? (
+        <NotasParceiros />
+      ) : filtro === 'notas_emitidas' ? (
         <NotasEmitidas versao={versao} />
       ) : !docs ? (
         <Carregando />
@@ -193,7 +164,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                             .filter(Boolean)
                             .join(' · ')}
                   </div>
-                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-gold)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
+                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--ac)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
                   {!lendo && (s.alertas?.length ?? 0) > 0 && !d.revisado && (
                     <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-danger)' }}>
                       ⚠ {s.alertas![0]}
@@ -244,6 +215,86 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
   )
 }
 
+/** Área de soltar notas, boletos e comprovantes. */
+function SoltarArquivos({ onArquivos, lendo, titulo = 'Chegou nota, boleto ou comprovante? Solte aqui', detalhe = 'PDF, XML ou foto. A IA lê valor, vencimento, fornecedor e carga, e abre um cartão pronto para você confirmar ou corrigir.' }: { onArquivos: (f: File[]) => void; lendo?: string | null; titulo?: string; detalhe?: string }) {
+  const [arrastando, setArrastando] = useState(false)
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setArrastando(true) }}
+      onDragLeave={() => setArrastando(false)}
+      onDrop={(e) => { e.preventDefault(); setArrastando(false); if (e.dataTransfer.files?.length) onArquivos(Array.from(e.dataTransfer.files)) }}
+      className="rounded-2xl border-2 border-dashed px-5 py-4 flex flex-col md:flex-row md:items-center gap-3 justify-between"
+      style={{ borderColor: arrastando ? 'var(--ac)' : 'var(--rbr-border)', background: arrastando ? 'var(--ac-suave)' : '#FAFBFD' }}
+    >
+      <div className="text-sm" aria-live="polite">
+        <div className="font-bold text-[color:var(--rbr-navy-dark)]">{lendo ?? titulo}</div>
+        <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">{detalhe}</div>
+      </div>
+      <label className="text-[13px] font-bold px-4 min-h-11 flex items-center justify-center rounded-lg cursor-pointer whitespace-nowrap" style={{ background: 'var(--ac)', color: '#fff' }}>
+        Escolher arquivos
+        <input type="file" multiple accept=".pdf,.xml,image/*" className="sr-only" onChange={(e) => { if (e.target.files?.length) onArquivos(Array.from(e.target.files)); e.target.value = '' }} />
+      </label>
+    </div>
+  )
+}
+
+const TEXTO_ABA: Record<TipoLanc, { titulo: string; detalhe: string }> = {
+  pagar: { titulo: 'Chegou nota ou boleto para pagar? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê fornecedor, valor e vencimento, e abre a conta preenchida para você confirmar.' },
+  receber: { titulo: 'Tem nota, CT-e ou comprovante de recebimento? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê cliente, valor e vencimento, e abre o recebimento preenchido para você confirmar.' },
+}
+
+/** Primeira página, A receber e A pagar: soltou o arquivo, a IA lê e o cartão de confirmação abre sozinho, um por vez. */
+export function LancarPorDocumento({ apoio, onMudou, aba }: { apoio: Apoio; onMudou: () => void; aba?: TipoLanc }) {
+  const [total, setTotal] = useState(0)
+  const [prontos, setProntos] = useState<Documento[]>([])
+  const [erro, setErro] = useState<string | null>(null)
+  const atual = prontos[0]
+  const s = (atual?.sugestao ?? {}) as Sugestao
+
+  async function subir(files: File[]) {
+    setErro(null)
+    setTotal((n) => n + files.length)
+    for (const f of files) {
+      try {
+        const d = await enviarDocumento(f)
+        await invocarIA('ler_documento', { documento_id: d.id })
+        const { data, error } = await supabase.from('documentos_financeiros').select('*').eq('id', d.id).single()
+        if (error) throw error
+        if (data.status_ia === 'erro') throw new Error(data.erro_ia ?? 'não consegui ler')
+        setProntos((p) => [...p, data])
+      } catch (e) {
+        setErro(`${f.name}: ${erroMsg(e)} Se o arquivo subiu, ele está em Notas e boletos, em "Para revisar".`)
+      } finally {
+        setTotal((n) => n - 1)
+      }
+    }
+    onMudou()
+  }
+  const proximo = () => setProntos((p) => p.slice(1))
+  const feito = () => { proximo(); onMudou() }
+  // Conta nova sem alerta: vai direto ao formulário preenchido. Com alerta, parcela já lançada ou comprovante, passa pela revisão.
+  const direto = atual && (s.acao ?? 'criar_lancamento') === 'criar_lancamento' && !s.alertas?.length
+
+  return (
+    <>
+      <SoltarArquivos {...(aba ? TEXTO_ABA[aba] : {})} onArquivos={(f) => void subir(f)} lendo={total > 0 ? `Lendo ${plural(total, 'arquivo', 'arquivos')}…` : null} />
+      {erro && <Aviso onFechar={() => setErro(null)}>{erro}</Aviso>}
+      {atual && direto && <LancamentoForm key={atual.id} tipoInicial={s.tipo_lancamento ?? aba ?? 'pagar'} apoio={apoio} inicial={s.lancamento} documentoIds={[atual.id]} onFechar={proximo} onSalvo={feito} />}
+      {atual && !direto && (
+        <RevisaoDocumento key={atual.id} doc={atual} apoio={apoio} onFechar={proximo} onFeito={feito} onReler={() => {
+          const { id } = atual
+          proximo()
+          setTotal((n) => n + 1)
+          invocarIA('ler_documento', { documento_id: id })
+            .then(async () => { const { data } = await supabase.from('documentos_financeiros').select('*').eq('id', id).single(); if (data) setProntos((p) => [...p, data]) })
+            .catch((e) => setErro(erroMsg(e)))
+            .finally(() => setTotal((n) => n - 1))
+        }} />
+      )}
+    </>
+  )
+}
+
 function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Documento; apoio: Apoio; onFechar: () => void; onFeito: () => void; onReler: () => void }) {
   const s = (doc.sugestao ?? {}) as Sugestao
   const [acao, setAcao] = useState(s.acao ?? 'criar_lancamento')
@@ -269,6 +320,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
         if (!candidato) throw new Error('Escolha o lançamento.')
         const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: candidato, p_atualizar: true })
         if (error) throw new Error(error.message)
+        mostrarToast('Documento ligado ao lançamento.')
         onFeito()
         return
       }
@@ -286,12 +338,14 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
           const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: id, p_atualizar: false })
           if (error) throw new Error(error.message)
         }
+        mostrarToast('Nota ligada ao recebimento.')
         onFeito()
         return
       }
       // arquivar / importar_extrato
       const { error } = await supabase.from('documentos_financeiros').update({ revisado: true, revisado_em: new Date().toISOString() }).eq('id', doc.id)
       if (error) throw new Error(error.message)
+      mostrarToast('Documento arquivado.')
       onFeito()
     } catch (e) {
       setErro(erroMsg(e))
@@ -376,7 +430,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
                 <label key={o} className="flex items-center gap-2 text-sm">
                   <input type="radio" checked={acao === o} onChange={() => setAcao(o)} />
                   {o === 'arquivar' ? 'Só arquivar (já está tratado)' : o === 'criar_lancamento' && tipoLanc === 'receber' ? 'Criar conta a receber' : ACAO_DOC_LABEL[o] ?? o}
-                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--rbr-gold)' }}>sugerido</span>}
+                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--ac)' }}>sugerido</span>}
                 </label>
               ))}
             </div>

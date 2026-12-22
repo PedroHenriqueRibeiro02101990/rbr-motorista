@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { confirmar } from '../../lib/dialogo'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import {
@@ -179,7 +180,7 @@ export default function NfesCliente({ operacaoId, onMudou }: { operacaoId: strin
 
   const remover = (n: Linha) =>
     executar(async () => {
-      if (!window.confirm(`Tirar a NF ${n.numero ?? ''} desta operação?`)) return
+      if (!(await confirmar(`Tirar a NF ${n.numero ?? ''} desta operação?`, { sim: 'Tirar' }))) return
       const { error } = await supabase.from('operacao_nfes').delete().eq('id', n.id)
       if (error) throw error
       if (n.arquivo_xml_path) await supabase.storage.from('operacao-nfe').remove([n.arquivo_xml_path])

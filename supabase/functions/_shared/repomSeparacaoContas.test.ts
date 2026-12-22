@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { montarCorpoContrato, NO_VPR_FRETE, type PedidoContratoFrete } from './repomFreteClient.ts'
-import { efeitoEmOperacaoCiotVpo } from './repomFluxos.ts'
+import { efeitoCiotNaEsteira, efeitoEmOperacaoCiotVpo } from './repomFluxos.ts'
 
 const lerFonte = (rel: string) => readFileSync(new URL(rel, import.meta.url), 'utf8')
 const base: PedidoContratoFrete = {
@@ -57,9 +57,22 @@ test('código do vale (9501) não usa segredos nem endpoints do Frete (9520)', (
 
 test('IDVPO só entra em operacao_ciot_vpo pela emissão do vale (9501); cancelar limpa; erro e outras situações não gravam', () => {
   const emitido = { status: 200, corpo: { ok: true, registro: { estado: 'emitido', idvpo: '12345678901234567890', valor: 321.5 } } }
-  assert.deepEqual(efeitoEmOperacaoCiotVpo('emitir', emitido), { gravar: { vpo_idvpo: '12345678901234567890', vpo_valor: 321.5 } })
+  assert.deepEqual(efeitoEmOperacaoCiotVpo('emitir', emitido), { gravar: { vpo_idvpo: '12345678901234567890', vpo_valor: 321.5 }, seVazio: false })
   assert.deepEqual(efeitoEmOperacaoCiotVpo('cancelar', { status: 200, corpo: { ok: true, registro: { estado: 'cancelado' } } }), { limpar: true })
   assert.equal(efeitoEmOperacaoCiotVpo('emitir', { status: 422, corpo: { ok: false } }), null)
-  assert.equal(efeitoEmOperacaoCiotVpo('consultar', emitido), null)
+  assert.deepEqual(efeitoEmOperacaoCiotVpo('consultar', emitido), { gravar: { vpo_idvpo: '12345678901234567890', vpo_valor: 321.5 }, seVazio: true })
   assert.equal(efeitoEmOperacaoCiotVpo('emitir', { status: 200, corpo: { ok: true, registro: { estado: 'enviado', idvpo: null } } }), null)
+})
+
+test('o CIOT emitido pela Repom chega na esteira do Fiscal, na emissão ou na consulta', () => {
+  const s = (ciot: string | null, estado = 'emitido') => ({ status: 200, corpo: { ok: true, registro: { estado, ciot } } })
+  const r = efeitoCiotNaEsteira('consultar_contrato', s('123456789012/3456'))
+  assert.deepEqual(r, { gravar: { ciot: '123456789012', ciot_verificador: '3456', ciot_origem: 'rbr_repom', ciot_status: 'emitido', ciot_ambiente: 'producao' }, seVazio: true })
+  const mascarado = efeitoCiotNaEsteira('emitir_contrato', s('123456789012/XXXX'))
+  assert.equal(mascarado && 'gravar' in mascarado ? mascarado.gravar.ciot_verificador : 'x', null)
+  const junto = efeitoCiotNaEsteira('emitir_contrato', s('1234567890123456'))
+  assert.equal(junto && 'gravar' in junto ? junto.gravar.ciot_verificador : 'x', '3456')
+  assert.equal(efeitoCiotNaEsteira('emitir_contrato', s(null, 'enviado')), null)
+  assert.equal(efeitoCiotNaEsteira('consultar_contrato', s(null)), null)
+  assert.deepEqual(efeitoCiotNaEsteira('cancelar_contrato', s('1', 'cancelado')), { limpar: true })
 })

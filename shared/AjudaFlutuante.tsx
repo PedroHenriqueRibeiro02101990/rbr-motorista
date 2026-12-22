@@ -61,7 +61,8 @@ async function perguntarUmaVez(corpo: object): Promise<{ resposta: string } | { 
   }
 }
 
-export default function AjudaFlutuante({ app }: { app: AppNome }) {
+/** `tela`: onde a pessoa está. Vai junto da pergunta (a resposta fala da tela certa) e troca as ideias mostradas. `discreto`: botão pequeno no canto. */
+export default function AjudaFlutuante({ app, tela, discreto = false }: { app: AppNome; tela?: { nome: string; sugestoes: string[] }; discreto?: boolean }) {
   const [aberto, setAberto] = useState(false)
   const [mensagens, setMensagens] = useState<Mensagem[]>([])
   const [pergunta, setPergunta] = useState('')
@@ -120,7 +121,7 @@ export default function AjudaFlutuante({ app }: { app: AppNome }) {
     setEnviando(true)
     setFalha(null)
 
-    const corpo = { app, pergunta: textoLimpo, historico: historico.slice(-6) }
+    const corpo = { app, pergunta: tela ? `[Estou na tela ${tela.nome}] ${textoLimpo}` : textoLimpo, historico: historico.slice(-6) }
     let resultado = await perguntarUmaVez(corpo)
     for (const espera of ESPERAS_MS) {
       if (!('erroBruto' in resultado) || !ERRO_PASSAGEIRO.test(resultado.erroBruto)) break
@@ -154,14 +155,15 @@ export default function AjudaFlutuante({ app }: { app: AppNome }) {
     <>
       {aberto && (
         <div
-          className="fixed z-50 bg-white border rounded-[20px] flex flex-col overflow-hidden right-4"
+          className="fixed z-50 bg-white border rounded-[20px] flex flex-col overflow-hidden"
           style={{
+            right: discreto ? 12 : 16,
             // Fica acima do botão redondo (bottom-24 + 52 px + folga), sem cobrir o "Enviar" do chat.
-            bottom: 'calc(6rem + 60px)',
+            bottom: discreto ? 'calc(var(--faixa, 0px) + 56px)' : 'calc(6rem + 60px)',
             borderColor: 'var(--rbr-border)',
             boxShadow: '0 8px 30px rgba(18,23,61,0.18)',
             width: 'min(360px, calc(100vw - 32px))',
-            height: 'min(480px, calc(100dvh - 260px))',
+            height: discreto ? 'min(480px, calc(100dvh - 120px))' : 'min(480px, calc(100dvh - 260px))',
           }}
         >
           <div
@@ -183,9 +185,9 @@ export default function AjudaFlutuante({ app }: { app: AppNome }) {
             {mensagens.length === 0 && (
               <div className="flex flex-col gap-2">
                 <div className="text-xs text-[color:var(--rbr-muted)]">
-                  Pergunta o que quiser sobre como usar o app. Algumas ideias:
+                  {tela ? `Pergunte como fazer qualquer coisa aqui em ${tela.nome}. Algumas ideias:` : 'Pergunta o que quiser sobre como usar o app. Algumas ideias:'}
                 </div>
-                {SUGESTOES[app].map((s) => (
+                {(tela?.sugestoes ?? SUGESTOES[app]).map((s) => (
                   <button
                     key={s}
                     onClick={() => enviar(s)}
@@ -303,14 +305,13 @@ export default function AjudaFlutuante({ app }: { app: AppNome }) {
         onClick={() => setAberto((a) => !a)}
         aria-label="Precisa de ajuda?"
         // z-40: janelas de confirmação (z-50) ficam por cima do botão, que não cobre os botões delas.
-        className="fixed z-40 rounded-full flex items-center justify-center font-bold text-lg right-4 bottom-24"
-        style={{
-          width: 52,
-          height: 52,
-          background: 'var(--rbr-navy)',
-          color: '#FFFFFF',
-          boxShadow: '0 4px 14px rgba(18,23,61,0.3)',
-        }}
+        className={`fixed z-40 rounded-full flex items-center justify-center font-bold ${discreto ? 'text-sm right-3 bottom-[calc(var(--faixa,0px)+12px)]' : 'text-lg right-4 bottom-24'}`}
+        title="Precisa de ajuda?"
+        style={
+          discreto
+            ? { width: 36, height: 36, background: '#FFFFFF', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)', boxShadow: '0 2px 8px rgba(31,36,48,0.14)' }
+            : { width: 52, height: 52, background: 'var(--rbr-navy)', color: '#FFFFFF', boxShadow: '0 4px 14px rgba(18,23,61,0.3)' }
+        }
       >
         {aberto ? '×' : '?'}
       </button>

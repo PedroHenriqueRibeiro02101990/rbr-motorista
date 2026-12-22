@@ -23,12 +23,11 @@ const ATALHOS: Record<FuncaoInicio, { rotulo: string; para: string }[]> = {
   ],
   fiscal: [
     { rotulo: 'Fiscal', para: '/fiscal' },
-    { rotulo: 'Saúde fiscal', para: '/saude-fiscal' },
     { rotulo: 'Avisos', para: '/avisos' },
   ],
   financeiro: [
     { rotulo: 'Financeiro', para: '/financeiro' },
-    { rotulo: 'Notas parceiros', para: '/notas-parceiros' },
+    { rotulo: 'Notas dos parceiros', para: '/financeiro?aba=documentos&filtro=parceiros' },
   ],
 }
 

@@ -1,11 +1,10 @@
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom'
+import { BrowserRouter, MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '@rbr/shared/useAuth'
 import AppShell from './components/AppShell'
 import { TelaEntrada, TelaNovaSenha } from '@rbr/shared/AuthTelas'
 import { BiometriaGate } from '@rbr/shared/biometria'
 import Inicio from './pages/Inicio'
 import Cotacao from './pages/Cotacao'
-import NotasParceiros from './pages/NotasParceiros'
 import Conformidade from './pages/Conformidade'
 import Operacoes from './pages/Operacoes'
 import Financeiro from './pages/Financeiro'
@@ -20,15 +19,20 @@ import Avisos from './pages/Avisos'
 import Busca from './pages/Busca'
 import Quadros from './pages/Quadros'
 import Lote from './pages/Lote'
+import Configuracoes from './pages/Configuracoes'
 import RelatorioComercial from './pages/RelatorioComercial'
 import ProspeccaoTrabalho from './pages/ProspeccaoTrabalho'
+import Conversas from './pages/Conversas'
+import Perfil from './pages/Perfil'
 import { useProspeccaoTrabAcesso } from './lib/useProspeccaoTrabAcesso'
 import MeusClientes from './pages/MeusClientes'
 import PropostaPublica from './pages/PropostaPublica'
 import LinkMotorista from './pages/LinkMotorista'
+import CadastroMotorista from './pages/CadastroMotorista'
 import RadarApp from './radar/RadarApp'
 import CentralApp from './central/CentralApp'
 import FilaSdrApp from './central/FilaSdrApp'
+import ControleApp from './controle/ControleApp'
 
 // Demonstração sem login, só no build de preview (VITE_DEMO_CIOT=true); em produção a rota nem é montada.
 const DEMO_CIOT = import.meta.env.VITE_DEMO_CIOT === 'true'
@@ -40,6 +44,11 @@ const DEMO_RADAR = import.meta.env.VITE_DEMO_RADAR === 'true'
 // Comercial. Gestor e as outras funções continuam pelo gestor.rbrcargo.com.br.
 const EH_VENDAS = window.location.hostname.startsWith('vendas.') || import.meta.env.VITE_MODO_VENDAS === 'true'
 if (EH_VENDAS) document.title = 'RBR Cargo · Vendas'
+
+// Prévia sem login (VITE_DEMO): rotas em memória, porque a página roda dentro de um quadro isolado sem endereço próprio.
+const Roteador = ({ children }: { children: React.ReactNode }) => import.meta.env.VITE_DEMO === 'true'
+  ? <MemoryRouter initialEntries={[decodeURIComponent(window.location.hash.match(/rota=(.+)/)?.[1] ?? '/')]}>{children}</MemoryRouter>
+  : <BrowserRouter>{children}</BrowserRouter>
 
 export default function App() {
   const auth = useAuth()
@@ -56,6 +65,10 @@ export default function App() {
   // Link do motorista (/v/<código>), antes do login: o motorista não tem conta.
   const mLink = window.location.pathname.match(/^\/v\/([0-9a-zA-Z]{1,64})\/?$/)
   if (mLink) return <LinkMotorista codigo={mLink[1].toLowerCase()} />
+
+  // Cadastro do motorista pelo link (/c/<código>): manda os documentos, assina e autoriza, também sem conta.
+  const mCadastro = window.location.pathname.match(/^\/c\/([0-9a-zA-Z]{1,64})\/?$/)
+  if (mCadastro) return <CadastroMotorista codigo={mCadastro[1].toLowerCase()} />
 
   if (auth.loading) {
     return (
@@ -113,7 +126,7 @@ export default function App() {
 
   return (
     <BiometriaGate userId={auth.session.user.id} onUsarSenha={auth.signOut}>
-    <BrowserRouter>
+    <Roteador>
       <Routes>
         {/* Radar (prospecção ativa): tela própria, com menu lateral próprio; quem pode ver é decidido dentro dele (flag + usuário do Pedro). */}
         <Route path="/radar/*" element={<RadarApp papel={pessoa.papel} pessoaId={pessoa.id} />} />
@@ -130,7 +143,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<Inicio nome={pessoa.nome} papel={pessoa.papel} />} />
           <Route path="/cotacao" element={<Cotacao />} />
-          <Route path="/notas-parceiros" element={<NotasParceiros />} />
+          <Route path="/notas-parceiros" element={<Navigate to="/financeiro?aba=documentos&filtro=parceiros" replace />} />
           <Route path="/conformidade" element={<Conformidade />} />
           <Route path="/operacoes" element={<Operacoes gestor={pessoa} />} />
           <Route path="/pessoas" element={<Navigate to="/cadastros?aba=motoristas" replace />} />
@@ -144,7 +157,12 @@ export default function App() {
           <Route path="/operacoes/lote/:cotacaoId" element={<Lote />} />
           <Route path="/relatorio-comercial" element={<RelatorioComercial />} />
           <Route path="/meus-clientes" element={<MeusClientes />} />
+          <Route path="/configuracoes" element={pessoa.papel === 'gestor_rbr' ? <Configuracoes /> : <Navigate to="/" replace />} />
           <Route path="/prospeccao" element={<RotaProspeccao papel={pessoa.papel} />} />
+          <Route path="/conversas" element={<RotaProspeccao papel={pessoa.papel} tela="conversas" />} />
+          <Route path="/emails" element={<Navigate to="/conversas" replace />} />
+          <Route path="/perfil" element={<RotaProspeccao papel={pessoa.papel} tela="perfil" />} />
+          <Route path="/controle" element={pessoa.papel === 'gestor_rbr' ? <ControleApp papel={pessoa.papel} pessoaId={pessoa.id} /> : <Navigate to="/" replace />} />
           <Route path="/risco" element={<Risco />} />
           <Route path="/cadastros" element={<Cadastros />} />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -152,15 +170,15 @@ export default function App() {
       </AppShell>
         } />
       </Routes>
-    </BrowserRouter>
+    </Roteador>
     </BiometriaGate>
   )
 }
 
 // Prospecção (trabalho do comercial): o banco diz se esta pessoa pode ver; sem permissão volta para o início.
-function RotaProspeccao({ papel }: { papel: string | null | undefined }) {
+function RotaProspeccao({ papel, tela }: { papel: string | null | undefined; tela?: 'conversas' | 'perfil' }) {
   const { acesso, carregando } = useProspeccaoTrabAcesso(papel)
   if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
   if (!acesso?.papel) return <Navigate to="/" replace />
-  return <ProspeccaoTrabalho acesso={acesso} />
+  return tela === 'conversas' ? <Conversas /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
 }

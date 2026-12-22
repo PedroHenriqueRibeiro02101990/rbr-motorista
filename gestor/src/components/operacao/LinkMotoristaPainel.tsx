@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import type { DetalheOperacao } from '../../lib/operacaoDetalhe'
-import { linkWhatsApp, montarMensagemLink } from '../../lib/linkMotorista'
+import { obterCodigo, urlDoLink } from '../../lib/linkMotoristaDb'
+import { mensagemClara } from '../../lib/mensagemClara'
+import { useAoVivo } from '../../lib/aoVivo'
 import { mostrarToast } from '../../lib/toast'
 
-// Link do motorista no card da operação: um botão monta a mensagem e abre o WhatsApp do Eduardo (ele só envia).
+// Andamento da viagem pelo link do motorista. Quem manda o link é o próximo passo (ContinuarCarga), no topo.
 // Mostra quando o motorista abriu, onde estava, os toques, os avisos de "Deu problema" e a foto do canhoto.
 
 type LinkRow = {
@@ -18,7 +20,12 @@ type LinkRow = {
   ultima_lng: number | null
   ultima_localizacao_em: string | null
   cheguei_em: string | null
+  carregado_em?: string | null
+  carregado_path?: string | null
   estou_aqui_em: string | null
+  chegou_cliente_em?: string | null
+  descarregado_em?: string | null
+  descarregado_path?: string | null
   canhoto_em: string | null
   canhoto_path: string | null
 }
@@ -41,8 +48,7 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
   const o = d.operacao
   const [link, setLink] = useState<LinkRow | null>(null)
   const [problemas, setProblemas] = useState<Evento[]>([])
-  const [fotoUrl, setFotoUrl] = useState<string | null>(null)
-  const [ocupado, setOcupado] = useState(false)
+  const [fotos, setFotos] = useState<Record<string, string>>({})
 
   const carregar = useCallback(async () => {
     const { data } = await db.from('links_motorista').select('*').eq('operacao_id', o.id).maybeSingle()
@@ -51,9 +57,10 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
     if (l) {
       const ev = await db.from('links_motorista_eventos').select('id, tipo, detalhe, criado_em').eq('operacao_id', o.id).eq('tipo', 'problema').order('criado_em', { ascending: false }).limit(5)
       setProblemas((ev.data as Evento[] | null) ?? [])
-      if (l.canhoto_path) {
-        const s = await supabase.storage.from('operacao-fotos').createSignedUrl(l.canhoto_path, 3600)
-        setFotoUrl(s.data?.signedUrl ?? null)
+      const caminhos = [l.carregado_path, l.descarregado_path, l.canhoto_path].filter((x): x is string => !!x)
+      if (caminhos.length) {
+        const s = await supabase.storage.from('operacao-fotos').createSignedUrls(caminhos, 3600)
+        setFotos(Object.fromEntries((s.data ?? []).flatMap((x) => (x.path && x.signedUrl ? [[x.path, x.signedUrl]] : []))))
       }
     }
   }, [o.id])
@@ -62,64 +69,23 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
     void carregar()
   }, [carregar])
 
-  async function obterCodigo(): Promise<string | null> {
-    const { data, error } = await db.rpc('obter_link_motorista', { p_operacao_id: o.id })
-    if (error || !data) {
-      mostrarToast(error?.message ?? 'Não consegui gerar o link agora.', 'erro')
-      return null
-    }
-    return String(data)
-  }
-  const urlDoLink = (codigo: string) => `${window.location.origin}/v/${codigo}`
-
-  async function mandarWhatsApp() {
-    if (ocupado) return
-    // Abre a janela já no clique, senão o navegador bloqueia; o endereço vem depois.
-    const janela = window.open('', '_blank')
-    setOcupado(true)
-    try {
-      const codigo = await obterCodigo()
-      if (!codigo) {
-        janela?.close()
-        return
-      }
-      const c = d.cotacao
-      const texto = montarMensagemLink({
-        nome: d.motorista?.nome ?? null,
-        carga: c?.nf_produto_predominante || c?.tipo_carga || null,
-        pesoKg: (o.peso_bruto as number | null) ?? (c?.peso_bruto_kg as number | null) ?? null,
-        coletaCidade: c?.cidade_origem ?? null,
-        coletaUf: c?.uf_origem ?? null,
-        coletaPrevista: o.coleta_prevista,
-        entregaCidade: c?.cidade_destino ?? null,
-        entregaUf: c?.uf_destino ?? null,
-        placa: d.veiculo?.placa ?? null,
-        link: urlDoLink(codigo),
-      })
-      const url = linkWhatsApp(d.motorista?.celular, texto)
-      if (janela) janela.location.href = url
-      else window.location.href = url
-      if (!d.motorista?.celular) mostrarToast('Motorista sem celular no cadastro: escolha o contato no WhatsApp.', 'erro')
-      await carregar()
-    } finally {
-      setOcupado(false)
-    }
-  }
-
   async function copiar() {
-    const codigo = link?.codigo ?? (await obterCodigo())
-    if (!codigo) return
+    let url = ''
     try {
-      await navigator.clipboard.writeText(urlDoLink(codigo))
+      url = urlDoLink(link?.codigo ?? (await obterCodigo(o.id)))
+      await navigator.clipboard.writeText(url)
       mostrarToast('Link copiado.')
-    } catch {
-      mostrarToast(urlDoLink(codigo), 'erro')
+    } catch (e) {
+      mostrarToast(url || mensagemClara(e, 'Não consegui gerar o link agora.'), 'erro')
     }
     if (!link) await carregar()
   }
 
-  if (['cancelada', 'alocando_motorista', 'aguardando_assumir'].includes(o.status) && !link) return null
+  useAoVivo(() => void carregar())
 
+  if (!link) return null // sem link, quem manda é o próximo passo, no topo
+
+  const verFoto = (caminho: string | null | undefined) => caminho && fotos[caminho] ? <a className="underline" href={fotos[caminho]} target="_blank" rel="noreferrer">abrir foto ↗</a> : null
   const linha = (rotulo: string, valor: string | null, extra?: React.ReactNode) => (
     <div className="flex items-baseline justify-between gap-3 text-xs">
       <span className="text-[color:var(--rbr-muted)]">{rotulo}</span>
@@ -133,15 +99,12 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
     <div className="bg-white border rounded-2xl p-4 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="min-w-0">
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Link do motorista</div>
-          <div className="text-xs text-[color:var(--rbr-muted)]">Página da viagem sem senha: cheguei, estou aqui, foto do canhoto, documentos e "Deu problema".</div>
+          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Viagem pelo link do motorista</div>
+          <div className="text-xs text-[color:var(--rbr-muted)]">Cada toque dele muda o status sozinho.</div>
         </div>
         <div className="flex gap-2 flex-wrap">
           <button type="button" onClick={() => void copiar()} className="text-xs font-bold px-3 py-2 rounded-xl border" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>
             Copiar link
-          </button>
-          <button type="button" disabled={ocupado} onClick={() => void mandarWhatsApp()} className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-50" style={{ background: '#1FA855', color: '#fff' }}>
-            {ocupado ? 'Abrindo…' : link ? 'Reenviar no WhatsApp' : 'Mandar no WhatsApp'}
           </button>
         </div>
       </div>
@@ -158,17 +121,12 @@ export default function LinkMotoristaPainel({ d }: { d: DetalheOperacao }) {
               </a>
             ) : null,
           )}
-          {linha('Cheguei para carregar', link.cheguei_em ? formatDateTime(link.cheguei_em) : null)}
-          {linha('Estou aqui (último)', link.estou_aqui_em ? formatDateTime(link.estou_aqui_em) : null)}
-          {linha(
-            'Foto do canhoto',
-            link.canhoto_em ? formatDateTime(link.canhoto_em) : null,
-            fotoUrl ? (
-              <a className="underline" href={fotoUrl} target="_blank" rel="noreferrer">
-                abrir foto ↗
-              </a>
-            ) : null,
-          )}
+          {linha('Chegou para carregar', link.cheguei_em ? formatDateTime(link.cheguei_em) : null)}
+          {linha('Caminhão carregado', link.carregado_em ? formatDateTime(link.carregado_em) : null, verFoto(link.carregado_path))}
+          {link.estou_aqui_em && linha('Última parada na estrada', formatDateTime(link.estou_aqui_em))}
+          {linha('Chegou no cliente', link.chegou_cliente_em ? formatDateTime(link.chegou_cliente_em) : null)}
+          {linha('Caminhão vazio', link.descarregado_em ? formatDateTime(link.descarregado_em) : null, verFoto(link.descarregado_path))}
+          {linha('Canhoto', link.canhoto_em ? formatDateTime(link.canhoto_em) : null, verFoto(link.canhoto_path))}
         </div>
       )}
       {problemas.length > 0 && (

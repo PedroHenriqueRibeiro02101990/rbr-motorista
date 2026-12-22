@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { mostrarToast } from '../../lib/toast'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import NfesCliente, { resumoNfes } from './NfesCliente'
+import { RepomNoFiscal } from './EmitirRepom'
 import CartaoFiscalManual from './CartaoFiscalManual'
 import SubirPdfManual from './SubirPdfManual'
 import FinalizarViagem from './FinalizarViagem'
@@ -14,30 +16,29 @@ import { Modal } from '../financeiro/ui'
 import { carregarDadosFiscais, carregarPreVoo, type DadosFiscais } from '../../lib/fiscalV3Dados'
 import { Link } from 'react-router-dom'
 import { contarBloqueios, destinoDoItem, linhasConferenciaMdfe, linhasDoQueEnviamos, modeloFiscal, rotuloFaltam, type ChaveCartao, type EstadoFiscal } from '../../lib/fiscalV3Modelo'
-import { etapaCiot, etapaVpo, IPEF_REPOM_CNPJ } from '../../../../supabase/functions/_shared/lancamentoManual.ts'
-import { categoriaCombinacao } from '../../../../supabase/functions/_shared/combinacaoVeicular.ts'
+import { etapaCiot, etapaVpo } from '../../../../supabase/functions/_shared/lancamentoManual.ts'
 import { faltaParaRepom, type ItemFalta } from '../../../../supabase/functions/_shared/repomPreVoo.ts'
 
 // Aba Fiscal v3 IGUAL A PREVIA APROVADA (docs/design/preview-fiscal-completo-v3-2026-11-18.html): esteira de 4 cartoes clicaveis no topo e UMA visao por cartao
 // (fita de etapas + painel da esquerda + painel Acoes). So desenho: emitir, cancelar, carta de correcao e trocar condutor chamam as MESMAS rotinas da tela
 // (props). Estado e avisos vem do BANCO (G5). Atras de VITE_FISCAL_V3 (so operacao real manual; DEMO/teste ficam como estao).
 const CSS = `
-.fv3{--navy:#1E2761;--gold:#B8863B;--gold-t:#8F6A2A;--bg:#EEF0F6;--card:#fff;--line:#E1E4EE;--soft:#F4F5F9;--fg:#1B2140;--mut:#5A6180;--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif}
+.fv3{--navy:var(--ac);--gold-t:var(--tinta);--line:var(--linha);--soft:#f6f7f9;--fg:var(--tinta);--mut:var(--mudo);--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 .fv3 *{box-sizing:border-box}
 .fv3 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 4px}
 @media(max-width:760px){.fv3 .steps{grid-template-columns:1fr 1fr}}
 .fv3 .step{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:#fff;color:var(--fg);text-align:left;font:inherit;cursor:pointer}
 .fv3 .step b{display:block;font-size:14px}.fv3 .step span{font-size:12.5px;color:var(--mut)}.fv3 .step small{display:block;font-size:11.5px;color:var(--ok);font-weight:600;margin-top:1px}
-.fv3 .step:hover{border-color:var(--navy)}.fv3 .step.sel{border:2px solid var(--navy);box-shadow:0 0 0 3px rgba(30,39,97,.08)}
+.fv3 .step:hover{border-color:var(--navy)}.fv3 .step.sel{border:2px solid var(--navy);box-shadow:0 0 0 3px var(--ac-suave)}
 .fv3 .step.done{background:var(--okbg);border-color:#9AD0B1}.fv3 .step.done span{color:var(--ok);font-weight:600}
 .fv3 .step.next{animation:fv3p 1.6s ease-in-out infinite}
-@keyframes fv3p{50%{box-shadow:0 0 0 5px rgba(184,134,59,.25)}}
-@media(prefers-reduced-motion:reduce){.fv3 .step.next{animation:none;box-shadow:0 0 0 3px rgba(184,134,59,.35)}}
+@keyframes fv3p{50%{box-shadow:0 0 0 5px var(--ac-suave)}}
+@media(prefers-reduced-motion:reduce){.fv3 .step.next{animation:none;box-shadow:0 0 0 3px var(--ac-suave)}}
 .fv3 .count{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 10px;gap:8px;flex-wrap:wrap}
 .fv3 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
 .fv3 .head h2{margin:0;font-size:18px}
 .fv3 .tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 9px;border-radius:99px;background:var(--okbg);color:var(--ok)}.fv3 .tag.w{background:var(--warnbg);color:var(--warn)}.fv3 .tag.g{background:var(--soft);color:var(--mut)}
-.fv3 .flow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.fv3 .flow i{font-style:normal;background:var(--soft);border-radius:99px;padding:3px 12px;font-size:12.5px;color:var(--mut)}.fv3 .flow i.on{background:var(--navy);color:#fff}
+.fv3 .flow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.fv3 .flow i{font-style:normal;background:var(--soft);border-radius:99px;padding:3px 12px;font-size:12.5px;color:var(--mut)}.fv3 .flow i.on{background:var(--ac-suave);color:var(--ac-texto);font-weight:600}
 .fv3 .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:stretch}
 @media(max-width:900px){.fv3 .grid{grid-template-columns:1fr}}
 .fv3 .panel{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;background:#fff}
@@ -47,8 +48,8 @@ const CSS = `
 .fv3 td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}.fv3 td.o{white-space:nowrap;text-align:right}
 .fv3 .et{font-size:11.5px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--navy)}
 .fv3 details{border-top:1px solid var(--line);padding-top:10px}.fv3 summary{cursor:pointer;font-weight:600;color:var(--navy)}
-.fv3 .btn{font:inherit;font-weight:600;border-radius:9px;padding:9px 14px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
-.fv3 .btn.p{background:var(--navy);color:#fff}.fv3 .btn:disabled{opacity:.4;cursor:not-allowed}.fv3 .btn.sm{padding:6px 10px;font-size:13px}.fv3 .btn.red{border-color:var(--bad);color:var(--bad)}
+.fv3 .btn{font:inherit;font-weight:600;border-radius:9px;padding:9px 14px;border:1px solid var(--line);background:#fff;color:var(--fg);cursor:pointer}
+.fv3 .btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.fv3 .btn:disabled{opacity:.4;cursor:not-allowed}.fv3 .btn.sm{padding:6px 10px;font-size:13px}.fv3 .btn.red{border-color:#f0c9c5;color:var(--bad)}
 .fv3 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fv3 .acts .full{grid-column:1/-1}
 .fv3 .res{background:var(--soft);border-radius:10px;padding:10px 12px;color:var(--mut)}.fv3 .res.okk{background:var(--okbg);color:var(--fg)}.fv3 .res.bad{background:var(--badbg);color:var(--bad)}.fv3 .res b{color:var(--ok)}
 .fv3 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:0}.fv3 .kv dt{color:var(--mut)}.fv3 .kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}
@@ -106,6 +107,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [repom, setRepom] = useState<ItemFalta[] | null>(null)
   const [erro, setErro] = useState(false)
   const [vista, setVista] = useState<ChaveCartao | null>(null)
+  const [repomDesligada, setRepomDesligada] = useState(true) // desligada: o lançamento à mão já vem aberto, porque é o caminho do dia
   const [regras, setRegras] = useState(false)
 
   // Previa do emissor (sem gravar nem chamar a Focus): roda ao abrir o card e no botao "Conferir".
@@ -155,6 +157,10 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   }), [dados, p.rcv, preVoo]) // eslint-disable-line react-hooks/exhaustive-deps
   const m = useMemo(() => modeloFiscal(estado), [estado])
   const sel: ChaveCartao = vista ?? m.inicial
+  // Só chama a Repom quando alguém abre o vale ou o CIOT; depois fica montado, para não perder a prévia ao trocar de cartão.
+  const jaAbriu = useRef(false)
+  if (sel === 'vpo' || sel === 'ciot') jaAbriu.current = true
+  const repomAberta = jaAbriu.current && !!dados
   const mudou = () => { void recarregar(); p.onMudou() }
 
   if (erro) return <div className="text-xs">Nao consegui ler o estado fiscal. <button type="button" className="underline font-bold" onClick={() => void recarregar()}>Tentar de novo</button></div>
@@ -165,12 +171,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const vpo = etapaVpo(lv, true), ciot = etapaCiot(lv)
   const rota = `${p.cidadeOrigem ?? '?'}/${p.ufOrigem ?? '?'} → ${p.cidadeDestino ?? '?'}/${p.ufDestino ?? '?'}`
   const totalNfes = dados.nfes.reduce((s, n) => s + (Number(n.valor) || 0), 0)
-  const cat = lv?.vpo_categoria_combinacao || categoriaCombinacao(dados.eixos)
   const baixar = async (tipo: 'cte' | 'mdfe', f: 'pdf' | 'xml', chave: string | null) => { const e = await baixarArquivoFiscal(p.operacaoId, tipo, chave, f); if (e) window.alert(e) }
-  const baixarJson = () => {
-    const blob = new Blob([JSON.stringify({ operacao: p.operacaoId, ciot_vpo: lv, documentos: dados.docs.map((d) => ({ tipo: d.tipo, status: d.status, numero: d.numero_documento })) }, null, 2)], { type: 'application/json' })
-    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `fiscal-${p.operacaoId}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 30000)
-  }
   const existente = (t: string) => { const d = doc(t); return d ? { id: d.id, arquivo_path: d.arquivo_nome ? 'sim' : null, arquivo_nome: d.arquivo_nome, arquivo_enviado_em: d.arquivo_enviado_em, versao: d.versao } : null }
 
   const cartao = (c: (typeof m.cartoes)[number]) => (
@@ -226,62 +227,47 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
 
       {/* ---------------- Vale-pedagio ---------------- */}
       <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 10 }}>
-        <div className="head"><h2>2. Vale-pedágio</h2><span className={`tag ${vpo.concluida ? '' : 'w'}`}>{vpo.concluida ? 'COMPRADO · LANÇADO MANUALMENTE' : 'A COMPRAR'}</span></div>
+        <div className="head"><h2>2. Vale-pedágio</h2><span className={`tag ${vpo.concluida ? '' : 'w'}`}>{vpo.concluida ? 'COMPRADO' : 'A COMPRAR'}</span></div>
         <div className="flow"><i className="on">Dados do sistema</i><i className={vpo.concluida ? 'on' : ''}>Conferência</i><i className={vpo.concluida ? 'on' : ''}>Lançamento do vale</i><i className={vpo.concluida ? 'on' : ''}>Resposta gravada na operação</i></div>
-        <div className="grid">
-          <div className="panel">
-            <h3>O que enviamos e de onde vem</h3>
-            <Tabela cab={['Dado enviado', 'Valor nesta operação', 'De onde vem']} linhas={[
-              ['Placa do cavalo', dados.placa ?? '—', 'Cadastro'], ['Eixos', dados.eixos ? `${dados.eixos} (cavalo + carretas)` : '—', 'Cadastro'], ['Origem e destino', rota, 'Cotação'],
-              ['Categoria de combinação', cat ?? '—', 'Cadastro'], ['Número do vale (IDVPO)', lv?.vpo_idvpo ?? 'aparece depois do lançamento', 'Fiscal'], ['Valor do vale', lv?.vpo_valor != null ? reais(Number(lv.vpo_valor)) : 'aparece depois do lançamento', 'Fiscal'],
-            ]} />
-            <CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" />
-          </div>
-          <div className="panel">
-            <div className="prazo">Em operação real, o vale é comprado fora do sistema e lançado ao lado (IDVPO, valor e PDF).</div>
-            <h3>Resultado</h3>
-            <div className={`res ${vpo.concluida ? 'okk' : ''}`}>{vpo.concluida ? <><b>Vale lançado.</b><dl className="kv" style={{ marginTop: 6 }}><dt>Nº do vale</dt><dd>{lv?.vpo_idvpo}</dd><dt>Valor</dt><dd>{reais(Number(lv?.vpo_valor))}</dd></dl></> : `Ainda sem lançamento. ${vpo.texto}.`}</div>
-            <SubirPdfManual operacaoId={p.operacaoId} campo="vpo_pdf" titulo="Vale-pedágio feito fora do sistema" ajuda="Suba o PDF do vale-pedágio." existente={existente('vpo')} aoGravar={mudou} quem={p.quem} />
-            <div className="foot"><button className="btn sm" onClick={baixarJson}>Baixar JSON</button><button className="btn sm" onClick={() => window.print()}>Salvar em PDF</button><small>Registro de passos: nenhum ainda</small></div>
-          </div>
-        </div>
+        {vpo.concluida && <div className="res okk" style={{ marginBottom: 12 }}><b>Vale comprado.</b> Nº {lv?.vpo_idvpo}{lv?.vpo_valor != null ? ` · ${reais(Number(lv.vpo_valor))}` : ''}</div>}
       </section>
-
-      {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 10 }}>
         <div className="head"><h2>3. CIOT</h2><span className={`tag ${ciot.concluida && !m.ciotHomologacao ? '' : 'w'}`}>{m.ciotHomologacao ? 'HOMOLOGAÇÃO - SEM VALIDADE FISCAL' : ciot.concluida ? 'EMITIDO' : 'A EMITIR'}</span></div>
         <div className="flow"><i className="on">Dados do sistema</i><i className={ciot.concluida ? 'on' : ''}>Conferência</i><i className={ciot.concluida ? 'on' : ''}>Lançamento do CIOT</i><i className={ciot.concluida ? 'on' : ''}>Resposta gravada na operação</i></div>
-        <div className="grid">
-          <div className="panel">
-            <h3>O que enviamos e de onde vem</h3>
-            <Tabela cab={['Dado enviado', 'Valor nesta operação', 'De onde vem']} linhas={[
-              ['Contratante', 'RBR Cargo', 'Cadastro'], ['Motorista', dados.motoristaNome ?? '—', 'Cadastro'], ['Placas e eixos', [dados.placa, ...dados.placaReboques].filter(Boolean).join(' + ') + (dados.eixos ? ` (${dados.eixos} eixos)` : ''), 'Cadastro'],
-              ['Origem, destino e distância', `${rota}${dados.distanciaKm ? ` · ${dados.distanciaKm} km` : ''}`, 'Rota'], ['Carga, NCM e peso', `NCM ${dados.ncm ?? '—'}${dados.pesoKg ? ` · ${dados.pesoKg.toLocaleString('pt-BR')} kg` : ''}`, 'Cotação'],
-              ['Frete, adiantamento e saldo', dados.frete != null ? `${reais(dados.frete)} · ${reais(dados.adiantamento)} + ${reais(dados.frete - (dados.adiantamento ?? 0))}` : '—', 'Operação'],
-              ['Destino do pagamento', lv?.ciot_origem === 'rbr_repom' ? `IPEF Repom · ${IPEF_REPOM_CNPJ}` : 'cadastro do motorista', 'Fiscal'], ['Piso mínimo da ANTT', dados.piso != null ? reais(dados.piso) : '—', 'Fiscal'],
-              ['Pedágio', lv?.vpo_valor != null ? `${reais(Number(lv.vpo_valor))} (valor do vale lançado)` : 'sem vale lançado', lv?.vpo_valor != null ? 'Fiscal' : 'Cotação'],
-            ]} />
-            {repom && repom.length > 0 && (
-              <details open><summary>Pré-voo da Repom · o que falta</summary>
-                <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
-              </details>
-            )}
-          </div>
-          <div className="panel">
-            <h3>Conferência antes de emitir</h3>
-            <ul className="chk">
+        {ciot.concluida && <div className={`res ${m.ciotHomologacao ? '' : 'okk'}`} style={{ marginBottom: 12 }}><b>{m.ciotHomologacao ? 'CIOT de homologação lançado (sem validade fiscal).' : 'CIOT emitido.'}</b> {ciot.texto}</div>}
+        <ul className="chk" style={{ marginBottom: 12 }}>
               <li>{cte?.status === 'emitido' ? <><span className="y">✓</span><span>CT-e: emitido (nº {cte.numero_documento})</span></> : <><span className="x">✗</span><span>CT-e ainda não emitido</span></>}</li>
               <li>{m.cteAverbado ? <><span className="y">✓</span><span>Averbação: pronta</span></> : <><span className="a">!</span><span>Averbação: aguardando</span></>}</li>
               <li>{dados.motoristaNome && dados.placa ? <><span className="y">✓</span><span>Dados conferidos (motorista e veículo)</span></> : <><span className="x">✗</span><span>Faltam dados do motorista ou do veículo</span></>}</li>
             </ul>
-            <h3>Emitir</h3>
-            <dl className="kv"><dt>Ambiente</dt><dd>{m.ciotHomologacao ? 'Homologação' : 'Produção'}</dd><dt>Caminhão</dt><dd>{dados.placa ?? '—'}</dd><dt>Frete</dt><dd>{reais(dados.frete)}</dd><dt>CIOT</dt><dd>{ciot.concluida ? ciot.texto.replace('CIOT ', '') : '—'}</dd></dl>
-            <div className={`res ${ciot.concluida && !m.ciotHomologacao ? 'okk' : ''}`}>{ciot.concluida ? <><b>{m.ciotHomologacao ? 'CIOT de homologação lançado (sem validade fiscal).' : 'CIOT lançado.'}</b> {ciot.texto}</> : `Ainda não emitido. ${ciot.texto}. O CIOT da Repom é emitido no portal e lançado aqui.`}</div>
-            <CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" />
-            <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
-            <div className="foot"><button className="btn sm" onClick={baixarJson}>Baixar JSON</button><button className="btn sm" onClick={() => window.print()}>Salvar em PDF</button><small>Se a efrete estiver fora do ar, digite o CIOT à mão no bloco "CIOT" da operação.</small></div>
+      </section>
+      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
+      <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 12 }}>
+        <details key={`manual-vpo-${repomDesligada}`} open={repomDesligada && !vpo.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Comprou fora do sistema? Lançar o vale à mão</summary>
+          <div className="grid" style={{ marginTop: 12 }}>
+            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" /></div>
+            <div>
+            <SubirPdfManual operacaoId={p.operacaoId} campo="vpo_pdf" titulo="Vale-pedágio feito fora do sistema" ajuda="Suba o PDF do vale-pedágio." existente={existente('vpo')} aoGravar={mudou} quem={p.quem} />
+            </div>
           </div>
-        </div>
+        </details>
+      </section>
+
+      {/* ---------------- CIOT ---------------- */}
+      <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
+        {repom && repom.length > 0 && (
+          <details className="panel" style={{ display: 'block', marginBottom: 12 }}><summary>Cadastro para a Repom: {repom.length === 1 ? 'falta 1 dado' : `faltam ${repom.length} dados`}</summary>
+            <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
+          </details>
+        )}
+        <details key={`manual-ciot-${repomDesligada}`} open={repomDesligada && !ciot.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Emitiu fora do sistema? Lançar o CIOT à mão</summary>
+          <div className="grid" style={{ marginTop: 12 }}>
+            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" /></div>
+            <div>
+            <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
+            </div>
+          </div>
+        </details>
       </section>
 
       {/* ---------------- MDF-e ---------------- */}
@@ -301,7 +287,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
                 </span></li>
               )
             })}</ul>
-            <button className="btn sm" type="button" disabled={conferindo} onClick={() => void conferir()}>{conferindo ? 'Conferindo…' : 'Conferir'}</button>
+            <button className="btn sm" type="button" disabled={conferindo} onClick={() => void conferir().then(() => mostrarToast('Conferência refeita.'))}>{conferindo ? 'Conferindo…' : 'Conferir'}</button>
             {preVoo === null && !conferindo && <div className="res bad">Não consegui conferir agora. Clique em Conferir para tentar de novo.</div>}
             <details><summary>Ver o que enviamos e de onde vem</summary>
               <Tabela cab={['Dado', 'Valor', 'Origem']} linhas={[

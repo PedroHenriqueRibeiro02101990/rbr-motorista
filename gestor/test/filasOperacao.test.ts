@@ -34,6 +34,11 @@ test('busca por placa, NF-e, cliente e código', () => {
   assert.equal(casaBusca('', c), true)
 })
 
+test('esperando assumir fica numa fila só; depois de assumida entra em "Sem motorista"', () => {
+  const nova = { ...base, status: 'alocando_motorista', pessoaAlocada: false, nfes: 0 }
+  assert.deepEqual(filasDe({ ...nova, paraAssumir: true }), ['para_assumir'])
+  assert.deepEqual(filasDe(nova), ['sem_motorista'])
+})
 test('para assumir e devolvidas pelo fiscal têm fila própria', () => {
   assert.ok(filasDe({ ...base, status: 'aguardando_assumir' }).includes('para_assumir'))
   assert.ok(filasDe({ ...base, status: 'devolvida_pelo_fiscal' }).includes('devolvidas'))

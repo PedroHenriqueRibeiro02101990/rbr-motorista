@@ -1,7 +1,7 @@
 // node --test gestor/test/datasPrevistas.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { doInput, paraInput, validarDatasPrevistas } from '../src/lib/datasPrevistas.ts'
+import { doInput, paraInput, sugerirEntrega, validarDatasPrevistas } from '../src/lib/datasPrevistas.ts'
 
 const agora = new Date('2026-10-28T12:00:00Z')
 
@@ -15,4 +15,11 @@ test('ida e volta do campo datetime-local mantém o instante', () => {
   assert.equal(doInput(paraInput(iso)), iso)
   assert.equal(paraInput(null), '')
   assert.equal(doInput(''), null)
+})
+
+test('entrega sugerida pela distância, em horário comercial', () => {
+  assert.equal(sugerirEntrega('2026-12-23T08:00', 300), '2026-12-23T16:00')
+  assert.equal(sugerirEntrega('2026-12-23T14:00', 300), '2026-12-24T08:00')
+  assert.equal(sugerirEntrega('2026-12-23T08:00', 1100), '2026-12-25T13:00')
+  assert.equal(sugerirEntrega('', 300), '')
 })

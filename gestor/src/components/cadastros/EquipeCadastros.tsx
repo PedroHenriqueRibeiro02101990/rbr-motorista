@@ -46,7 +46,7 @@ function ConvidarPessoa({ onFechar }: { onFechar: () => void }) {
           <div className="flex items-center gap-2 flex-wrap text-[13px]">
             <span className="font-semibold">Função</span>
             {['Comercial', 'Operação', 'Fiscal', 'Financeiro'].map((f, i) => (
-              <button key={f} type="button" disabled className="text-[12px] font-extrabold px-3.5 py-1.5 rounded-full cursor-not-allowed" style={i === 0 ? { background: '#1c2559', color: '#fff', opacity: 0.55 } : { background: '#eef0fa', color: '#1c2559', opacity: 0.55 }}>{f}</button>
+              <button key={f} type="button" disabled className="text-[12px] font-extrabold px-3.5 py-1.5 rounded-full cursor-not-allowed" style={i === 0 ? { background: 'var(--rbr-navy)', color: '#fff', opacity: 0.55 } : { background: '#eef0fa', color: 'var(--rbr-navy)', opacity: 0.55 }}>{f}</button>
             ))}
             <span className="ml-auto text-[12px]" style={{ color: 'var(--rbr-muted)' }}>Autonomia: ainda não disponível</span>
           </div>
@@ -57,11 +57,11 @@ function ConvidarPessoa({ onFechar }: { onFechar: () => void }) {
             {campo('Servidor de envio', 'smtp.provedor.com · porta 465')}
             {campo('Usuário', 'nome@empresa.com.br')}
             {campo('Senha do e-mail', '••••••••••••')}
-            <button type="button" disabled className="rounded-xl border px-3 py-2 text-[13px] font-extrabold cursor-not-allowed opacity-60" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Testar conexão</button>
+            <button type="button" disabled className="rounded-xl border px-3 py-2 text-[13px] font-extrabold cursor-not-allowed opacity-60" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Testar conexão</button>
           </div>
           <div className="flex gap-3 pt-2">
-            <button type="button" onClick={onFechar} className="flex-1 text-[14px] font-extrabold px-4 py-2.5 rounded-xl border" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Cancelar</button>
-            <button type="button" disabled className="flex-1 text-[14px] font-extrabold px-4 py-2.5 rounded-xl text-white cursor-not-allowed opacity-50" style={{ background: '#1c2559' }}>Convidar</button>
+            <button type="button" onClick={onFechar} className="flex-1 text-[14px] font-extrabold px-4 py-2.5 rounded-xl border" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Cancelar</button>
+            <button type="button" disabled className="flex-1 text-[14px] font-extrabold px-4 py-2.5 rounded-xl text-white cursor-not-allowed opacity-50" style={{ background: 'var(--rbr-navy)' }}>Convidar</button>
           </div>
         </div>
         <div className="bg-white rounded-2xl p-5 flex flex-col gap-2 text-[12px]" style={{ color: '#4a5275' }}>
@@ -161,7 +161,7 @@ export default function EquipeCadastros() {
             return (
               <div key={p.id} role="button" tabIndex={0} onClick={() => setEscolhida(p.id)} onKeyDown={(e) => e.key === 'Enter' && setEscolhida(p.id)} className="px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3 cursor-pointer hover:bg-[#f7f8fc]" style={{ borderTop: i ? '1px solid #eef0f5' : undefined, background: escolhida === p.id ? '#f0f3fb' : undefined }}>
                 <div className="flex-1 min-w-0 flex items-center gap-3">
-                  <span className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[12px] font-extrabold text-white flex-shrink-0" style={{ background: '#1c2559' }}>
+                  <span className="w-9 h-9 rounded-full inline-flex items-center justify-center text-[12px] font-extrabold text-white flex-shrink-0" style={{ background: 'var(--rbr-navy)' }}>
                     {initials(p.nome)}
                   </span>
                   <span className="min-w-0">

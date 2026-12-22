@@ -1,7 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { carregarApoio, erroMsg, type Apoio } from '../lib/financeiro'
-import PainelPendencias from '../components/PainelPendencias'
 import { Aviso, Carregando } from '../components/financeiro/ui'
 
 const VisaoGeral = lazy(() => import('../components/financeiro/VisaoGeral'))
@@ -11,17 +10,17 @@ const Documentos = lazy(() => import('../components/financeiro/Documentos'))
 const Conciliacao = lazy(() => import('../components/financeiro/Conciliacao'))
 const Resultado = lazy(() => import('../components/financeiro/Resultado'))
 const Configuracoes = lazy(() => import('../components/financeiro/Configuracoes'))
-const InssRetido = lazy(() => import('../components/financeiro/InssRetido'))
+const CaixaDia = lazy(() => import('../components/financeiro/CaixaDia'))
 
 const ABAS = [
   { id: 'geral', label: 'Visão geral' },
+  { id: 'caixa', label: 'Caixa do dia' },
   { id: 'receber', label: 'A receber' },
   { id: 'pagar', label: 'A pagar' },
   { id: 'faturas', label: 'Faturas' },
   { id: 'documentos', label: 'Notas e boletos' },
   { id: 'conciliacao', label: 'Conciliação' },
   { id: 'resultado', label: 'Resultado' },
-  { id: 'inss', label: 'INSS retido' },
   { id: 'config', label: 'Configurações' },
 ] as const
 type Aba = (typeof ABAS)[number]['id']
@@ -66,10 +65,8 @@ export default function Financeiro() {
   return (
     <div className="flex flex-col gap-4 min-w-0">
       <div className="flex items-end justify-between gap-3 flex-wrap">
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Financeiro</h1>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Financeiro</h1>
       </div>
-
-      <PainelPendencias modulo="financeiro" recarregarKey={versao} />
 
       <nav className="-mx-1 overflow-x-auto" aria-label="Seções do financeiro">
         <div className="flex gap-1 px-1 border-b min-w-max" style={{ borderColor: 'var(--rbr-border)' }}>
@@ -82,7 +79,7 @@ export default function Financeiro() {
                 onClick={() => ir(a.id)}
                 className="text-[13px] font-semibold px-3 py-2.5 -mb-px border-b-2 whitespace-nowrap"
                 style={{
-                  borderColor: ativa ? 'var(--rbr-gold)' : 'transparent',
+                  borderColor: ativa ? 'var(--rbr-navy)' : 'transparent',
                   color: ativa ? 'var(--rbr-navy-dark)' : 'var(--rbr-muted)',
                 }}
                 aria-current={ativa ? 'page' : undefined}
@@ -105,13 +102,13 @@ export default function Financeiro() {
       ) : (
         <Suspense fallback={<Carregando />}>
           {aba === 'geral' && <VisaoGeral versao={versao} apoio={apoio} ir={ir} onMudou={mudou} />}
+          {aba === 'caixa' && <CaixaDia versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'receber' && <Lancamentos key="receber" versao={versao} tipo="receber" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
           {aba === 'pagar' && <Lancamentos key="pagar" versao={versao} tipo="pagar" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
           {aba === 'faturas' && <Faturas versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'documentos' && <Documentos versao={versao} apoio={apoio} onMudou={mudou} filtroInicial={filtro} />}
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}
-          {aba === 'resultado' && <Resultado versao={versao} />}
-          {aba === 'inss' && <InssRetido />}
+          {aba === 'resultado' && <Resultado versao={versao} ir={ir} />}
           {aba === 'config' && <Configuracoes versao={versao} apoio={apoio} onMudou={mudou} />}
         </Suspense>
       )}

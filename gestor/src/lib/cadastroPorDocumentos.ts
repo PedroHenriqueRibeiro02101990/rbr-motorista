@@ -5,9 +5,6 @@ import { resolverTara, classeDoVeiculo } from '../../../supabase/functions/_shar
 import { carroceriaParaMdfe, cpfValido, eReboquePorTipoCrlv, tipoVeiculoDoCrlv, validarCnh, validarProprietario, validarVeiculo, type Achado } from '../../../supabase/functions/_shared/validacoes-cadastro.ts'
 import { decidirTitular } from './titularVeiculo.ts'
 
-// Flag do fluxo novo: padrao DESLIGADO (so liga com VITE_CADASTRO_POR_DOCUMENTOS=true no build da Vercel).
-export const CADASTRO_POR_DOCUMENTOS_HABILITADO = import.meta.env?.VITE_CADASTRO_POR_DOCUMENTOS === 'true'
-
 // Botao "Cadastrar na Repom": padrao DESLIGADO (VITE_REPOM_CADASTRO_HABILITADO=true so quando o Pedro e a Karen liberarem).
 export const REPOM_CADASTRO_HABILITADO = import.meta.env?.VITE_REPOM_CADASTRO_HABILITADO === 'true'
 
@@ -230,7 +227,7 @@ export function achadosDoPayload(p: PayloadCadastro, hoje: string): Achado[] {
     out.push(...ach.filter((a) => a.nivel !== 'ok').map((a) => ({ ...a, mensagem: `${rotulo}: ${a.mensagem}` })))
     out.push(...validarProprietario({ proprietario_documento: v.proprietario_documento as string, motorista_documento: m?.cpf as string }).filter((a) => !(dec.acao === 'bloquear' && a.nivel === 'bloqueio' && a.campo === 'proprietario_documento')).map((a) => ({ ...a, mensagem: `${rotulo}: ${a.mensagem}` })))
   }
-  return out
+  return out.filter((a) => a.nivel !== 'ok')
 }
 
 export const temBloqueio = (a: Achado[]) => a.some((x) => x.nivel === 'bloqueio')

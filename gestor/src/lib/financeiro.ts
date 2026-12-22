@@ -36,12 +36,12 @@ export const FORMA_LABEL: Record<string, string> = {
 export const SITUACAO: Record<string, { label: string; bg: string; fg: string }> = {
   vencido: { label: 'Vencido', bg: '#FBE9E9', fg: '#B42318' },
   vence_hoje: { label: 'Vence hoje', bg: '#FDF1DC', fg: '#8A5A00' },
-  a_vencer: { label: 'A vencer', bg: '#EAEDF6', fg: '#1E2761' },
+  a_vencer: { label: 'A vencer', bg: '#F1F2F6', fg: '#4B5563' },
   parcial: { label: 'Parcial', bg: '#FDF1DC', fg: '#8A5A00' },
   previsto: { label: 'Previsto', bg: '#F1F2F6', fg: '#6B7280' },
   pago: { label: 'Pago', bg: '#E7F5EC', fg: '#15803D' },
   cancelado: { label: 'Cancelado', bg: '#F1F2F6', fg: '#9CA3AF' },
-  aguardando_pagamento: { label: 'Aguardando', bg: '#EAEDF6', fg: '#1E2761' },
+  aguardando_pagamento: { label: 'Aguardando', bg: '#F1F2F6', fg: '#4B5563' },
   cancelada: { label: 'Cancelada', bg: '#F1F2F6', fg: '#9CA3AF' },
 }
 

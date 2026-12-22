@@ -17,13 +17,13 @@ export type ResumoConversao = {
 
 export type ItemChecklist = { rotulo: string; obrigatorio: boolean; ok: boolean; nota?: string }
 
-// Painel "Antes de gerar" (visual Checklist-Operacao): só informa. A conversão continua como está; o que o sistema
+// Painel "Confira antes de enviar" (visual Checklist-Operacao): só informa. A conversão continua como está; o que o sistema
 // ainda não guarda na cotação aparece como pendente com a nota "ainda não disponível".
 function PainelChecklist({ itens }: { itens: ItemChecklist[] }) {
   const prontos = itens.filter((i) => i.ok).length
   return (
     <div className="border rounded-xl p-3 flex flex-col gap-2" style={{ borderColor: 'var(--rbr-border)' }}>
-      <div className="text-[11px] font-extrabold tracking-[0.08em] text-[color:var(--rbr-muted)]">ANTES DE GERAR</div>
+      <div className="text-[11px] font-extrabold tracking-[0.08em] text-[color:var(--rbr-muted)]">CONFIRA ANTES DE ENVIAR</div>
       <div className="flex items-baseline justify-between">
         <span className="text-[24px] font-extrabold text-[color:var(--rbr-navy-dark)]">{prontos} de {itens.length}</span>
         <span className="text-[11px] text-[color:var(--rbr-muted)]">itens prontos</span>
@@ -43,7 +43,7 @@ function PainelChecklist({ itens }: { itens: ItemChecklist[] }) {
           <span className="text-[10px] text-[color:var(--rbr-muted)]">{i.obrigatorio ? 'obrigatório' : 'opcional'}</span>
         </div>
       ))}
-      <div className="text-[11px] text-[color:var(--rbr-muted)]">Hoje a conversão não trava por estes itens: o que faltar aparece para a operação como pendência.</div>
+      <div className="text-[11px] text-[color:var(--rbr-muted)]">O envio não trava por estes itens: o que faltar aparece para a operação como pendência.</div>
     </div>
   )
 }
@@ -77,7 +77,7 @@ export function ConfirmarConversaoModal({
     ...(mostrarMargem ? ([['Lucro líquido', resumo.margem]] as [string, string][]) : []),
   ]
   return (
-    <Modal titulo="Converter em operação" onFechar={ocupado ? () => {} : onFechar} largura={checklist ? 'max-w-3xl' : 'max-w-lg'}>
+    <Modal titulo="Enviar para a Operação" onFechar={ocupado ? () => {} : onFechar} largura={checklist ? 'max-w-3xl' : 'max-w-lg'}>
       <div className={checklist ? 'grid gap-3 md:grid-cols-[minmax(0,1fr)_260px] items-start' : 'flex flex-col gap-3'}>
       <div className="flex flex-col gap-3 min-w-0">
         <div className="border rounded-xl divide-y" style={{ borderColor: 'var(--rbr-border)' }}>
@@ -94,14 +94,14 @@ export function ConfirmarConversaoModal({
             Nenhuma operação é criada agora. Em seguida você programa quantas cargas abrir ({cargasTotal} no total).
           </Aviso>
         )}
-        <div className="text-[11px] text-[color:var(--rbr-muted)]">Nada fiscal é emitido na conversão.</div>
+        <div className="text-[11px] text-[color:var(--rbr-muted)]">O cliente fechou? Ao enviar, a carga aparece em Operações, em "Chegou do Comercial", e alguém de lá assume. Nenhum documento fiscal é emitido agora.</div>
         {confirmacao}
         <div className="flex justify-end gap-2">
           <Botao variante="secundario" onClick={onFechar} disabled={ocupado}>
             Voltar
           </Botao>
-          <Botao variante="ouro" disabled={ocupado} onClick={() => void rodar('Cotação convertida', onConfirmar)}>
-            {ocupado ? 'Convertendo…' : 'Converter em operação'}
+          <Botao variante="ouro" disabled={ocupado} onClick={() => void rodar('Enviada para a Operação', onConfirmar)}>
+            {ocupado ? 'Enviando…' : 'Enviar para a Operação'}
           </Botao>
         </div>
       </div>

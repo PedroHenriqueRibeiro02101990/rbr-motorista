@@ -158,12 +158,28 @@ export async function fluxoVpo(e: EntradaVpo, vpr: ClienteRepomVpr, deps: DepsFl
   return saida(saidaOp)
 }
 
-/** O que a emissão/cancelamento do vale (conta 9501) faz em operacao_ciot_vpo, de onde o MDF-e lê o IDVPO. O Frete (9520) NUNCA grava aqui: o contrato só referencia o número. */
-export function efeitoEmOperacaoCiotVpo(acao: string, s: SaidaFluxo): { gravar: { vpo_idvpo: string; vpo_valor: number | null } } | { limpar: true } | null {
+export type EfeitoEsteira = { gravar: Record<string, string | number | null>; /** consulta: só preenche o que está em branco, nunca passa por cima do que foi lançado à mão */ seVazio: boolean } | { limpar: true } | null
+
+/** O que a emissão/cancelamento do vale (conta 9501) faz em operacao_ciot_vpo, de onde o MDF-e lê o IDVPO. O contrato do Frete (9520) só referencia o número. */
+export function efeitoEmOperacaoCiotVpo(acao: string, s: SaidaFluxo): EfeitoEsteira {
   if (s.status !== 200 || s.corpo.ok !== true) return null
   const reg = s.corpo.registro as { idvpo?: string | null; valor?: number | null; estado?: string } | undefined
-  if (acao === "emitir" && reg?.estado === "emitido" && reg.idvpo) return { gravar: { vpo_idvpo: String(reg.idvpo), vpo_valor: reg.valor ?? null } }
+  if ((acao === "emitir" || acao === "consultar") && reg?.estado === "emitido" && reg.idvpo) return { gravar: { vpo_idvpo: String(reg.idvpo), vpo_valor: reg.valor ?? null }, seVazio: acao === "consultar" }
   if (acao === "cancelar" && reg?.estado === "cancelado") return { limpar: true }
+  return null
+}
+
+/** O mesmo para o CIOT (conta 9520). O contrato é assíncrono: o número quase sempre chega na consulta, não na emissão. */
+export function efeitoCiotNaEsteira(acao: string, s: SaidaFluxo): EfeitoEsteira {
+  if (s.status !== 200 || s.corpo.ok !== true) return null
+  const reg = s.corpo.registro as { ciot?: string | null; estado?: string } | undefined
+  if ((acao === "emitir_contrato" || acao === "consultar_contrato") && reg?.estado === "emitido") {
+    // "123456789012/3456" ou só os 12 dígitos; a Repom às vezes mascara o verificador (XXXX), que é opcional.
+    const m = String(reg.ciot ?? "").trim().match(/^(\d{12})(?:\D*(\d{4}))?(?:\D.*)?$/)
+    if (!m) return null
+    return { gravar: { ciot: m[1]!, ciot_verificador: m[2] ?? null, ciot_origem: "rbr_repom", ciot_status: "emitido", ciot_ambiente: "producao" }, seVazio: acao === "consultar_contrato" }
+  }
+  if (acao === "cancelar_contrato" && reg?.estado === "cancelado") return { limpar: true }
   return null
 }
 

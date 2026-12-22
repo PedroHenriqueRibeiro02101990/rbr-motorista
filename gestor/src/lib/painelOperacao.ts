@@ -15,10 +15,3 @@ export function vizinhos(ids: string[], atualId: string): Vizinhos | null {
   return { posicao: i + 1, total: ids.length, anteriorId: i > 0 ? ids[i - 1] : null, proximaId: i < ids.length - 1 ? ids[i + 1] : null }
 }
 
-// NF-es no cabeçalho: até `max` números e "+N" para o resto.
-export function resumoNfes(nfes: string[], max = 3): string {
-  const lista = nfes.filter(Boolean)
-  if (lista.length === 0) return 'sem NF-e'
-  if (lista.length <= max) return lista.join(', ')
-  return `${lista.slice(0, max).join(', ')} +${lista.length - max}`
-}

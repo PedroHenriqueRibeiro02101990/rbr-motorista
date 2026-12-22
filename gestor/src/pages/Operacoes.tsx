@@ -1,7 +1,8 @@
+import { avisarMudanca } from '../lib/aoVivo'
+import { confirmar } from '../lib/dialogo'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import CampoPeso from '../components/campos/CampoPeso'
 import { Link, useSearchParams } from 'react-router-dom'
-import { mensagemClara } from '../lib/mensagemClara'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
 import { formatMoney, formatDate, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
@@ -10,20 +11,26 @@ import { Aviso, Botao, Campo, Modal, inputClass, inputStyle } from '../component
 import CancelarOperacaoInteira from '../components/operacao/CancelarOperacaoInteira'
 import { useConfirmacao } from '../components/Confirmacao'
 import PainelPendencias from '../components/PainelPendencias'
+import { CelulaColeta, CelulaSituacao } from '../components/operacao/CelulasCarga'
+import { carregarPosicoes, type OpBase, type Posicao } from '../lib/posicaoDb'
+import { JA_COLETOU, situacaoCarga } from '../lib/situacaoCarga'
 import OperacaoFluxo from '../components/operacao/OperacaoFluxo'
-import DadosEmissao from '../components/operacao/DadosEmissao'
 import FinalizarViagem from '../components/operacao/FinalizarViagem'
-import MotoristasSugeridos, { AvisoCargasAguardando, carregarCargasAguardando, type CargaAguardando } from '../components/operacao/MotoristasSugeridos'
+import { AvisoCargasAguardando, carregarCargasAguardando, type CargaAguardando } from '../components/operacao/CargasAguardando'
 import type { AssessoriaContato } from '../lib/operacaoDetalhe'
 import FaixaTeste from '../components/FaixaTeste'
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import { ordenarFila } from '@rbr/shared/regrasOperacao'
 import NavegacaoServico from '../components/NavegacaoServico'
 import PassosServico, { FaixaResumo } from '../components/operacao/PassosServico'
-import { resumoNfes, vizinhos } from '../lib/painelOperacao'
+import { vizinhos } from '../lib/painelOperacao'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
+import { esperaAssumir } from '../lib/quadros'
+import { mostrarToast } from '../lib/toast'
+import { QuadroOperacao } from './Quadros'
+import { assumirOperacao } from '../lib/assumirOperacao'
 import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
@@ -49,6 +56,7 @@ type CotacaoDetalheAet = {
 }
 
 type OperacaoEnriquecida = Operacao & {
+  assumida_por?: string | null // coluna do banco ainda fora dos tipos gerados
   clienteNome?: string
   valorCliente?: number | null
   valorMotorista?: number | null
@@ -115,15 +123,6 @@ function CampoFiltro({ rotulo, children }: { rotulo: string; children: React.Rea
   )
 }
 
-function ResumoItem({ rotulo, valor }: { rotulo: string; valor: string }) {
-  return (
-    <div className="min-w-0">
-      <div className="text-[10px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)]">{rotulo}</div>
-      <div className="font-semibold truncate">{valor}</div>
-    </div>
-  )
-}
-
 function badgeBackground(status: StatusOperacao): string {
   if (status === 'cancelada') return 'var(--rbr-danger)'
   if (status === 'entregue' || status === 'fechada') return 'var(--rbr-positive)'
@@ -137,8 +136,6 @@ function tempoEsperando(iso: string): string {
   return h < 48 ? `há ${h} h` : `há ${Math.round(h / 24)} dias`
 }
 
-// Status em que a coleta já aconteceu (ou não vai mais acontecer): não cabe selo de urgência.
-const JA_COLETOU = ['carregando', 'em_transito', 'em_viagem', 'finalizando', 'finalizada', 'entregue', 'fechada', 'cancelada']
 
 export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [operacoes, setOperacoes] = useState<OperacaoEnriquecida[] | null>(null)
@@ -154,6 +151,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   // Operações de teste ficam escondidas, a não ser que o gestor marque "Mostrar testes" (ou abra uma por link).
   const [mostrarTestes, setMostrarTestes] = useState(false)
   const ocultarTestes = !mostrarTestes
+  // Uma tela só, vista de dois jeitos (Pedro, 22/12): Quadro (padrão) ou Lista. Link que já vem com fila ou status abre na Lista.
+  const emLista = params.get('vista') === 'lista' || (!params.get('vista') && (params.has('fila') || params.has('status')))
+  const verComo = (vista: 'quadro' | 'lista') => setParams((p) => { const n = new URLSearchParams(p); n.set('vista', vista); return n }, { replace: true })
   const [filtrosLista, setFiltrosLista] = useState<FiltrosLista>(FILTROS_VAZIOS)
   const [nfesPorOp, setNfesPorOp] = useState<Record<string, string[]>>({})
   const [problemasPorOp, setProblemasPorOp] = useState<Record<string, number>>({})
@@ -177,6 +177,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   const [motivoLiberacao, setMotivoLiberacao] = useState('')
   const [motivoCancelamento, setMotivoCancelamento] = useState('')
   // Saída conjunta / carga N de M (colunas novas, lidas sem tipagem).
+  // A lista usa a mesma posição do Quadro: as duas vistas nunca dizem coisas diferentes.
+  const [posicoes, setPosicoes] = useState<Map<string, Posicao> | null>(null)
+  const [responsaveis, setResponsaveis] = useState<Map<string, string>>(new Map())
   const [extras, setExtras] = useState<Record<string, { sequencia: number | null; grupo: string | null; total: number | null }>>({})
   const [cancelFeito, setCancelFeito] = useState(false)
   const [cancelando, setCancelando] = useState<OperacaoEnriquecida | null>(null)
@@ -203,7 +206,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
     }
   }
   const [busca, setBusca] = useState('')
-  const [showDadosEmissao, setShowDadosEmissao] = useState(false)
+  const [mostrarFiltros, setMostrarFiltros] = useState(false)
+  const [recargaQuadro, setRecargaQuadro] = useState(0)
   const [assessoria, setAssessoria] = useState<AssessoriaContato>({ nome: '', whatsapp: '', email: '' })
   const [saving, setSaving] = useState(false)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -213,6 +217,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
   // desmontava o painel aberto (perdendo a mensagem de sucesso e o que estava expandido).
   const primeiraCarga = useRef(true)
   const load = useCallback(async () => {
+    setRecargaQuadro((n) => n + 1)
     if (primeiraCarga.current) setLoading(true)
     const { data, error } = await supabase
       .from('operacoes')
@@ -238,6 +243,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       cotacaoDetalhe: (op as any).cotacoes ?? null,
     }))
     setOperacoes(mapeadas)
+    void carregarPosicoes(mapeadas as unknown as OpBase[]).then(setPosicoes)
+    const donos = [...new Set(mapeadas.map((o) => o.assumida_por).filter((x): x is string => !!x))]
+    if (donos.length) void supabase.from('pessoas').select('id, nome').in('id', donos).then(({ data: ps }) => setResponsaveis(new Map((ps ?? []).map((x) => [x.id, (x.nome ?? '').split(' ')[0]]))))
     const ids = mapeadas.map((o) => o.id)
     if (ids.length) {
       void supabase
@@ -615,6 +623,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         id: op.id,
         status: op.status,
         pessoaAlocada: !!op.pessoa_alocada_id,
+        paraAssumir: esperaAssumir(op),
         bloqueioFiscal: op.bloqueio_fiscal === true,
         ehTeste: op.eh_teste === true,
         nfes: (nfesPorOp[op.id] ?? []).filter(Boolean).length > 0 ? 1 : 0,
@@ -693,76 +702,31 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Operações</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
-            {contagem[FILAS[0].id] != null ? <><b style={{ color: 'var(--rbr-navy-dark)' }}>{contagem[FILAS[0].id]} {contagem[FILAS[0].id] === 1 ? 'operação esperando' : 'operações esperando'} alguém assumir.</b> Escolha uma fila abaixo para trabalhar.</> : null}
-          </div>
-        </div>
-        <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
-          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#1c2559', color: '#fff' }} aria-current="page">Operação</span>
-          <Link to="/fiscal" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Fiscal</Link>
+      <div className="flex items-center gap-2.5 flex-wrap">
+        <h1 className="text-[20px] font-bold mr-auto">Operações
+          {(contagem.para_assumir ?? 0) > 0 && <span className="ml-2 text-[12px] font-semibold rounded-full px-2.5 py-1 align-middle whitespace-nowrap" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{contagem.para_assumir} para assumir</span>}
+        </h1>
+        <input
+          type="search"
+          aria-label="Buscar operação"
+          placeholder="Cliente, cidade, placa ou NF-e"
+          value={busca}
+          onChange={(e) => { setBusca(e.target.value); if (e.target.value && !emLista) verComo('lista') }}
+          className="border rounded-[10px] px-3 py-2 text-[13px] outline-none bg-white w-full sm:w-[250px] order-last sm:order-none"
+          style={{ borderColor: 'var(--linha)' }}
+        />
+        <div className="flex p-0.5 rounded-[10px] border bg-white" style={{ borderColor: 'var(--linha)' }} role="group" aria-label="Ver como">
+          {(['quadro', 'lista'] as const).map((v) => {
+            const on = (v === 'lista') === emLista
+            return <button key={v} type="button" aria-pressed={on} onClick={() => verComo(v)} className="text-[13px] font-semibold px-3.5 py-1.5 rounded-lg" style={on ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)' } : { color: 'var(--mudo)' }}>{v === 'quadro' ? 'Quadro' : 'Lista'}</button>
+          })}
         </div>
       </div>
-
-      <details className="text-xs">
-        <summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>Buscar, dados de emissão e outras opções</summary>
-        <div className="flex flex-col gap-3 mt-3">
-        <div className="flex items-center gap-2 flex-wrap">
-          <input
-            placeholder="Buscar cliente, cidade, placa, NF-e, código…"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            className="border rounded-xl px-3 py-2 text-sm outline-none"
-            style={{ borderColor: 'var(--rbr-border)', minWidth: 200 }}
-          />
-          <button
-            onClick={() => setShowDadosEmissao((v) => !v)}
-            className="text-sm font-bold px-4 py-2 rounded-xl border"
-            style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }}
-          >
-            {showDadosEmissao ? 'Fechar dados de emissão' : 'Dados de emissão'}
-          </button>
-          <select
-            value={filtro}
-            onChange={(e) => setFiltro(e.target.value as StatusOperacao | 'todas')}
-            className="border rounded-xl px-3 py-2 text-sm font-semibold outline-none"
-            style={{ borderColor: 'var(--rbr-border)' }}
-          >
-            {FILTROS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          <Link
-            to="/cotacao"
-            className="text-sm font-bold px-4 py-2 rounded-xl"
-            style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-          >
-            + Nova operação
-          </Link>
-        </div>
-      <div
-        className="text-xs rounded-xl px-3 py-2.5 flex items-center gap-2"
-        style={{ background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }}
-      >
-        Toda operação nova nasce de uma cotação — feche a proposta em{' '}
-        <Link to="/cotacao" className="font-semibold underline" style={{ color: 'var(--rbr-navy)' }}>
-          Cotação &amp; Funil
-        </Link>{' '}
-        e marque como <em>convertida</em>; a operação aparece aqui automaticamente.
-      </div>
-        </div>
-      </details>
 
       {!recusando && confIndicacao}
-      <details className="text-xs"><summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>O que fazer agora (pendências da operação)</summary>
-      <div className="mt-3">
       <PainelPendencias
         modulo="operacoes"
+        soTipo="indicacao"
         recarregarKey={painelKey}
         acao={(p) =>
           p.ref_tipo === 'indicacao' ? (
@@ -797,8 +761,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
           ) : undefined
         }
       />
-      </div>
-      </details>
 
       <AvisoCargasAguardando
         cargas={cargasAguardando}
@@ -811,29 +773,37 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         }}
       />
 
-      {showDadosEmissao && (
-        <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Dados de emissão</div>
-          <DadosEmissao onSalvo={(a) => setAssessoria(a)} />
-        </div>
-      )}
+      {!emLista && <QuadroOperacao testes={mostrarTestes} recarga={recargaQuadro} onAbrir={(id) => irPara(id)} onAssumiu={() => void load()} />}
 
+      {emLista && (<>
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas">
         {FILAS.map((f) => (
-          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: '#1c2559' }}>
+          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
             {f.rotulo} · <span className="tabular-nums">{contagem[f.id]}</span>
           </button>
         ))}
-        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: '#1c2559', color: '#fff', borderColor: '#1c2559' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: '#1c2559' }}>
+        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
           Todas · <span className="tabular-nums">{(operacoes ?? []).length}</span>
         </button>
-        <label className="text-xs flex items-center gap-1.5 ml-auto text-[color:var(--rbr-muted)]">
-          <input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes
-        </label>
+        <button type="button" aria-expanded={mostrarFiltros} onClick={() => setMostrarFiltros((v) => !v)} className="text-[12px] font-semibold px-3 py-2 ml-auto underline" style={{ color: 'var(--mudo)' }}>{mostrarFiltros ? 'Fechar filtros' : temFiltro(filtrosLista) || filtro !== 'todas' ? 'Filtros (ligados)' : 'Filtrar'}</button>
       </div>
 
-      <details className="text-xs"><summary className="cursor-pointer font-bold" style={{ color: 'var(--rbr-muted)' }}>Filtrar por cliente, motorista e data</summary>
-      <div className="flex items-end gap-2 flex-wrap mt-3" role="group" aria-label="Filtros da lista">
+      {mostrarFiltros && (
+      <div className="flex items-end gap-2 flex-wrap" role="group" aria-label="Filtros da lista">
+        <CampoFiltro rotulo="Etapa">
+          <select
+            value={filtro}
+            onChange={(e) => setFiltro(e.target.value as StatusOperacao | 'todas')}
+            className={selectFiltro}
+            style={{ borderColor: 'var(--rbr-border)' }}
+          >
+            {FILTROS.map((f) => (
+              <option key={f.value} value={f.value}>
+                {f.label}
+              </option>
+            ))}
+          </select>
+        </CampoFiltro>
         <CampoFiltro rotulo="Cliente">
           <select value={filtrosLista.clienteId} onChange={(e) => setFiltrosLista({ ...filtrosLista, clienteId: e.target.value })} className={selectFiltro} style={{ borderColor: 'var(--rbr-border)' }}>
             <option value="">Todos</option>
@@ -861,8 +831,8 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
         <CampoFiltro rotulo="até">
           <input type="date" value={filtrosLista.ate} min={filtrosLista.de || undefined} onChange={(e) => setFiltrosLista({ ...filtrosLista, ate: e.target.value })} className={selectFiltro} style={{ borderColor: 'var(--rbr-border)' }} />
         </CampoFiltro>
-        {temFiltro(filtrosLista) && (
-          <button type="button" onClick={() => setFiltrosLista(FILTROS_VAZIOS)} className="text-xs font-bold underline pb-2" style={{ color: 'var(--rbr-navy)' }}>
+        {(temFiltro(filtrosLista) || filtro !== 'todas') && (
+          <button type="button" onClick={() => { setFiltrosLista(FILTROS_VAZIOS); setFiltro('todas') }} className="text-xs font-bold underline pb-2" style={{ color: 'var(--rbr-navy)' }}>
             Limpar filtros
           </button>
         )}
@@ -872,8 +842,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
           </span>
         )}
       </div>
-
-      </details>
+      )}
 
       {loading && <div className="text-sm text-[color:var(--rbr-muted)] py-6 text-center">Carregando…</div>}
 
@@ -884,57 +853,52 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       )}
 
       <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--rbr-border)' }} hidden={loading || lista.length === 0}>
-        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[10px] font-extrabold tracking-[0.08em] uppercase" style={{ background: '#f7f8fc', color: 'var(--rbr-muted)' }}>
-          <span className="flex-1">Cliente e rota</span>
-          <span className="w-[130px] flex-shrink-0">Veículo</span>
-          <span className="w-[110px] flex-shrink-0">Coleta</span>
-          <span className="w-[120px] flex-shrink-0">Gerada por</span>
-          <span className="w-[100px] flex-shrink-0">Esperando</span>
-          <span className="w-[110px] flex-shrink-0" />
+        <div className="hidden md:flex items-center gap-3 px-4 py-2.5 text-[12px] font-semibold" style={{ background: '#f7f8fa', color: 'var(--mudo)' }}>
+          <span className="flex-1">Carga</span>
+          <span className="w-[230px] flex-shrink-0">Onde está e o que falta</span>
+          <span className="w-[130px] flex-shrink-0">Coleta</span>
+          <span className="w-[150px] flex-shrink-0">Motorista</span>
+          <span className="w-[110px] flex-shrink-0">Com quem</span>
+          <span className="w-[100px] flex-shrink-0" />
         </div>
         {!loading &&
           lista.map((op) => {
             const motorista = motoristas.find((m) => m.id === op.pessoa_alocada_id)
             const placa = veiculos.find((v) => v.id === op.veiculo_id)?.placa
             const ex = extras[op.id]
+            const p = posicoes?.get(op.id)
+            const s = situacaoCarga(p?.pos, p?.link)
             return (
               <button
                 key={op.id}
                 id={`op-${op.id}`}
                 type="button"
                 onClick={() => abrirOperacao(op)}
-                className="w-full text-left px-4 py-3 flex items-center gap-x-3 gap-y-1 flex-wrap md:flex-nowrap hover:bg-[#f7f8fc]"
-                style={{ borderTop: '1px solid #eef0f5', ...(ex?.grupo ? { borderLeft: '4px solid var(--rbr-gold)' } : {}), ...(op.coleta_prevista && !['cancelada', 'fechada', 'entregue'].includes(op.status) && Date.parse(op.coleta_prevista) - Date.now() < 24 * 3_600_000 ? { background: '#fff7f6' } : {}) }}
+                className="w-full text-left px-4 py-3 flex items-center gap-x-3 gap-y-1.5 flex-wrap md:flex-nowrap hover:bg-[#fafbfc]"
+                style={{ borderTop: '1px solid #eef0f5', ...(ex?.grupo ? { borderLeft: '3px solid var(--ac)' } : {}) }}
               >
-                <span className="min-w-0 flex-1">
-                  <b className="block text-[15px] truncate text-[color:var(--rbr-navy-dark)]">
-                    <span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(op.id)}</span>
+                <span className="min-w-0 basis-full md:basis-0 md:flex-1">
+                  <b className="block text-[14px] truncate" style={{ color: 'var(--tinta)' }}>
                     {op.clienteNome ?? 'Cliente a confirmar'}
                     {ex?.grupo && ex.sequencia != null && (ex.total ?? 1) > 1 ? ` · viagem ${ex.sequencia} de ${ex.total}` : ''}
+                    <span className="ml-1.5 text-[12px] font-normal" style={{ color: 'var(--mudo)' }}>{numeroDe(op.id)}</span>
                   </b>
-                  <span className="text-xs text-[color:var(--rbr-muted)] truncate block">
+                  <span className="text-[13px] truncate block" style={{ color: 'var(--mudo)' }}>
                     {op.cotacaoDetalhe?.cidade_origem ?? '?'}/{op.cotacaoDetalhe?.uf_origem ?? '?'} → {op.cotacaoDetalhe?.cidade_destino ?? '?'}/{op.cotacaoDetalhe?.uf_destino ?? '?'}
                   </span>
                 </span>
-                <span className="text-[13px] md:w-[130px] flex-shrink-0 truncate">{placa ?? (motorista ? motorista.nome : '—')}</span>
-                <span className="text-[13px] font-bold md:w-[110px] flex-shrink-0">
-                  {op.coleta_prevista ? new Date(op.coleta_prevista).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }) : 'sem data'}
-                  {(() => {
-                    // Selo da coleta: só antes de coletar. Já coletou (em viagem, entregue, fechada...) = sem selo.
-                    if (!op.coleta_prevista || JA_COLETOU.includes(op.status)) return null
-                    const falta = Date.parse(op.coleta_prevista) - Date.now()
-                    if (falta < 0) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fbe3e1', color: '#b42318' }} title="A data de coleta já passou e a carga ainda não foi coletada">coleta atrasada</span>
-                    if (falta < 24 * 3_600_000) return <span className="block text-[10px] font-extrabold uppercase rounded-full px-2 py-0.5 w-fit mt-0.5" style={{ background: '#fdf1dc', color: '#8a5a00' }} title="Coleta nas próximas 24 horas">urgente</span>
-                    return null
-                  })()}
+                <span className="min-w-0 basis-full md:basis-auto md:w-[230px] flex-shrink-0">
+                  {s ? <CelulaSituacao s={s} /> : posicoes && <span className="text-[13px]" style={{ color: 'var(--mudo)' }}>{STATUS_OPERACAO_LABEL[op.status] ?? op.status}</span>}
                 </span>
-                <span className="text-xs md:w-[120px] flex-shrink-0 opacity-60" title="Ainda não disponível: a operação não guarda quem a gerou">—</span>
-                <span className="md:w-[100px] flex-shrink-0">
-                  <span className="text-[11px] font-extrabold rounded-full px-2.5 py-1" style={{ background: '#eef0fa', color: '#4a5275' }}>
-                    {tempoEsperando(op.updated_at)}
-                  </span>
+                <span className="md:w-[130px] flex-shrink-0"><CelulaColeta data={op.coleta_prevista} jaColetou={p?.pos ? JA_COLETOU.has(p.pos.coluna) : true} /></span>
+                <span className={`text-[13px] md:w-[150px] flex-shrink-0 min-w-0 ${motorista ? '' : 'hidden md:block'}`}>
+                  {motorista ? <><span className="block truncate" style={{ color: 'var(--tinta)' }}>{motorista.nome}</span><span className="block text-[12px]" style={{ color: 'var(--mudo)' }}>{placa ?? 'sem veículo'}</span></> : <span style={{ color: 'var(--mudo)' }}>—</span>}
                 </span>
-                <span className="flex items-center gap-1 flex-shrink-0 md:w-[110px] md:justify-end">
+                <span className="text-[13px] md:w-[110px] flex-shrink-0 min-w-0">
+                  <span className="block truncate" style={{ color: 'var(--tinta)' }}>{op.assumida_por ? (responsaveis.get(op.assumida_por) ?? '') : <span className="hidden md:inline" style={{ color: 'var(--mudo)' }}>ninguém</span>}</span>
+                  {s && s.tom !== 'fim' && <span className="block text-[12px]" style={{ color: 'var(--mudo)' }} title="Última mudança na carga">{tempoEsperando(op.updated_at)}</span>}
+                </span>
+                <span className="flex items-center gap-1 flex-shrink-0 ml-auto md:ml-0 md:w-[100px] md:justify-end">
                   {op.eh_teste && (
                     <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded" style={{ background: '#FDF1DC', color: '#8A5A00' }}>teste</span>
                   )}
@@ -943,28 +907,36 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                       <IconAlertTriangle width={14} height={14} />
                     </span>
                   )}
-                  {(op.status as string) === 'aguardando_assumir' ? (
+                  {esperaAssumir(op) ? (
                     <span
                       role="button"
                       tabIndex={0}
                       className="text-[12px] font-bold px-4 py-2 rounded-[10px] text-white"
-                      style={{ background: '#1c2559' }}
+                      style={{ background: 'var(--ac)' }}
                       onClick={async (e) => {
                         e.stopPropagation()
-                        const { error } = await (supabase.rpc as unknown as (fn: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>).call(supabase, 'assumir_operacao', { p_operacao: op.id })
-                        if (error) window.alert(mensagemClara(error, 'Não consegui assumir agora.'))
-                        else void load()
+                        const falhou = await assumirOperacao(op.id)
+                        if (falhou) return setErrorMsg(falhou)
+                        await load()
+                        abrirOperacao(op) // assumiu: já entra na operação para seguir a esteira
                       }}
                     >
                       Assumir
                     </span>
                   ) : (
-                    <span className="text-[12px] font-bold px-4 py-2 rounded-[10px] border bg-white" style={{ borderColor: 'var(--rbr-border)', color: '#1c2559' }}>Abrir</span>
+                    <span className="text-[12px] font-bold px-4 py-2 rounded-[10px] border bg-white" style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }}>Abrir</span>
                   )}
                 </span>
               </button>
             )
           })}
+      </div>
+
+      </>)}
+
+      <div className="flex items-center gap-4 text-[12px] flex-wrap" style={{ color: 'var(--mudo)' }}>
+        <label className="flex items-center gap-1.5"><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes</label>
+        <button type="button" onClick={() => void load().then(() => mostrarToast('Lista atualizada.'))} className="underline">Atualizar</button>
       </div>
 
       {opAberta && (() => {
@@ -975,7 +947,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
             titulo={numeroDe(op.id)}
             cabecalho={
               <span className="text-[11px] font-bold uppercase tracking-wide text-white px-2.5 py-1 rounded-full" style={{ background: badgeBackground(op.status) }}>
-                {STATUS_OPERACAO_LABEL[op.status]}
+                {STATUS_OPERACAO_LABEL[op.status] ?? op.status}
               </span>
             }
             fixo={
@@ -985,7 +957,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     <div className="text-[11px] font-bold" style={{ color: 'var(--rbr-muted)' }}>Serviços / {op.clienteNome ?? 'Cliente'}</div>
                     <div className="text-[26px] leading-tight font-extrabold">{op.clienteNome ?? 'Cliente a confirmar'}</div>
                   </div>
-                  <PassosServico status={op.status as string} />
+                  <PassosServico status={op.status as string} operacaoId={op.id} />
                 </div>
                 <div className="text-xs text-[color:var(--rbr-muted)]">
                   {op.cotacaoDetalhe?.cidade_origem ?? '?'}/{op.cotacaoDetalhe?.uf_origem ?? '?'} → {op.cotacaoDetalhe?.cidade_destino ?? '?'}/{op.cotacaoDetalhe?.uf_destino ?? '?'}
@@ -999,7 +971,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                   atual="operacao"
                   cotacaoId={op.cotacao_id}
                   operacaoId={op.id}
-                  confirmarSaida={() => !edicaoPendente || window.confirm('Há campos preenchidos e não salvos nesta operação. Sair mesmo assim?')}
+                  confirmarSaida={() => !edicaoPendente || confirmar('Há campos preenchidos e não salvos nesta operação. Sair mesmo assim?')}
                 />
                 {(op.status as string) === 'devolvida_pelo_fiscal' && (
                   <div className="rounded-xl px-4 py-2.5 text-[13px]" style={{ background: '#fbe3e1', color: '#7d1a12', border: '1px solid #f2c4c0' }}>
@@ -1013,12 +985,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     { rotulo: 'Pedágio', valor: (op.cotacaoDetalhe as any)?.pedagio != null ? formatMoney((op.cotacaoDetalhe as any).pedagio) : null },
                   ]}
                 />
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-x-4 gap-y-1.5 text-xs">
-                  <ResumoItem rotulo="Motorista" valor={motoristas.find((m) => m.id === op.pessoa_alocada_id)?.nome ?? 'sem motorista'} />
-                  <ResumoItem rotulo="Placa" valor={veiculos.find((v) => v.id === op.veiculo_id)?.placa ?? 'sem veículo'} />
-                  <ResumoItem rotulo="Valor do cliente" valor={op.valorCliente != null ? formatMoney(op.valorCliente) : '—'} />
-                  <ResumoItem rotulo="NF-es" valor={resumoNfes(nfesPorOp[op.id] ?? [])} />
-                </div>
                 {vizinhosAbertos && (
                   <div className="flex items-center gap-2 text-xs">
                     <button
@@ -1062,7 +1028,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                         {sinal && (
                           <span
                             className="inline-block w-2 h-2 rounded-full ml-1.5 align-middle"
-                            style={{ background: sinal === 'problema' ? 'var(--rbr-danger)' : 'var(--rbr-gold)' }}
+                            style={{ background: sinal === 'problema' ? 'var(--rbr-danger)' : 'var(--ac)' }}
                             title={sinal === 'problema' ? 'Há um passo com problema' : 'Há algo a fazer'}
                           />
                         )}
@@ -1442,17 +1408,9 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
     
                     </>
                   ) : undefined,
-                  motorista:
-                    op.status === 'alocando_motorista' && !op.pessoa_alocada_id ? (
-                      <MotoristasSugeridos
-                        operacaoId={op.id}
-                        carga={cargasAguardando.find((c) => c.operacao_id === op.id)}
-                        onAvisado={() => carregarCargasAguardando().then(({ cargas }) => setCargasAguardando(cargas))}
-                      />
-                    ) : undefined,
                   // "Finalizar viagem" (encerrar o MDF-e) continua aqui, dentro da etapa da viagem.
                   viagem: !['alocando_motorista', 'aguardando_liberacao_fiscal', 'cancelada'].includes(op.status) ? (
-                    <FinalizarViagem operacaoId={op.id} statusOperacao={op.status} entregueEm={op.entregue_em} />
+                    <FinalizarViagem operacaoId={op.id} statusOperacao={op.status} entregueEm={op.entregue_em} onAtualizado={avisarMudanca} />
                   ) : undefined,
                   rodape: (
                     <label className="flex items-center gap-2 text-[11px] text-[color:var(--rbr-muted)] cursor-pointer self-start">

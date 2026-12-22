@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
@@ -19,6 +20,8 @@ import {
 import { Aviso, Botao, Campo, Card, Carregando, Chips, Modal, Vazio, inputClass, inputStyle } from './ui'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
+import CampoMoeda from '../campos/CampoMoeda'
+import { plural } from '../../lib/plural'
 
 interface Candidato {
   lancamento_id: string
@@ -120,7 +123,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
     if (error) return setErro(error.message)
     const r = data as { importados: number; repetidos: number; extrato_id: string }
     setPrevia(null)
-    setOk(`${r.importados} movimentação(ões) importada(s)${r.repetidos ? `, ${r.repetidos} já existiam (ignoradas)` : ''}. O sistema já sugeriu os pares.`)
+    setOk(`${plural(r.importados, 'movimentação importada', 'movimentações importadas')}${r.repetidos ? `, ${r.repetidos} já existiam (ignoradas)` : ''}. O sistema já sugeriu os pares.`)
     setStatus('pendente')
     await carregar()
     onMudou()
@@ -141,6 +144,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
     try {
       for (const id of ids) await invocarIA('classificar_extrato', { extrato_id: id })
       await carregar()
+      mostrarToast('A IA terminou. As sugestões estão em cada movimentação.')
     } catch (e) {
       setErro(erroMsg(e))
     } finally {
@@ -169,7 +173,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
     }
     setLote(false)
     if (falhas.length) setErro(falhas.join('\n'))
-    else setOk(`${fortes.length} conciliação(ões) confirmada(s).`)
+    else setOk(`${plural(fortes.length, 'conciliação confirmada', 'conciliações confirmadas')}.`)
     carregar()
     onMudou()
   }
@@ -266,7 +270,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
           <div className="flex gap-2 flex-wrap">
             {fortes.length > 0 && (
               <Botao onClick={confirmarFortes} disabled={lote}>
-                {lote ? 'Confirmando…' : `Confirmar ${fortes.length} par(es) certeiro(s)`}
+                {lote ? 'Confirmando…' : `Confirmar ${plural(fortes.length, 'par certeiro', 'pares certeiros')}`}
               </Botao>
             )}
             <Botao variante="ouro" onClick={pedirIA} disabled={iaRodando}>
@@ -327,6 +331,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
                         onClick={async () => {
                           const { error } = await supabase.rpc('conciliar_extrato_item', { p_item: i.id, p_lancamento: c.lancamento_id })
                           if (error) setErro(error.message)
+                          else mostrarToast('Par confirmado.')
                           carregar()
                           onMudou()
                         }}
@@ -348,7 +353,7 @@ export default function Conciliacao({ apoio, versao, onMudou }: { apoio: Apoio; 
       {previa && (
         <Modal titulo={`Importar ${previa.arquivo}`} onFechar={() => setPrevia(null)}>
           <div className="text-xs">
-            {previa.itens.length} movimentação(ões) de {fmtData(previa.itens.map((x) => x.data).sort()[0])} a {fmtData(previa.itens.map((x) => x.data).sort().pop())}
+            {plural(previa.itens.length, 'movimentação', 'movimentações')} de {fmtData(previa.itens.map((x) => x.data).sort()[0])} a {fmtData(previa.itens.map((x) => x.data).sort().pop())}
             {previa.saldo != null && ` · saldo final ${brl(previa.saldo)}`} · conta <b>{contaInfo?.nome}</b>
           </div>
           <div className="max-h-72 overflow-y-auto flex flex-col gap-1">
@@ -454,6 +459,7 @@ function TratarItem({ item, apoio, onFechar, onFeito }: { item: ExtratoItem; apo
         const { error } = await supabase.from('extrato_itens').update({ status: 'ignorado', ignorado_motivo: motivo.trim() }).eq('id', item.id)
         if (error) throw new Error(error.message)
       }
+      mostrarToast(modo === 'ignorar' ? 'Movimentação ignorada.' : 'Movimentação conciliada.')
       onFeito()
     } catch (e) {
       setErro(erroMsg(e))
@@ -501,13 +507,12 @@ function TratarItem({ item, apoio, onFechar, onFeito }: { item: ExtratoItem; apo
           )}
           {escolhidoL && Math.abs(Number(item.valor)) > Number(escolhidoL.saldo_aberto) + 0.009 && (
             <Campo label="Juros / multa (R$)">
-              <input
-                inputMode="decimal"
+              <CampoMoeda
                 value={juros}
                 onChange={(e) => setJuros(e.target.value)}
                 className={inputClass}
                 style={inputStyle}
-                placeholder={(Math.abs(Number(item.valor)) - Number(escolhidoL.saldo_aberto)).toFixed(2).replace('.', ',')}
+                placeholder={brl(Math.abs(Number(item.valor)) - Number(escolhidoL.saldo_aberto))}
               />
             </Campo>
           )}

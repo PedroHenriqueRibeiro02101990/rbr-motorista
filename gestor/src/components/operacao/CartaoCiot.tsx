@@ -128,7 +128,7 @@ export default function CartaoCiot(p: PropsCartao) {
   const bloqueado = faltam > 0 || !!passoPendente || !p.previa?.pedido
   const ocupado = !!p.ocupado
   const aba = !!(p.demo && p.tabela)
-  const tituloSecao = 'text-[13px] font-extrabold uppercase tracking-wide text-[#8F6A2A] m-0'
+  const tituloSecao = 'text-[13px] font-extrabold uppercase tracking-wide text-[color:var(--tinta)] m-0'
 
   const rotuloEmitir = passoPendente
     ? `Falta: ${passoPendente.rotulo.toLowerCase()}`

@@ -28,7 +28,7 @@ export function initials(nome: string | null | undefined): string {
 export const STATUS_COTACAO_LABEL: Record<string, string> = {
   rascunho: 'Rascunho',
   enviada: 'Enviada',
-  convertida: 'Convertida',
+  convertida: 'Fechada',
   perdida: 'Perdida',
 }
 
@@ -49,6 +49,13 @@ export const STATUS_OPERACAO_LABEL: Record<string, string> = {
   em_transito: 'Em trânsito',
   entregue: 'Entregue',
   fechada: 'Fechada',
+  aguardando_assumir: 'Esperando a Operação assumir',
+  em_emissao: 'Emitindo documentos',
+  devolvida_pelo_fiscal: 'Devolvida pelo fiscal',
+  pausada_por_alteracao: 'Pausada por alteração',
+  em_viagem: 'Em viagem',
+  finalizando: 'Finalizando',
+  finalizada: 'Finalizada',
   cancelada: 'Cancelada',
 }
 

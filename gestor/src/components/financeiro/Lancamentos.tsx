@@ -4,9 +4,13 @@ import { IconSearch } from '../../icons-local'
 import { type Apoio, type Lancamento, type TipoLanc, addDias, brl, fmtData, hojeISO } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, CobrancaModal, DetalheLancamento, LancamentoForm } from './LancamentoModais'
+import { LancarPorDocumento } from './Documentos'
+import ReceberDaOperacao from './ReceberDaOperacao'
+import { FaixaInss } from './InssMotoristas'
 import { NovaFaturaModal } from './Faturas'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
+import { plural } from '../../lib/plural'
 
 type Filtro = 'abertos' | 'vencidos' | 'semana' | 'mes' | 'previstos' | 'pagos' | 'cancelados' | 'todos'
 
@@ -44,7 +48,7 @@ export default function Lancamentos({
   const [erro, setErro] = useState<string | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
   const [detalhe, setDetalhe] = useState<string | null>(null)
-  const [modal, setModal] = useState<null | 'novo' | 'baixa' | 'cobrar' | 'fatura'>(null)
+  const [modal, setModal] = useState<null | 'novo' | 'baixa' | 'cobrar' | 'fatura' | 'operacao'>(null)
   const [baixaAlvo, setBaixaAlvo] = useState<Lancamento[]>([])
 
   const carregar = useCallback(async () => {
@@ -118,10 +122,16 @@ export default function Lancamentos({
 
   return (
     <div className="flex flex-col gap-3">
+      <LancarPorDocumento key={tipo} aba={tipo} apoio={apoio} onMudou={onMudou} />
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <Chips opcoes={FILTROS} valor={filtro} onChange={setFiltro} />
-        <Botao onClick={() => setModal('novo')}>{tipo === 'pagar' ? '+ Nova conta a pagar' : '+ Nova conta a receber'}</Botao>
+        <div className="flex gap-2 flex-wrap">
+          {tipo === 'receber' && <Botao onClick={() => setModal('operacao')}>Lançar da operação</Botao>}
+          <Botao variante={tipo === 'receber' ? 'secundario' : 'primario'} onClick={() => setModal('novo')}>{tipo === 'pagar' ? '+ Nova conta a pagar' : '+ Outro recebimento'}</Botao>
+        </div>
       </div>
+
+      {tipo === 'pagar' && <FaixaInss apoio={apoio} versao={versao} onMudou={onMudou} />}
 
       <div className="grid grid-cols-2 md:grid-cols-[1fr_200px_150px_150px] gap-2">
         <div className="relative col-span-2 md:col-span-1">
@@ -157,13 +167,13 @@ export default function Lancamentos({
             {tipo === 'pagar' ? 'Pago' : 'Recebido'}: <b className="tabular-nums">{brl(totais.pago)}</b>
           </span>
         )}
-        <span className="text-[color:var(--rbr-muted)]">{filtrados.length} lançamento(s)</span>
+        <span className="text-[color:var(--rbr-muted)]">{plural(filtrados.length, 'lançamento', 'lançamentos')}</span>
       </div>
 
       {selecionados.length > 0 && (
         <div className="sticky top-2 z-10 flex items-center gap-2 flex-wrap rounded-xl px-3 py-2 shadow" style={{ background: 'var(--rbr-navy-dark)', color: '#fff' }}>
           <span className="text-xs font-semibold">
-            {selecionados.length} selecionado(s) · {brl(selAbertos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0))}
+            {plural(selecionados.length, 'selecionado', 'selecionados')} · {brl(selAbertos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0))}
           </span>
           {selAbertos.length > 0 && (
             <Botao
@@ -231,10 +241,10 @@ export default function Lancamentos({
                     <td className="p-3 whitespace-nowrap tabular-nums">
                       {fmtData(l.status === 'pago' ? l.data_pagamento : l.data_vencimento)}
                       {l.vencimento_estimado && aberto(l) && <div className="text-[10.5px] text-[color:var(--rbr-muted)]">estimado</div>}
-                      {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{l.dias_atraso} dia(s) de atraso</div>}
+                      {(l.dias_atraso ?? 0) > 0 && aberto(l) && <div className="text-[10.5px]" style={{ color: 'var(--rbr-danger)' }}>{plural(l.dias_atraso ?? 0, 'dia', 'dias')} de atraso</div>}
                     </td>
                     <td className="p-3 min-w-[140px]">
-                      <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: '#1c2559' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>
+                      <div className="font-semibold truncate max-w-[220px]">{l.operacao_id && <span className="font-mono text-[11px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroDe(l.operacao_id)}</span>}{l.contraparte ?? '—'}</div>
                       <div className="text-[11px] text-[color:var(--rbr-muted)] md:hidden truncate max-w-[220px]">{l.descricao}</div>
                     </td>
                     <td className="p-3 hidden md:table-cell">
@@ -275,6 +285,7 @@ export default function Lancamentos({
       )}
 
       {modal === 'novo' && <LancamentoForm tipoInicial={tipo} apoio={apoio} onFechar={() => setModal(null)} onSalvo={onMudou} />}
+      {modal === 'operacao' && <ReceberDaOperacao apoio={apoio} onFechar={() => setModal(null)} onMudou={onMudou} />}
       {modal === 'baixa' && <BaixaModal lancamentos={baixaAlvo} apoio={apoio} onFechar={() => setModal(null)} onFeito={onMudou} />}
       {modal === 'cobrar' && <CobrancaModal lancamentos={selAbertos} onFechar={() => setModal(null)} />}
       {modal === 'fatura' && (

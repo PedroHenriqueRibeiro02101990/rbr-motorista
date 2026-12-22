@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
-import type { DetalheOperacao } from '../../lib/operacaoDetalhe'
+import { carregarDetalhe, type DetalheOperacao } from '../../lib/operacaoDetalhe'
 import { dadosDeDetalhe, interpretarRecusa, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
@@ -20,7 +20,21 @@ async function chamar(funcao: 'repom-frete' | 'repom-vpo', corpo: Record<string,
 type Estado = { registro: RegistroRepom | null; ocupado: string | null; erro: string | null; info: string | null; maximo?: number }
 const INICIAL: Estado = { registro: null, ocupado: null, erro: null, info: null }
 
-export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudou?: () => void }) {
+/** Na aba Fiscal: carrega a operação e mostra só o documento do cartão escolhido. `versao` muda quando um documento muda (o CIOT precisa do CT-e). */
+export function RepomNoFiscal({ operacaoId, so, versao, onMudou, onDesligada }: { operacaoId: string; so: 'vpo' | 'ciot'; versao: string; onMudou?: () => void; onDesligada?: (v: boolean) => void }) {
+  const [d, setD] = useState<DetalheOperacao | null>(null)
+  const [erro, setErro] = useState<string | null>(null)
+  useEffect(() => {
+    let vivo = true
+    carregarDetalhe(operacaoId).then((x) => { if (vivo) { setD(x); setErro(null) } }, (e: Error) => { if (vivo) setErro(e.message) })
+    return () => { vivo = false }
+  }, [operacaoId, versao])
+  if (erro) return <div className="text-[13px]" style={{ color: '#b42318' }}>Não consegui ler a operação para emitir pela Repom: {erro}</div>
+  if (!d) return <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>Preparando os dados da Repom…</div>
+  return <EmitirRepom d={d} so={so} onMudou={onMudou} onDesligada={onDesligada} />
+}
+
+export default function EmitirRepom({ d, so, onMudou, onDesligada }: { d: DetalheOperacao; so?: 'vpo' | 'ciot'; onMudou?: () => void; onDesligada?: (v: boolean) => void }) {
   const opId = d.operacao.id
   const [usuario, setUsuario] = useState('Gestor RBR')
   useEffect(() => {
@@ -31,6 +45,7 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
   const [vpo, setVpo] = useState<Estado>(INICIAL)
   const [desligada, setDesligada] = useState(true)
   const [ambiente, setAmbiente] = useState<string | null>(null)
+  useEffect(() => { onDesligada?.(desligada) }, [desligada, onDesligada])
 
   const contrato = useMemo(() => montarContrato(d, resolvido), [d, resolvido])
   const vale = useMemo(() => montarVale(d, resolvido, usuario), [d, resolvido, usuario])
@@ -145,5 +160,5 @@ export default function EmitirRepom({ d, onMudou }: { d: DetalheOperacao; onMudo
   const dados = useMemo(() => dadosDeDetalhe(d), [d])
   const sn = serieNumeroDaChave(d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso)
   const extra = useMemo(() => ({ tipoCarga: tipoCargaAntt(d.cotacao?.tipo_carga) != null ? `${d.cotacao?.tipo_carga} (código ${tipoCargaAntt(d.cotacao?.tipo_carga)})` : null, cte: sn ? `série ${sn.serie} · nº ${sn.numero}` : null }), [d, sn])
-  return <PainelRepom dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
+  return <PainelRepom so={so} dados={dados} desligada={desligada} ambiente={ambiente} resolvido={resolvido} extra={extra} ciot={bloco('ciot')} vpo={bloco('vpo')} />
 }

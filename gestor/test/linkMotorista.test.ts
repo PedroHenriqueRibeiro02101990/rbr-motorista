@@ -16,7 +16,7 @@ const base = {
   link: 'https://gestor.rbrcargo.com.br/v/7f3qk2abcd9z',
 }
 
-test('mensagem segue o texto aprovado, linha por linha', () => {
+test('mensagem linha por linha, com os passos na ordem da viagem', () => {
   const m = montarMensagemLink(base).split('\n')
   assert.equal(m[0], 'Fala, Bruno! 👋 Aqui é o Eduardo, da *RBR Cargo* 🚛')
   assert.equal(m[1], 'Sua carga está confirmada ✅')
@@ -25,7 +25,9 @@ test('mensagem segue o texto aprovado, linha por linha', () => {
   assert.equal(m[4], '🏁 *Entrega:* Alto Horizonte/GO')
   assert.equal(m[5], '🚚 *Placa:* CQH6F20')
   assert.equal(m[7], '🔗 https://gestor.rbrcargo.com.br/v/7f3qk2abcd9z')
-  assert.match(m[10], /Sem senha, sem app/)
+  assert.match(m[8], /Cheguei para carregar.*Foto carregado.*Cheguei no cliente.*Foto vazio.*Foto do canhoto/)
+  assert.match(m[9], /Só saia com a carga quando os \*documentos\* aparecerem/)
+  assert.match(m[11], /Sem senha, sem app/)
 })
 
 test('dado faltando some da mensagem em vez de sair em branco', () => {

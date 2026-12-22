@@ -17,7 +17,7 @@ export default defineConfig({
             if (id.includes('@supabase')) return 'vendor-supabase'
             // jsPDF e dependências (só usados ao gerar a ficha da assessoria): deixa o bundler
             // decidir — como são importados sob demanda, vão pra um pedaço carregado só nessa hora.
-            if (/[\/](jspdf|html2canvas|canvg|dompurify|fflate|rgbcolor|stackblur-canvas|svg-pathdata|core-js|@babel)[\/]/.test(id)) return undefined
+            if (/[\/](unpdf|jspdf|html2canvas|canvg|dompurify|fflate|rgbcolor|stackblur-canvas|svg-pathdata|core-js|@babel)[\/]/.test(id)) return undefined
             return 'vendor'
           }
         },

@@ -57,7 +57,8 @@ function Cartao({ i, eu, pessoas, ehAdm, onFeito, aviso }: { i: ItemFila; eu: st
   )
 }
 
-export default function FilaSdrApp({ papel, pessoaId }: { papel: string; pessoaId: string }) {
+// `embutido`: dentro do Prospecção · Controle, sem cabeçalho próprio.
+export default function FilaSdrApp({ papel, pessoaId, embutido }: { papel: string; pessoaId: string; embutido?: boolean }) {
   const [acesso, setAcesso] = useState<'carregando' | 'sim' | 'nao'>('carregando')
   const [adm, setAdm] = useState(false)
   const [emTeste, setEmTeste] = useState(true)
@@ -110,8 +111,8 @@ export default function FilaSdrApp({ papel, pessoaId }: { papel: string; pessoaI
   }
 
   return (
-    <div className="ctr" data-testid="fila-sdr">
-      <header className="top"><div className="in">
+    <div className="ctr" data-testid="fila-sdr" style={embutido ? { minHeight: 0, background: 'transparent' } : undefined}>
+      {!embutido && <header className="top"><div className="in">
         <div className="wm" aria-label="RBR Cargo"><b>RBR</b><span>CARGO</span></div>
         <div><h1>Fila do SDR</h1><div className="sub">Quem ligar hoje</div></div>
         <div className="chips">
@@ -119,8 +120,8 @@ export default function FilaSdrApp({ papel, pessoaId }: { papel: string; pessoaI
           {adm && <Link to="/central" className="chip" style={{ textDecoration: 'none' }}>Central</Link>}
           <Link to="/" className="chip" style={{ textDecoration: 'none' }}>Voltar ao gestor</Link>
         </div>
-      </div></header>
-      <main className="wrap">
+      </div></header>}
+      <main className="wrap" style={embutido ? { padding: 0 } : undefined}>
         {erro && <div className="card" role="alert" style={{ borderColor: 'var(--bad)' }}><b>Não consegui ler a fila.</b> <span className="ds">{erro}</span></div>}
         {urgentes.length > 0 && <div className="card" role="alert" style={{ borderLeft: '4px solid var(--bad)' }}><b>{urgentes.length} lead{urgentes.length > 1 ? 's quentes esperando' : ' quente esperando'} alguém assumir há mais de 1 hora.</b> <span className="ds">Lead quente esfria em horas.</span></div>}
         <section className="card" id="sdr">

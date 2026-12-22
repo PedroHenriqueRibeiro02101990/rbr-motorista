@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
+import { esperaAssumir } from '../lib/quadros'
 import { formatMoney, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
 import FrotaMap, { type FrotaMapPonto } from '@rbr/shared/FrotaMap'
 import { COR_SINAL, type CargaMapa } from '../components/mapa/MapaOperacional'
 import { haQuanto } from '../components/inicio/util'
+import CargasParadas from '../components/operacao/CargasParadas'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 
 // Início de cada função (visuais Inicio-Operacao, Inicio-Fiscal e Vendedor-Inicio). Só apresentação: os números vêm das mesmas
 // tabelas que as outras telas leem, e o banco (RLS) decide o que cada pessoa enxerga. Metas: o desenho mostra progresso, mas
 // ainda não há apuração dos indicadores; a barra aparece sem preenchimento e com o aviso.
-type Op = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; coleta_prevista: string | null; pessoa_alocada_id: string | null; liberada_em: string | null }
+type Op = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; coleta_prevista: string | null; pessoa_alocada_id: string | null; assumida_por: string | null; liberada_em: string | null }
 type Cot = { id: string; status: string; cidade_origem: string | null; cidade_destino: string | null; origem: string; valor_total: number | null; margem_ajustada: number | null; cliente_id: string | null; created_at: string; updated_at: string }
 type Cli = { id: string; razao_social: string | null; nome_fantasia: string | null }
 type Meta = { funcao: string; descricao: string | null; indicador: string; valor_meta: number | null; ativa: boolean }
@@ -57,7 +59,7 @@ function Metas({ metas, funcao }: { metas: Meta[]; funcao: string }) {
               <span className="font-semibold">{m.descricao ?? m.indicador}</span>
               <span style={{ color: 'var(--rbr-muted)' }}>meta {m.valor_meta ?? '—'}{m.ativa ? '' : ' · desligada'}</span>
             </div>
-            <div className="h-1.5 rounded-full" style={{ background: '#e9ecf4' }} />
+            <div className="h-1.5 rounded-full" style={{ background: '#eceef2' }} />
           </div>
         ))
       )}
@@ -108,7 +110,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
     let vivo = true
     void (async () => {
       const [o, c, m, mp] = await Promise.all([
-        supabase.from('operacoes').select('id, status, cotacao_id, cliente_id, coleta_prevista, pessoa_alocada_id, liberada_em').not('status', 'in', `(${ENCERRADAS.join(',')})`).is('deleted_at', null).eq('eh_teste', false).limit(300),
+        supabase.from('operacoes').select('id, status, cotacao_id, cliente_id, coleta_prevista, pessoa_alocada_id, assumida_por, liberada_em').not('status', 'in', `(${ENCERRADAS.join(',')})`).is('deleted_at', null).eq('eh_teste', false).limit(300),
         supabase.from('cotacoes').select('id, status, cidade_origem, cidade_destino, origem, valor_total, margem_ajustada, cliente_id, created_at, updated_at').in('status', ['rascunho', 'enviada', 'convertida', 'perdida']).is('cancelada_em', null).eq('eh_teste', false).order('updated_at', { ascending: false }).limit(300),
         supabase.from('metas' as never).select('funcao, descricao, indicador, valor_meta, ativa'),
         supabase.rpc('mapa_operacional'),
@@ -145,11 +147,11 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
   const cab = (sub: React.ReactNode, botao: React.ReactNode) => (
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h1 className="text-[30px] leading-[1.1] text-[color:var(--rbr-navy-dark)]">
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">
           {saudacao}
           {primeiro ? `, ${primeiro}` : ''}
         </h1>
-        <div className="text-[13px] mt-1.5" style={{ color: '#4a5275' }}>
+        <div className="text-[13px] mt-1.5" style={{ color: 'var(--mudo)' }}>
           {ops === null ? 'Carregando…' : sub}
         </div>
       </div>
@@ -173,7 +175,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
     </div>
   )
   const btn = (rotulo: string, para: string, cheio: boolean) => (
-    <button type="button" onClick={() => nav(para)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] flex-shrink-0" style={cheio ? { background: '#1c2559', color: '#fff' } : { background: '#fff', color: '#1c2559', border: '1px solid var(--rbr-border)' }}>
+    <button type="button" onClick={() => nav(para)} className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] flex-shrink-0" style={cheio ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}>
       {rotulo}
     </button>
   )
@@ -189,11 +191,11 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
   )
 
   if (funcao === 'operacao') {
-    const paraAssumir = lista.filter((x) => x.status === 'aguardando_assumir')
+    const paraAssumir = lista.filter(esperaAssumir)
     const devolvidas = lista.filter((x) => x.status === 'devolvida_pelo_fiscal')
     const emViagem = lista.filter((x) => EM_VIAGEM.includes(x.status) && x.status !== 'liberada_coleta')
     const semSinal = cargas.filter((c) => c.sinal === 'alerta')
-    const incompletas = porUrgencia(lista.filter((x) => !x.pessoa_alocada_id && !['aguardando_assumir'].includes(x.status)))
+    const incompletas = porUrgencia(lista.filter((x) => !x.pessoa_alocada_id && !esperaAssumir(x)))
     const prox = maisProxima(paraAssumir)
     const contar = (...st: string[]) => lista.filter((x) => st.includes(x.status)).length
     const coletaViagem = lista.filter((x) => ['liberada_coleta', 'carregando', 'em_transito', 'em_viagem', 'finalizando'].includes(x.status))
@@ -205,6 +207,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </>,
           botaoPrincipal('Assumir a mais urgente', '/operacoes?fila=para_assumir'),
         )}
+        <CargasParadas />
         {devolvidas[0] && (
           <div className="rounded-xl px-4 py-2.5 text-[13px] flex items-center justify-between gap-3" style={{ background: '#fbe3e1', color: '#7d1a12', border: '1px solid #f2c4c0' }}>
             <span><b>Devolvida pelo fiscal:</b> {clis.get(devolvidas[0].cliente_id ?? '') ?? 'Cliente'}. O motivo está no aviso.</span>
@@ -212,7 +215,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </div>
         )}
         <div className="grid gap-3 md:grid-cols-4">
-          <Kpi rotulo="Para assumir" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : paraAssumir.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
+          <Kpi rotulo="Chegou do Comercial" valor={paraAssumir.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : paraAssumir.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Devolvidas" valor={devolvidas.length} cor="#b42318" nota="corrigir e reenviar" />
           <Kpi rotulo="Em viagem" valor={emViagem.length} nota={semSinal.length ? `${semSinal.length} sem sinal` : 'sem atrasos de sinal'} />
           <Kpi rotulo="Para finalizar" valor={paraFinalizar} cor="#1a6b3c" nota="entregues, esperando finalizar" />
@@ -221,7 +224,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
             {['Operações no prazo', 'Resposta na fila', 'Sem devolução do fiscal'].map((r) => (
               <div key={r} className="flex flex-col gap-0.5">
                 <div className="flex justify-between text-[11px]"><span className="font-bold">{r}</span><span style={{ color: 'var(--rbr-muted)' }}>meta —</span></div>
-                <div className="h-1.5 rounded-full" style={{ background: '#e9ecf4' }} />
+                <div className="h-1.5 rounded-full" style={{ background: '#eceef2' }} />
               </div>
             ))}
             <div className="text-[10px]" style={{ color: '#8a91ad' }}>Ainda não disponível: o gestor define e liga as metas da Operação.</div>
@@ -264,7 +267,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
             {paraAssumir.length > 0 && linhaLista(`${paraAssumir.length} para assumir`, prox ? `a primeira coleta é ${quando(prox.coleta_prevista)}` : 'sem data de coleta', btn('Assumir', '/operacoes?fila=para_assumir', true))}
             {semSinal.slice(0, 3).map((c) => linhaLista(`${c.origem} → ${c.destino} sem sinal`, c.ultima ? `última posição ${haQuanto(c.ultima.em)}` : 'sem posição', null))}
             {devolvidas.length + paraAssumir.length + semSinal.length === 0 && <div className="px-4 py-6 text-[13px]" style={{ color: 'var(--rbr-muted)', borderTop: '1px solid #eef0f5' }}>Nada precisa de você agora.</div>}
-            <div className="px-4 py-3 text-[11px] font-bold" style={{ color: '#1c2559', borderTop: '1px solid #eef0f5' }}>
+            <div className="px-4 py-3 text-[11px] font-bold" style={{ color: 'var(--rbr-navy)', borderTop: '1px solid #eef0f5' }}>
               Só o gestor vê o ranking da equipe
             </div>
           </div>
@@ -297,6 +300,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </>,
           botaoPrincipal('Abrir a mais urgente', prontas[0] ? `/fiscal?op=${prontas[0].id}` : '/fiscal'),
         )}
+        <CargasParadas />
         <div className="grid gap-3 md:grid-cols-3">
           <Kpi rotulo="Prontas para emitir" valor={prontas.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : prontas.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Em emissão" valor={emissao.length} cor="#b42318" nota={emissao.length ? 'acompanhe a etapa seguinte' : 'nenhuma agora'} />
@@ -374,8 +378,8 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
               <b className="text-[18px] font-extrabold">{formatMoney(vendidoMes)}</b> {metaVendas ? `de ${formatMoney(Number(metaVendas))}` : ''}
             </span>
           </div>
-          <div className="h-2 rounded-full" style={{ background: '#e9ecf4' }}>
-            <div className="h-2 rounded-full" style={{ width: `${metaVendas ? Math.min(100, (vendidoMes / Number(metaVendas)) * 100) : 0}%`, background: '#1c2559' }} />
+          <div className="h-2 rounded-full" style={{ background: '#eceef2' }}>
+            <div className="h-2 rounded-full" style={{ width: `${metaVendas ? Math.min(100, (vendidoMes / Number(metaVendas)) * 100) : 0}%`, background: 'var(--rbr-navy)' }} />
           </div>
           {!metaVendas && <div className="text-[10px]" style={{ color: '#8a91ad' }}>Meta de vendas ainda não definida pelo gestor.</div>}
         </div>
@@ -407,7 +411,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
                       ● {preco}
                     </span>
                   )}
-                  <button type="button" disabled title="Ainda não disponível: o lembrete ao cliente não existe no sistema" className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] opacity-50 cursor-not-allowed" style={{ background: '#1c2559', color: '#fff' }}>
+                  <button type="button" disabled title="Ainda não disponível: o lembrete ao cliente não existe no sistema" className="text-[12px] font-extrabold px-4 py-2 rounded-[10px] opacity-50 cursor-not-allowed" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
                     Enviar lembrete
                   </button>
                   {btn('Abrir', '/cotacao', false)}
@@ -445,7 +449,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
                       {formatMoney(k?.valor_total ?? null)}
                     </div>
                   </div>
-                  <span className="text-[11px] font-extrabold rounded-full px-3 py-1.5 whitespace-nowrap" style={{ background: '#eef0fa', color: '#1c2559' }}>
+                  <span className="text-[11px] font-extrabold rounded-full px-3 py-1.5 whitespace-nowrap" style={{ background: '#eef0fa', color: 'var(--rbr-navy)' }}>
                     {STATUS_OPERACAO_LABEL[x.status] ?? x.status}
                   </span>
                 </div>

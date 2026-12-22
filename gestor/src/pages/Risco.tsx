@@ -99,7 +99,7 @@ export default function Risco() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Gestão de Risco</h1>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Gestão de Risco</h1>
         <label className="flex items-center gap-2 text-xs font-semibold text-[color:var(--rbr-navy-dark)] cursor-pointer">
           <input
             type="checkbox"

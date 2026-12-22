@@ -1,7 +1,7 @@
 // node --test supabase/functions/link-motorista/regras.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { codigoValido, decodificarFoto, linkEncerrado, localizacaoValida, passoAtual, primeiroNome, validarProblema } from './regras.ts'
+import { codigoValido, decodificarFoto, linkEncerrado, localizacaoValida, passoAtual, primeiroNome, statusPelosToques, validarProblema } from './regras.ts'
 
 test('código: só 12 letras minúsculas/números', () => {
   assert.equal(codigoValido('7f3qk2abcd9z'), true)
@@ -21,11 +21,30 @@ test('link morre quando a carga acaba', () => {
   assert.equal(linkEncerrado({ ...base, revogado_em: '2026-12-02T10:00:00Z' }), true)
 })
 
-test('um botão por vez, na ordem; canhoto fecha', () => {
-  assert.equal(passoAtual({ cheguei_em: null, estou_aqui_em: null, canhoto_em: null }), 'cheguei')
-  assert.equal(passoAtual({ cheguei_em: 'x', estou_aqui_em: null, canhoto_em: null }), 'estou_aqui')
-  assert.equal(passoAtual({ cheguei_em: 'x', estou_aqui_em: 'y', canhoto_em: null }), 'estou_aqui')
-  assert.equal(passoAtual({ cheguei_em: null, estou_aqui_em: null, canhoto_em: 'z' }), 'pronto')
+const NADA = { cheguei_em: null, carregado_em: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, canhoto_em: null }
+test('um botão por vez, na ordem da viagem', () => {
+  assert.equal(passoAtual(NADA), 'cheguei')
+  assert.equal(passoAtual({ ...NADA, cheguei_em: 'x' }), 'carregado')
+  assert.equal(passoAtual({ ...NADA, cheguei_em: 'x', carregado_em: 'x' }, false), 'esperar')
+  assert.equal(passoAtual({ ...NADA, cheguei_em: 'x', carregado_em: 'x' }, true), 'estrada')
+  assert.equal(passoAtual({ ...NADA, cheguei_em: 'x', carregado_em: 'x', chegou_cliente_em: 'x' }), 'vazio')
+  assert.equal(passoAtual({ ...NADA, descarregado_em: 'x' }), 'canhoto')
+  assert.equal(passoAtual({ ...NADA, canhoto_em: 'x' }), 'pronto')
+})
+
+test('link antigo, sem a foto de carregado, continua na estrada', () => {
+  assert.equal(passoAtual({ cheguei_em: 'x', estou_aqui_em: 'y', canhoto_em: null }), 'estrada')
+})
+
+test('cada toque leva o status junto, sem voltar e sem pular a liberação', () => {
+  const cheguei = { ...NADA, cheguei_em: 'x' }, carregou = { ...cheguei, carregado_em: 'x' }
+  assert.equal(statusPelosToques(NADA, 'liberada_coleta', true), null)
+  assert.equal(statusPelosToques(cheguei, 'liberada_coleta', true), 'carregando')
+  assert.equal(statusPelosToques(carregou, 'carregando', true), 'em_transito')
+  assert.equal(statusPelosToques({ ...carregou, descarregado_em: 'x' }, 'em_transito', true), 'entregue')
+  assert.equal(statusPelosToques(cheguei, 'em_transito', true), null)
+  assert.equal(statusPelosToques(carregou, 'aguardando_liberacao_fiscal', false), null)
+  assert.equal(statusPelosToques(carregou, 'finalizando', true), null)
 })
 
 test('localização: rejeita lixo e 0,0', () => {

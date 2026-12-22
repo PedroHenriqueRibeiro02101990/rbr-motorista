@@ -125,7 +125,7 @@ export default function Mapa() {
     <div className="flex flex-col gap-4">
       <div className="flex items-end justify-between flex-wrap gap-3">
         <div>
-          <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Mapa</h1>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Mapa</h1>
           <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
             Última posição conhecida — o celular envia a cada ~4h com o app aberto; carga perigosa usa rastreador contínuo.
             {atualizadoEm ? ` Lista atualizada ${haQuanto(atualizadoEm)}.` : ''}
