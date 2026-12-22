@@ -51,7 +51,7 @@ def dividir(arq, textos, tmp):
     saidas = []
     for i in range(n):
         s = os.path.join(tmp, f'a{i}.wav')
-        run('-ss', f'{pontos[i]:.2f}', '-t', f'{pontos[i+1]-pontos[i]:.2f}', '-i', arq, '-ac', '1', '-ar', '44100', s)
+        run('-ss', f'{pontos[i]:.2f}', '-t', f'{pontos[i+1]-pontos[i]:.2f}', '-i', arq, '-af', 'silenceremove=start_periods=1:start_threshold=-35dB,areverse,silenceremove=start_periods=1:start_threshold=-35dB,areverse', '-ac', '1', '-ar', '44100', s)
         saidas.append(s)
     return saidas
 
