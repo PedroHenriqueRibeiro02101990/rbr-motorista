@@ -6,6 +6,7 @@ import { formatMoney, STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
 import FrotaMap, { type FrotaMapPonto } from '@rbr/shared/FrotaMap'
 import { COR_SINAL, type CargaMapa } from '../components/mapa/MapaOperacional'
 import { haQuanto } from '../components/inicio/util'
+import CargasParadas from '../components/operacao/CargasParadas'
 import { faixaDaMargem } from '../components/cotacao/PrecoVisual'
 
 // Início de cada função (visuais Inicio-Operacao, Inicio-Fiscal e Vendedor-Inicio). Só apresentação: os números vêm das mesmas
@@ -58,7 +59,7 @@ function Metas({ metas, funcao }: { metas: Meta[]; funcao: string }) {
               <span className="font-semibold">{m.descricao ?? m.indicador}</span>
               <span style={{ color: 'var(--rbr-muted)' }}>meta {m.valor_meta ?? '—'}{m.ativa ? '' : ' · desligada'}</span>
             </div>
-            <div className="h-1.5 rounded-full" style={{ background: '#e9ecf4' }} />
+            <div className="h-1.5 rounded-full" style={{ background: '#eceef2' }} />
           </div>
         ))
       )}
@@ -146,11 +147,11 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
   const cab = (sub: React.ReactNode, botao: React.ReactNode) => (
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h1 className="text-[30px] leading-[1.1] text-[color:var(--rbr-navy-dark)]">
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">
           {saudacao}
           {primeiro ? `, ${primeiro}` : ''}
         </h1>
-        <div className="text-[13px] mt-1.5" style={{ color: '#4a5275' }}>
+        <div className="text-[13px] mt-1.5" style={{ color: 'var(--mudo)' }}>
           {ops === null ? 'Carregando…' : sub}
         </div>
       </div>
@@ -206,6 +207,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </>,
           botaoPrincipal('Assumir a mais urgente', '/operacoes?fila=para_assumir'),
         )}
+        <CargasParadas />
         {devolvidas[0] && (
           <div className="rounded-xl px-4 py-2.5 text-[13px] flex items-center justify-between gap-3" style={{ background: '#fbe3e1', color: '#7d1a12', border: '1px solid #f2c4c0' }}>
             <span><b>Devolvida pelo fiscal:</b> {clis.get(devolvidas[0].cliente_id ?? '') ?? 'Cliente'}. O motivo está no aviso.</span>
@@ -222,7 +224,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
             {['Operações no prazo', 'Resposta na fila', 'Sem devolução do fiscal'].map((r) => (
               <div key={r} className="flex flex-col gap-0.5">
                 <div className="flex justify-between text-[11px]"><span className="font-bold">{r}</span><span style={{ color: 'var(--rbr-muted)' }}>meta —</span></div>
-                <div className="h-1.5 rounded-full" style={{ background: '#e9ecf4' }} />
+                <div className="h-1.5 rounded-full" style={{ background: '#eceef2' }} />
               </div>
             ))}
             <div className="text-[10px]" style={{ color: '#8a91ad' }}>Ainda não disponível: o gestor define e liga as metas da Operação.</div>
@@ -298,6 +300,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
           </>,
           botaoPrincipal('Abrir a mais urgente', prontas[0] ? `/fiscal?op=${prontas[0].id}` : '/fiscal'),
         )}
+        <CargasParadas />
         <div className="grid gap-3 md:grid-cols-3">
           <Kpi rotulo="Prontas para emitir" valor={prontas.length} cor="#7a5200" nota={prox ? `coleta mais próxima: ${quando(prox.coleta_prevista)}` : prontas.length ? 'nenhuma com data de coleta' : 'nada esperando'} />
           <Kpi rotulo="Em emissão" valor={emissao.length} cor="#b42318" nota={emissao.length ? 'acompanhe a etapa seguinte' : 'nenhuma agora'} />
@@ -375,7 +378,7 @@ export default function InicioFuncao({ funcao, nome }: { funcao: 'operacao' | 'f
               <b className="text-[18px] font-extrabold">{formatMoney(vendidoMes)}</b> {metaVendas ? `de ${formatMoney(Number(metaVendas))}` : ''}
             </span>
           </div>
-          <div className="h-2 rounded-full" style={{ background: '#e9ecf4' }}>
+          <div className="h-2 rounded-full" style={{ background: '#eceef2' }}>
             <div className="h-2 rounded-full" style={{ width: `${metaVendas ? Math.min(100, (vendidoMes / Number(metaVendas)) * 100) : 0}%`, background: 'var(--rbr-navy)' }} />
           </div>
           {!metaVendas && <div className="text-[10px]" style={{ color: '#8a91ad' }}>Meta de vendas ainda não definida pelo gestor.</div>}

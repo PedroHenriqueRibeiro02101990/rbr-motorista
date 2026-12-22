@@ -14,8 +14,10 @@ import {
   type DetalheOperacao,
   type Documento,
   type Pessoa,
-  type Veiculo,
 } from '../../lib/operacaoDetalhe'
+import AlocarMotorista from './AlocarMotorista'
+import { ehCavalo, faltasDoCadastro } from '../../lib/alocacao'
+import { avisarMudanca } from '../../lib/aoVivo'
 import CiotOperacao from './CiotOperacao'
 import DatasPrevistas from './DatasPrevistas'
 import NfesCliente from './NfesCliente'
@@ -39,6 +41,7 @@ import DivergenciasDocumentos from './DivergenciasDocumentos'
 import AvisoEnderecoNf from './AvisoEnderecoNf'
 import PacoteMotorista from './PacoteMotorista'
 import LinkMotoristaPainel from './LinkMotoristaPainel'
+import ContinuarCarga from './ContinuarCarga'
 import HistoricoOperacao from './HistoricoOperacao'
 import { abaDaEtapa, sinaisDasAbas, type IdAba, type SinalAba } from '../../lib/abasOperacao'
 import BotaoAcao from './BotaoAcao'
@@ -96,7 +99,6 @@ const STATUS_ORDEM: StatusOperacao[] = [
 ]
 
 // Data local (Brasília), não UTC — depois das 21h o toISOString já seria "amanhã".
-const hoje = () => new Date().toLocaleDateString('sv-SE')
 
 // Aceita "5000", "5.000", "5.000,50", "5000,50" e "5000.50".
 export function parseBRL(v: string): number {
@@ -123,14 +125,6 @@ async function erroDaFuncao(error: unknown, data: unknown): Promise<string> {
 }
 const digitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
-function SeloVermelho({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
-      ✕ {children}
-    </span>
-  )
-}
-
 // ---------------------------------------------------------------------------
 export default function OperacaoFluxo({
   operacaoId,
@@ -155,7 +149,7 @@ export default function OperacaoFluxo({
   onSinais?: (s: Record<IdAba, SinalAba>) => void
   // Blocos que a página Operações já mantém e que entram dentro de uma etapa (AET, seguro excedente, avisar
   // motoristas, finalizar viagem) e o rodapé discreto (pagamento pós-entrega).
-  extras?: Partial<Record<'motorista' | 'aet' | 'averbacao_allianz' | 'viagem' | 'rodape', React.ReactNode>>
+  extras?: Partial<Record<'aet' | 'averbacao_allianz' | 'viagem' | 'rodape', React.ReactNode>>
 }) {
   const [d, setD] = useState<DetalheOperacao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
@@ -242,6 +236,7 @@ export default function OperacaoFluxo({
       if (sucesso) setOk(sucesso)
       await recarregar()
       onChanged()
+      avisarMudanca()
     } catch (e) {
       const msg = (e as { message?: string })?.message ?? String(e)
       setErro(msg)
@@ -282,6 +277,7 @@ export default function OperacaoFluxo({
   const o = d.operacao
   const etapas = etapasDaOperacao(d)
   const passo = proximoPasso(d, etapas)
+  const naRua = ['liberada_coleta', 'carregando', 'em_transito', 'em_viagem', 'entregue', 'finalizando'].includes(o.status)
   const linha = (e: Etapa, i: number, lista: Etapa[]) => {
     const c = conteudo(e)
     return (
@@ -294,7 +290,24 @@ export default function OperacaoFluxo({
   const conteudo = (e: Etapa): { compacto?: React.ReactNode; aberto?: React.ReactNode } => {
     switch (e.id) {
       case 'motorista':
-        return { compacto: <MotoristaCompacto d={d} />, aberto: <Alocacao d={d} editavel={editavelAlocacao} salvando={salvando} executar={executar} extra={extras?.motorista} /> }
+        return { compacto: <MotoristaCompacto d={d} />, aberto: <Alocacao d={d} editavel={editavelAlocacao} salvando={salvando} executar={executar} /> }
+      case 'nota': {
+        const notas = <NfesCliente operacaoId={o.id} onMudou={() => void recarregar().then(() => { onChanged(); avisarMudanca() })} />
+        return { compacto: <span>{d.notas === 1 ? '1 nota' : `${d.notas ?? 0} notas`}</span>, aberto: (
+          <div className="flex flex-col gap-2.5">
+            {d.notas === 0 && !['alocando_motorista', 'cancelada'].includes(o.status) && (
+              <div className="rounded-xl border bg-white px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
+                <div className="text-[13px] min-w-0">
+                  <b className="font-semibold">A nota só sai no carregamento?</b>
+                  <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>Mande o link e o motorista já vai carregar. O fiscal emite quando a nota chegar, antes de o caminhão sair.</div>
+                </div>
+                <button type="button" onClick={() => { onAba?.('resumo'); setTimeout(() => document.getElementById('link-motorista-painel')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 150) }} className="text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>Mandar carregar</button>
+              </div>
+            )}
+            {notas}
+          </div>
+        ) }
+      }
       case 'gr': {
         const doc = docEtapa('gr')
         return { compacto: doc.compacto, aberto: <div className="flex flex-col gap-3"><CartaoGr d={d} />{doc.aberto}</div> }
@@ -358,14 +371,7 @@ export default function OperacaoFluxo({
     return {
       compacto: doc ? <FiscalCompacto operacaoId={o.id} doc={doc} d={d!} gestor={gestor} salvando={salvando} executar={executar} recarregar={recarregar} /> : undefined,
       aberto:
-        tipo === 'cte' ? (
-          <div className="flex flex-col gap-3">
-            <NfesCliente operacaoId={o.id} onMudou={() => void recarregar()} />
-            <FiscalAberto doc={doc} tipo={tipo} />
-          </div>
-        ) : (
-          <FiscalAberto doc={doc} tipo={tipo} />
-        ),
+        <FiscalAberto doc={doc} tipo={tipo} />,
     }
   }
 
@@ -391,14 +397,15 @@ export default function OperacaoFluxo({
         </div>
       )}
 
+      <ContinuarCarga operacaoId={o.id} onMudou={() => void recarregar().then(onChanged)} />
       {aba === 'resumo' && (
       <>
-      {/* Próximo passo (uma ação) + Mais ações */}
+      {/* Próximo passo do preparo + Mais ações. Depois de liberada, quem diz o próximo passo é o ContinuarCarga, no topo. */}
       <div
         className="rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 flex-wrap"
-        style={passo.pronto ? { background: '#E7F5EC', color: '#137A45' } : { background: 'var(--rbr-navy-tint)', color: 'var(--rbr-navy-dark)' }}
+        style={naRua ? { justifyContent: 'flex-end', padding: 0 } : passo.pronto ? { background: '#E7F5EC', color: '#137A45' } : { background: 'var(--rbr-navy-tint)', color: 'var(--rbr-navy-dark)' }}
       >
-        <div className="text-sm">
+        {!naRua && <div className="text-sm">
           <span className="text-[11px] font-bold uppercase tracking-wide mr-2" style={{ opacity: 0.75 }}>
             Próximo passo
           </span>
@@ -408,8 +415,8 @@ export default function OperacaoFluxo({
               Emitir na Fiscal
             </Link>
           )}
-        </div>
-        {passo.etapa && (
+        </div>}
+        {!naRua && passo.etapa && (
           <button
             type="button"
             onClick={() => passo.etapa && irParaEtapa(passo.etapa)}
@@ -781,35 +788,6 @@ function ResumoLinha({ d, aberto, onAlternar }: { d: DetalheOperacao; aberto: bo
 
 // ---------------------------------------------------------------------------
 // Motorista e veículo
-interface Candidato {
-  veiculo: Veiculo
-  pessoa: Pessoa
-  titular: Pessoa | null
-  faltas: string[] // o que impede (vermelho)
-  ocupado: boolean
-  pontos: number
-  saldo: number | null
-}
-
-function faltasDoCadastro(v: Veiculo, p: Pessoa, titular: Pessoa | null, precisaSatelite: boolean): string[] {
-  const f: string[] = []
-  if (p.aprovacao_status !== 'aprovado') f.push('cadastro do motorista não aprovado')
-  if (v.aprovacao_status !== 'aprovado') f.push('veículo não aprovado')
-  if ((v.rntrc_status ?? '').toLowerCase() !== 'ativo') f.push('RNTRC do veículo')
-  if (titular && (titular.rntrc_status ?? '').toLowerCase() !== 'ativo') f.push('RNTRC do transportador')
-  if (!p.cnh_validade || p.cnh_validade < hoje()) f.push('CNH vencida ou sem data')
-  if (!p.cpf) f.push('CPF do motorista')
-  if (!p.data_nascimento) f.push('data de nascimento')
-  if (!p.pix) f.push('PIX do motorista')
-  if (v.tara_kg == null || v.capacidade_carga == null) f.push('tara e capacidade do veículo')
-  if (!v.crlv_exercicio || v.crlv_exercicio < new Date().getFullYear() - 1) f.push('CRLV do exercício')
-  if (v.seguro_veiculo_vencimento && v.seguro_veiculo_vencimento < hoje()) f.push('seguro do veículo vencido')
-  if (precisaSatelite && !(v.rastreador_tipo === 'wialon' && v.rastreador_ativo)) f.push('rastreador por satélite')
-  return f
-}
-
-const ehCavalo = (v: Veiculo | null | undefined) => /cavalo/i.test(v?.tipo_veiculo ?? '')
-
 function MotoristaCompacto({ d }: { d: DetalheOperacao }) {
   if (!d.veiculo || !d.motorista) return null
   return (
@@ -824,287 +802,33 @@ function MotoristaCompacto({ d }: { d: DetalheOperacao }) {
   )
 }
 
-function Alocacao({
-  d,
-  editavel,
-  salvando,
-  executar,
-  extra,
-}: {
-  d: DetalheOperacao
-  editavel: boolean
-  salvando: boolean
-  executar: Executar
-  extra?: React.ReactNode
-}) {
+function Alocacao({ d, editavel, salvando, executar }: { d: DetalheOperacao; editavel: boolean; salvando: boolean; executar: Executar }) {
   const o = d.operacao
   const alocado = !!(d.veiculo && d.motorista)
   const [trocando, setTrocando] = useState(!alocado)
-  const [veiculos, setVeiculos] = useState<Veiculo[]>([])
-  const [pessoas, setPessoas] = useState<Pessoa[]>([])
-  const [ocupados, setOcupados] = useState<Set<string>>(new Set())
-  const [saldos, setSaldos] = useState<Record<string, number>>({})
-  const [veiculoSel, setVeiculoSel] = useState(o.veiculo_id ?? '')
-  const [pessoaSel, setPessoaSel] = useState(o.pessoa_alocada_id ?? '')
-  const [reboqueAdd, setReboqueAdd] = useState('')
-  const [verTodos, setVerTodos] = useState(false)
-  const [verPendentes, setVerPendentes] = useState(false)
-  const [querCarreta, setQuerCarreta] = useState(false)
-
-  const precisaSatelite = !!(o.carga_complexa_eixo1_perigosa || o.carga_complexa_eixo3_seguro_excedido)
-  const cargaComplexa = !!(o.carga_complexa_eixo1_perigosa || o.carga_complexa_eixo2_superdimensionada || o.carga_complexa_eixo3_seguro_excedido)
-  const precisaListas = editavel && (trocando || ehCavalo(d.veiculo) || querCarreta)
-
-  useEffect(() => {
-    setVeiculoSel(o.veiculo_id ?? '')
-    setPessoaSel(o.pessoa_alocada_id ?? '')
-  }, [o.veiculo_id, o.pessoa_alocada_id])
-
-  useEffect(() => {
-    if (!precisaListas) return
-    Promise.all([
-      supabase.from('veiculos').select('*').eq('ativo', true).is('deleted_at', null).order('placa'),
-      supabase.from('pessoas').select('*').in('papel', ['titular_motorista', 'condutor']).eq('status', 'ativo').order('nome'),
-      supabase
-        .from('operacoes')
-        .select('id, veiculo_id, pessoa_alocada_id')
-        .in('status', ['aguardando_liberacao_fiscal', 'liberada_coleta', 'carregando', 'em_transito'])
-        .neq('id', o.id),
-      supabase.from('pontuacao_saldo').select('pessoa_id, saldo'),
-    ]).then(([v, p, ops, pts]) => {
-      setVeiculos(v.data ?? [])
-      setPessoas(p.data ?? [])
-      const s = new Set<string>()
-      for (const x of ops.data ?? []) {
-        if (x.veiculo_id) s.add(x.veiculo_id)
-        if (x.pessoa_alocada_id) s.add(x.pessoa_alocada_id)
-      }
-      setOcupados(s)
-      const m: Record<string, number> = {}
-      for (const x of (pts.data ?? []) as { pessoa_id: string | null; saldo: number | null }[]) if (x.pessoa_id) m[x.pessoa_id] = x.saldo ?? 0
-      setSaldos(m)
-    })
-  }, [precisaListas, o.id])
-
-  const candidatos = useMemo<Candidato[]>(() => {
-    const porId = new Map(pessoas.map((p) => [p.id, p]))
-    const lista: Candidato[] = []
-    for (const v of veiculos.filter((x) => !x.e_reboque)) {
-      const titular = porId.get(v.titular_id) ?? null
-      for (const p of pessoas.filter((x) => x.id === v.titular_id || (x.papel === 'condutor' && x.titular_id === v.titular_id))) {
-        const faltas = faltasDoCadastro(v, p, titular, precisaSatelite)
-        const ocupado = ocupados.has(v.id) || ocupados.has(p.id)
-        if (ocupado) faltas.push('ocupado em outra carga')
-        const saldo = saldos[p.id] ?? null
-        const pontos = (p.status_online ? 2 : 0) + (cargaComplexa ? Math.min(saldo ?? 0, 50) / 10 : 0) - faltas.length * 20
-        lista.push({ veiculo: v, pessoa: p, titular, faltas, ocupado, pontos, saldo })
-      }
-    }
-    return lista.sort((a, b) => b.pontos - a.pontos)
-  }, [veiculos, pessoas, ocupados, saldos, precisaSatelite, cargaComplexa])
-
-  const aptos = candidatos.filter((c) => c.faltas.length === 0)
-  const comPendencia = candidatos.filter((c) => c.faltas.length > 0)
-  const faltasAlocado = alocado ? faltasDoCadastro(d.veiculo!, d.motorista!, d.titular, precisaSatelite) : []
-
-  async function alocar(veiculoId: string, pessoaId: string) {
-    await executar(async () => {
-      const { error } = await supabase.from('operacoes').update({ veiculo_id: veiculoId, pessoa_alocada_id: pessoaId }).eq('id', o.id)
-      if (error) throw error
-      setTrocando(false)
-    }, 'Motorista e veículo alocados.')
-  }
-
-  async function adicionarReboque() {
-    if (!reboqueAdd) return
-    await executar(async () => {
-      const { error } = await supabase.from('operacao_reboques').insert({ operacao_id: o.id, veiculo_id: reboqueAdd, ordem: d.reboques.length + 1 })
-      if (error) throw error
-      setReboqueAdd('')
-    })
-  }
-
-  async function removerReboque(veiculoId: string) {
-    await executar(async () => {
-      const { error } = await supabase.from('operacao_reboques').delete().eq('operacao_id', o.id).eq('veiculo_id', veiculoId)
-      if (error) throw error
-    })
-  }
-
-  const reboquesDisponiveis = veiculos.filter((v) => v.e_reboque && !d.reboques.some((r) => r.id === v.id))
-  const motoristasDoVeiculo = (() => {
-    const v = veiculos.find((x) => x.id === veiculoSel)
-    if (!v) return pessoas
-    return pessoas.filter((p) => p.id === v.titular_id || (p.papel === 'condutor' && p.titular_id === v.titular_id))
-  })()
-  const mostrarCarretas = !!o.veiculo_id && (ehCavalo(d.veiculo) || d.reboques.length > 0 || querCarreta)
-
-  const linhaCandidato = (c: Candidato) => {
-    const atual = c.veiculo.id === o.veiculo_id && c.pessoa.id === o.pessoa_alocada_id
-    return (
-      <div key={`${c.veiculo.id}-${c.pessoa.id}`} className="rounded-lg border px-2.5 py-2 flex flex-col gap-1.5" style={{ borderColor: atual ? 'var(--rbr-positive)' : 'var(--rbr-border)' }}>
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="text-xs font-bold">
-            {c.pessoa.nome} · {c.veiculo.placa}
-            {c.veiculo.tipo_veiculo ? ` · ${c.veiculo.tipo_veiculo}` : ''}
-            {c.pessoa.papel === 'condutor' && <span className="font-normal text-[color:var(--rbr-muted)]"> (condutor de {c.titular?.nome})</span>}
-            {cargaComplexa && <span className="font-normal text-[color:var(--rbr-muted)]"> · pontuação {c.saldo ?? 0}</span>}
-          </div>
-          {atual ? (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: '#E7F5EC', color: 'var(--rbr-positive)' }}>
-              alocado
-            </span>
-          ) : (
-            <button
-              type="button"
-              disabled={salvando}
-              onClick={() => alocar(c.veiculo.id, c.pessoa.id)}
-              className="text-[11px] font-bold px-3 py-1 rounded-lg disabled:opacity-60"
-              style={c.faltas.length ? { border: '1px solid var(--rbr-danger)', color: 'var(--rbr-danger)' } : { background: 'var(--rbr-navy)', color: '#fff' }}
-            >
-              {c.faltas.length ? 'Alocar mesmo assim' : 'Alocar'}
-            </button>
-          )}
-        </div>
-        {c.faltas.length > 0 && (
-          <div className="flex flex-wrap gap-1">
-            {c.faltas.map((f) => (
-              <SeloVermelho key={f}>{f}</SeloVermelho>
-            ))}
-          </div>
-        )}
-      </div>
-    )
-  }
-
+  const satelite = !!(o.carga_complexa_eixo1_perigosa || o.carga_complexa_eixo3_seguro_excedido)
+  const faltas = alocado ? faltasDoCadastro(d.veiculo!, d.motorista!, d.titular, satelite) : []
+  const semCarreta = alocado && ehCavalo(d.veiculo) && d.reboques.length === 0
   return (
     <div className="flex flex-col gap-3">
       {alocado && (
-        <div className="flex items-center gap-2 flex-wrap text-xs">
-          <span>
-            <b>{d.motorista!.nome}</b> {d.motorista!.papel === 'condutor' ? '(condutor)' : ''} · {d.veiculo!.placa}
-            {d.veiculo!.tipo_veiculo ? ` · ${d.veiculo!.tipo_veiculo}` : ''}
-            {d.titular && d.titular.id !== d.motorista!.id ? ` · transportador ${d.titular.nome}` : ''}
-          </span>
-          {faltasAlocado.length === 0 ? (
-            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded" style={{ background: '#E7F5EC', color: 'var(--rbr-positive)' }}>
-              Cadastro completo
-            </span>
-          ) : (
-            faltasAlocado.map((f) => <SeloVermelho key={f}>{f}</SeloVermelho>)
-          )}
-          {editavel && !trocando && (
-            <button type="button" onClick={() => setTrocando(true)} className={linkPequeno} style={{ color: 'var(--rbr-navy)' }}>
-              Trocar
-            </button>
-          )}
-        </div>
-      )}
-
-      {extra}
-
-      {editavel && trocando && (
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <div className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)]">
-              Aptos ({aptos.length}) · quem decide é você
+        <div className="rounded-xl border bg-white px-3.5 py-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--linha)' }}>
+          <div className="min-w-0">
+            <div className="text-[14px] font-semibold">{d.motorista!.nome}</div>
+            <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>
+              {d.veiculo!.placa}{d.veiculo!.tipo_veiculo ? ` · ${d.veiculo!.tipo_veiculo}` : ''}
+              {d.reboques.length ? ` · carreta ${d.reboques.map((r) => r.placa).join(' e ')}` : ''}
+              {d.titular && d.titular.id !== d.motorista!.id ? ` · transportador ${d.titular.nome}` : ''}
             </div>
-            {alocado && (
-              <button type="button" onClick={() => setTrocando(false)} className={linkPequeno}>
-                fechar
-              </button>
-            )}
+            {semCarreta && <div className="text-[12px] mt-0.5" style={{ color: '#b42318' }}>Falta a carreta: o MDF-e exige.</div>}
+            {faltas.length > 0
+              ? <div className="text-[12px] mt-0.5" style={{ color: '#b42318' }}>Falta: {faltas.join(', ')}</div>
+              : <div className="text-[12px] mt-0.5" style={{ color: '#1a6b3c' }}>✓ cadastro completo</div>}
           </div>
-          {(verTodos ? aptos : aptos.slice(0, 5)).map(linhaCandidato)}
-          {aptos.length === 0 && <div className="text-xs text-[color:var(--rbr-muted)]">Nenhum motorista apto agora.</div>}
-          {aptos.length > 5 && (
-            <button type="button" onClick={() => setVerTodos((v) => !v)} className={`self-start ${linkPequeno}`}>
-              {verTodos ? 'ver só os 5 primeiros' : `ver todos os aptos (${aptos.length})`}
-            </button>
-          )}
-          {comPendencia.length > 0 && (
-            <button type="button" onClick={() => setVerPendentes((v) => !v)} className={`self-start ${linkPequeno}`} aria-expanded={verPendentes}>
-              {verPendentes ? 'esconder os com pendência' : `Ver outros (${comPendencia.length} com pendência)`}
-            </button>
-          )}
-          {verPendentes && comPendencia.map(linhaCandidato)}
-          <details className="rounded-lg p-2.5" style={{ background: 'var(--rbr-muted-bg)' }}>
-            <summary className="text-[11px] font-bold cursor-pointer">Escolher manualmente</summary>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2">
-              <select aria-label="Veículo" value={veiculoSel} onChange={(e) => { setVeiculoSel(e.target.value); setPessoaSel('') }} className={inputClass} style={inputStyle}>
-                <option value="">Veículo (cavalo/tração)…</option>
-                {veiculos.filter((v) => !v.e_reboque).map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.placa} · {v.tipo_veiculo ?? v.marca_modelo ?? 'veículo'}
-                  </option>
-                ))}
-              </select>
-              <select aria-label="Motorista" value={pessoaSel} onChange={(e) => setPessoaSel(e.target.value)} className={inputClass} style={inputStyle}>
-                <option value="">Motorista da frota desse veículo…</option>
-                {motoristasDoVeiculo.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.nome} {p.papel === 'condutor' ? '(condutor)' : ''}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={salvando || !veiculoSel || !pessoaSel}
-                onClick={() => alocar(veiculoSel, pessoaSel)}
-                className="text-xs font-bold px-3 py-2 rounded-lg disabled:opacity-50"
-                style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-              >
-                Alocar
-              </button>
-            </div>
-          </details>
-          {o.veiculo_id && !mostrarCarretas && (
-            <button type="button" onClick={() => setQuerCarreta(true)} className={`self-start ${linkPequeno}`}>
-              Adicionar carreta
-            </button>
-          )}
+          {editavel && !trocando && <button type="button" onClick={() => setTrocando(true)} className="text-[13px] font-semibold px-3.5 py-2 rounded-lg border bg-white" style={{ borderColor: 'var(--linha)' }}>{semCarreta ? 'Escolher a carreta' : 'Trocar'}</button>}
         </div>
       )}
-
-      {mostrarCarretas && (
-        <div className="flex flex-col gap-1.5">
-          <div className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)]">Carretas</div>
-          {d.reboques.length === 0 && <div className="text-xs" style={{ color: 'var(--rbr-danger)' }}>Cavalo mecânico sem carreta: o MDF-e exige o implemento.</div>}
-          {d.reboques.map((r) => (
-            <div key={r.id} className="flex items-center justify-between text-xs">
-              <span>
-                {r.placa} · {r.tipo_carroceria ?? r.tipo_veiculo ?? 'carreta'} {r.renavam ? `· RENAVAM ${r.renavam}` : ''}
-              </span>
-              {editavel && (
-                <button type="button" onClick={() => removerReboque(r.id)} className="underline font-semibold" style={{ color: 'var(--rbr-danger)' }}>
-                  remover
-                </button>
-              )}
-            </div>
-          ))}
-          {editavel && (
-            <div className="flex gap-2">
-              <select aria-label="Adicionar carreta" value={reboqueAdd} onChange={(e) => setReboqueAdd(e.target.value)} className={inputClass} style={{ ...inputStyle, maxWidth: 320 }}>
-                <option value="">+ Adicionar carreta…</option>
-                {reboquesDisponiveis.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.placa} · {v.tipo_carroceria ?? v.tipo_veiculo ?? 'carreta'}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                disabled={!reboqueAdd || salvando}
-                onClick={adicionarReboque}
-                className="text-xs font-bold px-3 py-2 rounded-lg disabled:opacity-50"
-                style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-              >
-                Adicionar
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+      {editavel && trocando && <AlocarMotorista d={d} salvando={salvando} executar={executar} aoAlocar={() => setTrocando(false)} aoFechar={alocado ? () => setTrocando(false) : undefined} />}
     </div>
   )
 }

@@ -4,7 +4,7 @@
 // na RPC prospeccao_trab_email_preparar, chamada com o login da pessoa. Ela tambem reserva o message_id ANTES do SMTP: nunca sai duas vezes.
 // Modo teste (PROSPECCAO_MODO_TESTE): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
 //   ficha: { cnpj, para, assunto, corpo } -> { ok, teste?, de?, erro? }
-//   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo } (RPC comercial_caixa_email_preparar; mesmas travas)
+//   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo, anexos? } (RPC comercial_caixa_email_preparar; mesmas travas)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, enviarEmail, lerCaixas, lerFlags, logar, smtpDaCaixa } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, acaoParaErroSmtp } from "../_shared/prospeccaoCaixa.ts";
@@ -13,7 +13,7 @@ import { certezaDeNaoEnviado, erroDeDestinatario, novoMessageId } from "../_shar
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 // Recusa de regra volta com 200 e ok:false, para a tela mostrar o motivo (o cliente do Supabase esconde o corpo quando o status e de erro).
 const resp = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status, headers: { ...CORS, "Content-Type": "application/json" } });
-type Preparado = { email_id: string; conversa_id: string; caixa_id: string; para: string | string[]; cc?: string[]; cnpj?: string | null; assunto: string; corpo: string; em_resposta: string | null; referencias: string | null };
+type Preparado = { email_id: string; conversa_id: string; caixa_id: string; para: string | string[]; cc?: string[]; cnpj?: string | null; assunto: string; corpo: string; em_resposta: string | null; referencias: string | null; anexos?: { nome: string; tipo: string; caminho: string }[] };
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -32,7 +32,7 @@ Deno.serve(async (req) => {
     const daCaixa = b.caixa === true;
     const idOuNulo = (v: unknown) => (typeof v === "string" && v ? v : null);
     const { data, error } = daCaixa
-      ? await usuario.rpc("comercial_caixa_email_preparar", { p_responder_a: idOuNulo(b.responder_a), p_rascunho: idOuNulo(b.rascunho), p_para: String(b.para ?? ""), p_cc: String(b.cc ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId })
+      ? await usuario.rpc("comercial_caixa_email_preparar", { p_responder_a: idOuNulo(b.responder_a), p_rascunho: idOuNulo(b.rascunho), p_para: String(b.para ?? ""), p_cc: String(b.cc ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId, p_anexos: Array.isArray(b.anexos) ? b.anexos : [] })
       : await usuario.rpc("prospeccao_trab_email_preparar", { p_cnpj: cnpj, p_para: String(b.para ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId });
     if (error) return resp({ ok: false, erro: error.message });
     const p = data as Preparado;
@@ -42,10 +42,21 @@ Deno.serve(async (req) => {
     const smtp = caixa ? await smtpDaCaixa(caixa) : null;
     if (!caixa || !smtp) { await gravar({ status_envio: "falhou", erro: "caixa sem credencial" }); return resp({ ok: false, erro: "A caixa de e-mail não está pronta." }); }
 
+    // baixa os anexos antes de falar com o servidor de e-mail: se um faltar, nada sai
+    const anexos: { filename: string; content: Uint8Array; contentType: string }[] = [];
+    for (const a of p.anexos ?? []) {
+      const { data: arq, error: eArq } = await admin.storage.from("prospeccao-anexos").download(a.caminho);
+      if (eArq || !arq) { await gravar({ status_envio: "falhou", erro: "anexo indisponivel" }); return resp({ ok: false, erro: `Não consegui ler o anexo ${a.nome}. O e-mail não saiu; anexe de novo.` }); }
+      anexos.push({ filename: a.nome, content: new Uint8Array(await arq.arrayBuffer()), contentType: a.tipo });
+    }
+    // assinatura do perfil de quem envia; sem perfil preenchido vale a da caixa
+    const { data: minha } = await usuario.rpc("comercial_minha_assinatura");
+    const assinatura = typeof minha === "string" && minha.trim() ? minha.trim() : `${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`;
+
     const f = await lerFlags();
     const cab = cabecalhosCaixa({ messageId, emResposta: p.em_resposta ? { messageId: p.em_resposta, referencias: p.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
+      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${assinatura}`, anexos, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const codigo = (err as { responseCode?: number }).responseCode ?? null;

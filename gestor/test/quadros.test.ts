@@ -1,7 +1,7 @@
 // node --test gestor/test/quadros.test.ts   (dados de exemplo; nada vem de produção)
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { colunaComercial, aoSoltarComercial, posicaoOperacao, problemaAberto, type OpQuadro } from '../src/lib/quadros.ts'
+import { colunaComercial, aoSoltarComercial, faltaParaFiscal, filaDoFiscal, passoDaEsteira, posicaoOperacao, problemaAberto, type OpQuadro } from '../src/lib/quadros.ts'
 
 const AGORA = new Date('2026-12-02T20:00:00Z')
 const horasAtras = (h: number) => new Date(AGORA.getTime() - h * 3_600_000).toISOString()
@@ -90,4 +90,34 @@ test('operação: documento cancelado não conta; vale o vigente', () => {
 test('problema aberto só se for o último toque', () => {
   assert.equal(problemaAberto([{ tipo: 'problema', detalhe: 'Vou atrasar', criado_em: horasAtras(2) }, { tipo: 'estou_aqui', detalhe: null, criado_em: horasAtras(1) }]), null)
   assert.equal(problemaAberto([{ tipo: 'cheguei', detalhe: null, criado_em: horasAtras(2) }, { tipo: 'problema', detalhe: 'Vou atrasar', criado_em: horasAtras(1) }])?.detalhe, 'Vou atrasar')
+})
+
+test('passagem: a Operação entrega ao fiscal só com motorista, carreta e nota', () => {
+  const b = { pessoa_alocada_id: 'p', veiculo_id: 'v', tipoVeiculo: 'CAVALO', carretas: 1, notas: 1 }
+  assert.deepEqual(faltaParaFiscal(b), [])
+  assert.deepEqual(faltaParaFiscal({ ...b, carretas: 0, notas: 0 }), ['Carreta', 'Nota do cliente'])
+  assert.deepEqual(faltaParaFiscal({ ...b, pessoa_alocada_id: null }), ['Motorista e veículo'])
+  assert.deepEqual(faltaParaFiscal({ ...b, notas: 0, soNfse: true }), [])
+})
+test('passagem: ida e volta entre Operação e Fiscal, com Quadro e Fiscal de acordo', () => {
+  const st = 'aguardando_liberacao_fiscal'
+  const v = (x: Partial<OpQuadro>) => { const p = posicaoOperacao(op({ status: st, ...x }), AGORA)!; return [p.coluna, filaDoFiscal(x.status ?? st, p), passoDaEsteira(p)] }
+  assert.deepEqual(v({ faltaPreparo: ['Nota do cliente'] }), ['alocado', 'operacao', 1])
+  assert.deepEqual(v({ faltaPreparo: [] }), ['trava_saida', 'prontas', 2])
+  assert.deepEqual(v({ faltaPreparo: [], docs: [emitidos[0]] }), ['trava_saida', 'emissao', 2])
+  assert.deepEqual(v({ faltaPreparo: [], docs: emitidos, ciotVpo: ciotVpoOk }), ['liberado', 'concluidas', 3])
+  assert.deepEqual(v({ status: 'liberada_coleta', docs: emitidos, ciotVpo: ciotVpoOk }), ['liberado', 'concluidas', 4])
+  assert.deepEqual(v({ entregue_em: horasAtras(1), comprovante_entrega_path: 'x', docs: emitidos, ciotVpo: ciotVpoOk }), ['trava_baixa', 'baixa', 4])
+  assert.deepEqual(v({ status: 'devolvida_pelo_fiscal' })[1], 'devolvidas')
+})
+test('passagem: motorista foi carregar antes da nota; o fiscal recebe quando ela chega', () => {
+  const link = { cheguei_em: horasAtras(1) }, st = 'aguardando_liberacao_fiscal'
+  const sem = posicaoOperacao(op({ status: st, link, faltaPreparo: ['Nota do cliente'] }), AGORA)!
+  assert.equal(sem.coluna, 'carregando'); assert.deepEqual(sem.faltam, ['Nota do cliente']); assert.equal(filaDoFiscal(st, sem), 'operacao')
+  const com = posicaoOperacao(op({ status: st, link, faltaPreparo: [] }), AGORA)!
+  assert.equal(filaDoFiscal(st, com), 'prontas'); assert.equal(passoDaEsteira(com), 2)
+})
+test('operação: documento que a carga dispensa não prende o cartão', () => {
+  const docs = [...emitidos, { tipo: 'vpo', status: 'pendente', exigido: false }]
+  assert.equal(posicaoOperacao(op({ status: 'aguardando_liberacao_fiscal', docs, ciotVpo: { ...ciotVpoOk, vpo_idvpo: null, vpo_valor: null } }), AGORA)!.coluna, 'liberado')
 })

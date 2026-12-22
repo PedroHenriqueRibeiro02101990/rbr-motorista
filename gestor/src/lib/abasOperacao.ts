@@ -18,6 +18,7 @@ export function abaValida(v: string | null | undefined): IdAba {
 
 const ABA_DA_ETAPA: Record<IdEtapa, IdAba> = {
   motorista: 'motorista',
+  nota: 'fiscal',
   gr: 'motorista',
   aet: 'motorista',
   rastreio: 'motorista',

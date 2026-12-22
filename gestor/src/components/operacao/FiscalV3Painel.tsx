@@ -22,22 +22,22 @@ import { faltaParaRepom, type ItemFalta } from '../../../../supabase/functions/_
 // (fita de etapas + painel da esquerda + painel Acoes). So desenho: emitir, cancelar, carta de correcao e trocar condutor chamam as MESMAS rotinas da tela
 // (props). Estado e avisos vem do BANCO (G5). Atras de VITE_FISCAL_V3 (so operacao real manual; DEMO/teste ficam como estao).
 const CSS = `
-.fv3{--navy:#1E2761;--gold:#B8863B;--gold-t:#8F6A2A;--bg:#EEF0F6;--card:#fff;--line:#E1E4EE;--soft:#F4F5F9;--fg:#1B2140;--mut:#5A6180;--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 Inter,system-ui,sans-serif}
+.fv3{--navy:var(--ac);--gold-t:var(--tinta);--line:var(--linha);--soft:#f6f7f9;--fg:var(--tinta);--mut:var(--mudo);--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 .fv3 *{box-sizing:border-box}
 .fv3 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 4px}
 @media(max-width:760px){.fv3 .steps{grid-template-columns:1fr 1fr}}
 .fv3 .step{border:1.5px solid var(--line);border-radius:12px;padding:10px 14px;background:#fff;color:var(--fg);text-align:left;font:inherit;cursor:pointer}
 .fv3 .step b{display:block;font-size:14px}.fv3 .step span{font-size:12.5px;color:var(--mut)}.fv3 .step small{display:block;font-size:11.5px;color:var(--ok);font-weight:600;margin-top:1px}
-.fv3 .step:hover{border-color:var(--navy)}.fv3 .step.sel{border:2px solid var(--navy);box-shadow:0 0 0 3px rgba(30,39,97,.08)}
+.fv3 .step:hover{border-color:var(--navy)}.fv3 .step.sel{border:2px solid var(--navy);box-shadow:0 0 0 3px var(--ac-suave)}
 .fv3 .step.done{background:var(--okbg);border-color:#9AD0B1}.fv3 .step.done span{color:var(--ok);font-weight:600}
 .fv3 .step.next{animation:fv3p 1.6s ease-in-out infinite}
-@keyframes fv3p{50%{box-shadow:0 0 0 5px rgba(184,134,59,.25)}}
-@media(prefers-reduced-motion:reduce){.fv3 .step.next{animation:none;box-shadow:0 0 0 3px rgba(184,134,59,.35)}}
+@keyframes fv3p{50%{box-shadow:0 0 0 5px var(--ac-suave)}}
+@media(prefers-reduced-motion:reduce){.fv3 .step.next{animation:none;box-shadow:0 0 0 3px var(--ac-suave)}}
 .fv3 .count{display:flex;justify-content:space-between;color:var(--mut);font-size:12px;letter-spacing:.06em;text-transform:uppercase;margin:6px 0 10px;gap:8px;flex-wrap:wrap}
 .fv3 .head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:2px 0 10px;flex-wrap:wrap}
 .fv3 .head h2{margin:0;font-size:18px}
 .fv3 .tag{font-size:11px;font-weight:700;letter-spacing:.05em;padding:3px 9px;border-radius:99px;background:var(--okbg);color:var(--ok)}.fv3 .tag.w{background:var(--warnbg);color:var(--warn)}.fv3 .tag.g{background:var(--soft);color:var(--mut)}
-.fv3 .flow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.fv3 .flow i{font-style:normal;background:var(--soft);border-radius:99px;padding:3px 12px;font-size:12.5px;color:var(--mut)}.fv3 .flow i.on{background:var(--navy);color:#fff}
+.fv3 .flow{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.fv3 .flow i{font-style:normal;background:var(--soft);border-radius:99px;padding:3px 12px;font-size:12.5px;color:var(--mut)}.fv3 .flow i.on{background:var(--ac-suave);color:var(--ac-texto);font-weight:600}
 .fv3 .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:16px;align-items:stretch}
 @media(max-width:900px){.fv3 .grid{grid-template-columns:1fr}}
 .fv3 .panel{border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:12px;background:#fff}
@@ -47,8 +47,8 @@ const CSS = `
 .fv3 td{padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}.fv3 td.o{white-space:nowrap;text-align:right}
 .fv3 .et{font-size:11.5px;font-weight:600;padding:2px 10px;border-radius:99px;background:var(--soft);border:1px solid var(--line);color:var(--navy)}
 .fv3 details{border-top:1px solid var(--line);padding-top:10px}.fv3 summary{cursor:pointer;font-weight:600;color:var(--navy)}
-.fv3 .btn{font:inherit;font-weight:600;border-radius:9px;padding:9px 14px;border:1.5px solid var(--navy);background:#fff;color:var(--navy);cursor:pointer}
-.fv3 .btn.p{background:var(--navy);color:#fff}.fv3 .btn:disabled{opacity:.4;cursor:not-allowed}.fv3 .btn.sm{padding:6px 10px;font-size:13px}.fv3 .btn.red{border-color:var(--bad);color:var(--bad)}
+.fv3 .btn{font:inherit;font-weight:600;border-radius:9px;padding:9px 14px;border:1px solid var(--line);background:#fff;color:var(--fg);cursor:pointer}
+.fv3 .btn.p{background:var(--ac);border-color:var(--ac);color:#fff}.fv3 .btn:disabled{opacity:.4;cursor:not-allowed}.fv3 .btn.sm{padding:6px 10px;font-size:13px}.fv3 .btn.red{border-color:#f0c9c5;color:var(--bad)}
 .fv3 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}.fv3 .acts .full{grid-column:1/-1}
 .fv3 .res{background:var(--soft);border-radius:10px;padding:10px 12px;color:var(--mut)}.fv3 .res.okk{background:var(--okbg);color:var(--fg)}.fv3 .res.bad{background:var(--badbg);color:var(--bad)}.fv3 .res b{color:var(--ok)}
 .fv3 .kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px;margin:0}.fv3 .kv dt{color:var(--mut)}.fv3 .kv dd{margin:0;font-weight:600;overflow-wrap:anywhere}

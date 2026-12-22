@@ -29,7 +29,7 @@ test('motivos: no máximo três, o mais forte primeiro', () => {
 })
 test('etapa e próximo passo de cada situação', () => {
   const agora = new Date(2026, 11, 22, 10)
-  assert.equal(etapaDe({ status: 'reservada', tentativas: 0 }), 'comecar'); assert.equal(etapaDe({ status: 'reservada', tentativas: 1 }), 'conversa')
+  assert.equal(etapaDe({ status: 'reservada', tentativas: 0 }), 'comecar'); assert.equal(etapaDe({ status: 'reservada', tentativas: 1 }), 'esperando')
   assert.equal(etapaDe({ status: 'telefone_errado', tentativas: 1 }), 'encerrada'); assert.equal(etapaDe({ status: 'virou_lead', tentativas: 1 }), 'lead')
   assert.equal(proximoPasso({ status: 'ligar_depois', tentativas: 1, retornar_em: new Date(2026, 11, 22, 14, 30).toISOString() }, agora), 'Ligar hoje às 14:30')
   assert.equal(ultimoContato({ ultimo_canal: 'whatsapp', ultimo_em: new Date(2026, 11, 21, 23).toISOString() }, agora), 'WhatsApp ontem')

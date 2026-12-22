@@ -13,7 +13,7 @@ const DIAS: Record<Per, number> = { semana: 7, mes: 30, trimestre: 90 }
 function Barra({ rotulo, n, max, cor }: { rotulo: string; n: number; max: number; cor: string }) {
   return (
     <div className="grid grid-cols-[110px_1fr_36px] items-center gap-3 text-[13px]">
-      <span className="font-semibold" style={{ color: '#4a5275' }}>{rotulo}</span>
+      <span className="font-semibold" style={{ color: 'var(--mudo)' }}>{rotulo}</span>
       <span className="h-3 rounded-full" style={{ background: '#eceef2' }}>
         <span className="block h-3 rounded-full" style={{ width: `${max ? (n / max) * 100 : 0}%`, background: cor }} />
       </span>
@@ -82,12 +82,12 @@ export default function RelatorioComercial() {
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Relatório comercial</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>Últimos {DIAS[per]} dias · toda a equipe (testes ficam de fora)</div>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Relatório comercial</h1>
+          <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>Últimos {DIAS[per]} dias · toda a equipe (testes ficam de fora)</div>
         </div>
-        <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Período">
+        <div className="flex p-1 rounded-xl" style={{ background: '#eceef2' }} role="group" aria-label="Período">
           {(['semana', 'mes', 'trimestre'] as Per[]).map((p) => (
-            <button key={p} type="button" onClick={() => setPer(p)} aria-pressed={per === p} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={per === p ? { background: 'var(--rbr-navy)', color: '#fff' } : { color: '#4a5275' }}>
+            <button key={p} type="button" onClick={() => setPer(p)} aria-pressed={per === p} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={per === p ? { background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 3px rgba(31,36,48,.14)' } : { color: 'var(--mudo)' }}>
               {p === 'semana' ? 'Semana' : p === 'mes' ? 'Mês' : 'Trimestre'}
             </button>
           ))}

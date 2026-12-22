@@ -2,8 +2,9 @@
 import { db } from './prospeccaoDb'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { mensagemClara } from './mensagemClara'
+import { avisarMudanca } from './aoVivo'
 import { chaveCidade, legivel } from './radarVendedor'
-import type { Acesso, Canal, EstadoEnvio, FilaTrab, Resultado } from './prospeccaoTrab'
+import type { Acesso, Canal, Contato, EstadoEnvio, FilaTrab, Resultado } from './prospeccaoTrab'
 
 const falha = (e: { message: string } | null) => { if (e) throw new Error(e.message) }
 
@@ -19,12 +20,27 @@ export async function lerFila(f: { uf?: string; cidade?: string; segmento?: stri
   return { ...r, minhas: r.minhas.map(legivel), livres: r.livres.map(legivel) }
 }
 export async function pegar(cnpj: string): Promise<{ ok: boolean; motivo?: string; com?: string | null }> {
-  const { data, error } = await db.rpc('prospeccao_trab_pegar', { p_cnpj: cnpj }); falha(error)
+  const { data, error } = await db.rpc('prospeccao_trab_pegar', { p_cnpj: cnpj }); falha(error); avisarMudanca()
   return data as { ok: boolean; motivo?: string; com?: string | null }
 }
-export async function liberar(cnpj: string) { falha((await db.rpc('prospeccao_trab_liberar', { p_cnpj: cnpj })).error) }
+export async function liberar(cnpj: string) { falha((await db.rpc('prospeccao_trab_liberar', { p_cnpj: cnpj })).error); avisarMudanca() }
 export async function registrar(cnpj: string, canal: Canal, resultado: Resultado, anotacao: string, retornarEm?: Date) {
   falha((await db.rpc('prospeccao_trab_registrar', { p_cnpj: cnpj, p_canal: canal, p_resultado: resultado, p_anotacao: anotacao || null, p_retornar_em: retornarEm?.toISOString() ?? null })).error)
+  avisarMudanca()
+}
+/** Contato com as correções do vendedor. Função ainda não aplicada no banco: null (a tela usa o contato da base). */
+export async function lerContato(cnpj: string): Promise<Contato | null> {
+  const { data, error } = await db.rpc('prospeccao_trab_contato', { p_cnpj: cnpj })
+  return error || !data ? null : (data as Contato)
+}
+export async function salvarContato(cnpj: string, d: Partial<Contato>): Promise<Contato> {
+  const { data, error } = await db.rpc('prospeccao_trab_contato_salvar', { p_cnpj: cnpj, p_dados: d }); falha(error)
+  return data as Contato
+}
+/** Marca o número como errado. `fica` = ainda há outro contato e a pessoa segue na empresa. */
+export async function telefoneErrado(cnpj: string, numero: string, certo: string): Promise<{ fica: boolean; contato: Contato }> {
+  const { data, error } = await db.rpc('prospeccao_trab_telefone_errado', { p_cnpj: cnpj, p_numero: numero, p_certo: certo || null }); falha(error); avisarMudanca()
+  return data as { fica: boolean; contato: Contato }
 }
 export type Retorno = { cnpj: string; empresa: string; municipio: string | null; uf: string | null; status: string; retornar_em: string | null; responsavel_nome: string | null }
 /** Retornos marcados ("Ligar depois"), do mais atrasado para o mais distante. Sem acesso à Prospecção o banco devolve lista vazia. */
@@ -34,7 +50,7 @@ export async function lerRetornos(): Promise<Retorno[]> {
   return (data as Retorno[]).map(legivel).filter((r) => r.status === 'ligar_depois' && r.retornar_em).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
 }
 export async function virarLead(cnpj: string, contato: string, obs: string): Promise<string> {
-  const { data, error } = await db.rpc('prospeccao_trab_virar_lead', { p_cnpj: cnpj, p_contato: contato || null, p_obs: obs || null }); falha(error)
+  const { data, error } = await db.rpc('prospeccao_trab_virar_lead', { p_cnpj: cnpj, p_contato: contato || null, p_obs: obs || null }); falha(error); avisarMudanca()
   return (data as { lead_id: string }).lead_id
 }
 export type Resumo = {
@@ -68,6 +84,7 @@ export async function enviarEmailFicha(e: { cnpj: string; para: string; assunto:
   if (error) throw new Error(mensagemClara(error, 'Não consegui enviar agora.'))
   const r = data as { ok: boolean; teste?: boolean; erro?: string }
   if (!r?.ok) throw new Error(r?.erro ?? 'Não consegui enviar agora.')
+  avisarMudanca()
   return { teste: !!r.teste }
 }
 export async function dispensarSugestao(id: string): Promise<void> {

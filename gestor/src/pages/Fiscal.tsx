@@ -7,6 +7,7 @@ import { formatMoney, formatDateTime, STATUS_OPERACAO_LABEL } from '@rbr/shared/
 import { PainelSobreposto } from '../components/PainelSobreposto'
 import NavegacaoServico from '../components/NavegacaoServico'
 import PassosServico from '../components/operacao/PassosServico'
+import ContinuarCarga from '../components/operacao/ContinuarCarga'
 import EsteiraEmissao, { DesfazerEPrazos, TrocaMotoristaVeiculo } from '../components/operacao/EsteiraEmissao'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mostrarToast, tituloOperacao } from '../lib/toast'
@@ -18,6 +19,9 @@ import ConferenciaEmissaoModal, { type TipoConferencia } from '../components/ope
 import NfesCliente from '../components/operacao/NfesCliente'
 import CiotEfrete from '../components/operacao/CiotEfrete'
 import CartaoVpo from '../components/operacao/CartaoVpo'
+import { useAoVivo } from '../lib/aoVivo'
+import { filaDoFiscal, type FilaFiscal } from '../lib/quadros'
+import { carregarPosicoes, type OpBase, type Posicao } from '../lib/posicaoDb'
 import FiscalV3Painel from '../components/operacao/FiscalV3Painel'
 import CartaoFiscalManual from '../components/operacao/CartaoFiscalManual'
 import { FISCAL_V3_HABILITADO } from '../lib/fiscalV3'
@@ -278,8 +282,8 @@ export default function Fiscal() {
     })
   }, [])
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (quieto = false) => {
+    if (!quieto) setLoading(true)
     setErrorMsg(null)
     const { data, error } = await supabase
       .from('operacoes')
@@ -679,29 +683,31 @@ export default function Fiscal() {
     await carregarDocumentos([op.id])
   }
 
+  useAoVivo(() => void load(true))
+
   const lista = operacoes ?? []
   const numeroDe = useNumerosOperacoes(lista.map((o) => o.id))
 
   // Fila do Fiscal (visual aprovado): classifica pelo status da operação e pelos documentos já carregados.
-  type FilaFiscal = 'prontas' | 'emissao' | 'erro' | 'devolvidas' | 'concluidas'
   const FILAS_FISCAL: { id: FilaFiscal; rotulo: string }[] = [
     { id: 'prontas', rotulo: 'Prontas para emitir' },
     { id: 'emissao', rotulo: 'Em emissão' },
     { id: 'erro', rotulo: 'Com erro' },
+    { id: 'baixa', rotulo: 'Encerrar MDF-e' },
     { id: 'devolvidas', rotulo: 'Devolvidas à operação' },
+    { id: 'operacao', rotulo: 'Ainda com a Operação' },
     { id: 'concluidas', rotulo: 'Concluídas' },
   ]
   const [filaFiscal, setFilaFiscal] = useState<FilaFiscal | null>(null)
-  const filaDe = (o: OperacaoEnriquecida): FilaFiscal | null => {
-    const st = o.status as string
-    const docs = docsPorOperacao.get(o.id) ?? []
-    if (docs.some((d) => d.status === 'erro' || d.status === 'bloqueado')) return 'erro'
-    if (st === 'devolvida_pelo_fiscal') return 'devolvidas'
-    if (st === 'em_emissao') return 'emissao'
-    if (st === 'aguardando_liberacao_fiscal') return 'prontas'
-    if (['liberada_coleta', 'carregando', 'em_transito', 'em_viagem', 'entregue', 'fechada', 'finalizada'].includes(st)) return 'concluidas'
-    return null
-  }
+  // Com quem está cada carga: a mesma conta do Quadro da Operação. Relê quando a lista ou os documentos mudam.
+  const [posicoes, setPosicoes] = useState<Map<string, Posicao> | null>(null)
+  useEffect(() => {
+    if (!operacoes) return
+    let vivo = true
+    void carregarPosicoes(operacoes as unknown as OpBase[]).then((m) => { if (vivo) setPosicoes(m) })
+    return () => { vivo = false }
+  }, [operacoes, docsPorOperacao])
+  const filaDe = (o: OperacaoEnriquecida) => posicoes ? filaDoFiscal(o.status as string, posicoes.get(o.id)?.pos ?? null) : null
   const contFiscal = (f: FilaFiscal) => lista.filter((o) => filaDe(o) === f).length
   const opAbertaId = params.get('op')
   const listaFiscal = lista.filter((o) => o.id !== opAbertaId && (filaFiscal === null || filaDe(o) === filaFiscal))
@@ -1462,26 +1468,26 @@ export default function Fiscal() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Fiscal</h1>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Fiscal</h1>
           {!loading && (
-            <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
+            <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
               <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas')} operações prontas para emitir.</b> Abra uma para conferir o pré-voo e emitir.
             </div>
           )}
         </div>
-        <div className="flex p-1 rounded-xl" style={{ background: '#e9ecf4' }} role="group" aria-label="Etapa do serviço">
-          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Cotação</Link>
-          <Link to="/operacoes" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: '#4a5275' }}>Operação</Link>
-          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: 'var(--rbr-navy)', color: '#fff' }} aria-current="page">Fiscal</span>
+        <div className="flex p-1 rounded-xl" style={{ background: '#eceef2' }} role="group" aria-label="Etapa do serviço">
+          <Link to="/cotacao" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: 'var(--mudo)' }}>Cotação</Link>
+          <Link to="/operacoes" className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ color: 'var(--mudo)' }}>Operação</Link>
+          <span className="text-[13px] font-bold px-5 py-2 rounded-lg" style={{ background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 3px rgba(31,36,48,.14)' }} aria-current="page">Fiscal</span>
         </div>
       </div>
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal">
         {FILAS_FISCAL.map((f) => (
-          <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
+          <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
             {f.rotulo} · {contFiscal(f.id)}
           </button>
         ))}
-        <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
+        <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
           Todas · {lista.length}
         </button>
         <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border bg-white opacity-50 cursor-not-allowed" style={{ borderColor: 'var(--rbr-border)' }}>Cancelamentos</button>
@@ -1586,13 +1592,15 @@ export default function Fiscal() {
           <span className="flex-1">Operação e rota</span>
           <span className="w-[170px] flex-shrink-0">Gerou / alocou</span>
           <span className="w-[150px] flex-shrink-0">Coleta</span>
-          <span className="w-[130px] flex-shrink-0">Pré-voo</span>
+          <span className="w-[170px] flex-shrink-0">Documentos</span>
           <span className="w-[80px] flex-shrink-0" />
         </div>
         {!loading &&
           listaFiscal.map((o, i) => {
             const docs = docsPorOperacao.get(o.id) ?? []
-            const emitidos = TIPOS_EXIBIDOS.filter((tp) => docs.some((d) => d.tipo === tp && d.status === 'emitido')).length
+            const pos = posicoes?.get(o.id)?.pos ?? null
+            const emitidos = pos?.fiscalConcluidas ?? 4
+            const fila = filaDe(o)
             const problema = docs.some((d) => d.status === 'erro' || d.status === 'bloqueado')
             return (
               <div key={o.id} className="px-4 py-3 flex flex-col gap-1.5 md:flex-row md:items-center md:gap-3" style={{ borderTop: i ? '1px solid #eef0f5' : undefined, background: problema ? '#fff7f6' : undefined }}>
@@ -1609,13 +1617,19 @@ export default function Fiscal() {
                   <span className="text-[11px]" style={{ color: 'var(--rbr-muted)' }} title="Ainda não disponível: a operação não guarda quem a gerou nem quem a alocou">—</span>
                 </div>
                 <div className="md:w-[150px] flex-shrink-0 text-[13px] font-bold">{o.coleta_prevista ? formatDateTime(o.coleta_prevista) : '—'}</div>
-                <div className="md:w-[130px] flex-shrink-0 text-[11px] font-bold">
+                <div className="md:w-[170px] flex-shrink-0 text-[11px] font-bold">
                   {problema ? (
                     <span className="rounded-full px-2.5 py-1" style={{ background: '#fbe3e1', color: '#b42318' }}>✕ bloqueio</span>
-                  ) : (o.status as string) === 'aguardando_liberacao_fiscal' ? (
-                    <span className="rounded-full px-2.5 py-1" style={{ background: '#d6ecdf', color: '#1a6b3c' }}>✓ pronto</span>
+                  ) : fila === 'prontas' ? (
+                    <span className="rounded-full px-2.5 py-1" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{pos?.coluna === 'carregando' ? 'urgente: já está carregando' : 'pronta para emitir'}</span>
+                  ) : fila === 'operacao' ? (
+                    <span style={{ color: 'var(--mudo)' }}>Falta: {pos?.faltam.length ? pos.faltam.join(', ').toLowerCase() : 'alocar o motorista'}</span>
+                  ) : fila === 'baixa' ? (
+                    <span className="rounded-full px-2.5 py-1" style={{ background: '#fff0d6', color: '#7a5200' }}>encerrar MDF-e</span>
+                  ) : fila === 'concluidas' ? (
+                    <span className="rounded-full px-2.5 py-1" style={{ background: '#d6ecdf', color: '#1a6b3c' }}>✓ {pos?.retomar ? 'voltou à Operação' : 'concluída'}</span>
                   ) : (
-                    <span style={{ color: 'var(--rbr-muted)' }}>{emitidos} de {TIPOS_EXIBIDOS.length} emitidos</span>
+                    <span style={{ color: 'var(--rbr-muted)' }}>{emitidos} de 4 emitidos</span>
                   )}
                 </div>
                 <div className="md:w-[80px] flex-shrink-0 md:text-right">
@@ -1632,7 +1646,7 @@ export default function Fiscal() {
                       )
                     }
                     className="text-[12px] font-bold px-4 py-1.5 rounded-[10px]"
-                    style={(o.status as string) === 'aguardando_liberacao_fiscal' ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}
+                    style={fila === 'prontas' || fila === 'emissao' || fila === 'baixa' ? { background: 'var(--rbr-navy)', color: '#fff' } : { background: '#fff', color: 'var(--rbr-navy)', border: '1px solid var(--rbr-border)' }}
                   >
                     Abrir
                   </button>
@@ -1668,7 +1682,7 @@ export default function Fiscal() {
             <>
               <div className="flex items-start justify-between gap-3 flex-wrap">
                 <div className="text-[26px] leading-tight font-extrabold">{opAberta.clienteNome ?? 'Cliente a confirmar'}</div>
-                <PassosServico status={opAberta.status as string} />
+                <PassosServico status={opAberta.status as string} operacaoId={opAberta.id} />
               </div>
               <NavegacaoServico
                 atual="fiscal"
@@ -1682,6 +1696,7 @@ export default function Fiscal() {
           largura={modoDemonstracaoAtivo(opAberta, docsPorOperacao.get(opAberta.id)) ? 1200 : 880}
         >
           <Fragment key={opAberta.id}>
+            <ContinuarCarga operacaoId={opAberta.id} onMudou={() => void load()} liberarSozinho />
             {renderCard(
               opAberta,
               <>

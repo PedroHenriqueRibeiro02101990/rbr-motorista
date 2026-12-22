@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  RESULTADOS_LIGACAO, amanhaNove, atalhosRetorno, formatarTelefone, linkEmail, linkWhatsapp, paraCampo, rascunhoModelo, resumoConversa, textoRetorno, travaEnvio,
-  type Conversa, type EstadoEnvio, type ItemTrab, type MsgConversa, type Resultado,
+  MOTIVOS_SEM_INTERESSE, NAO_CONTATAR, RESULTADOS_LIGACAO, amanhaNove, atalhosRetorno, comContato, faltaNoResultado, formatarTelefone, linkEmail, linkWhatsapp, oQueAcontece, paraCampo, rascunhoModelo, resumoConversa, telefoneNacional, textoRetorno, travaEnvio,
+  type Contato, type Conversa, type EscolhaResultado, type EstadoEnvio, type ItemTrab, type MsgConversa,
 } from '../../lib/prospeccaoTrab'
-import { dispensarSugestao, enviarEmailFicha, lerConversa, lerEnvio, pedirSugestao, registrar, virarLead } from '../../lib/prospeccaoTrabDb'
+import { dispensarSugestao, enviarEmailFicha, lerContato, lerConversa, lerEnvio, pedirSugestao, registrar, salvarContato, telefoneErrado, virarLead } from '../../lib/prospeccaoTrabDb'
 import { AC, AC_TEXTO, LINHA, MUDO, TINTA, campo } from './estilo'
 
 // Peças da Prospecção usadas nos dois lugares: a ficha (janela) e o modo em sequência ("Começar").
@@ -14,59 +14,141 @@ export function SeloRetorno({ r }: { r: NonNullable<ReturnType<typeof textoRetor
   return <span className="text-[12px] font-semibold rounded-full px-2.5 py-0.5 whitespace-nowrap flex-shrink-0" style={cor}>{r.texto}</span>
 }
 
-type Escolha = Resultado | 'virou_lead'
-const ROTULO_RES: Record<string, string> = { atendeu: 'Atendeu', sem_resposta: 'Não atendeu', ligar_depois: 'Ligar depois', sem_interesse: 'Sem interesse', telefone_errado: 'Telefone errado', nao_contatar: 'Não contatar', virou_lead: 'Virou lead' }
+const ROTULO_RES: Record<EscolhaResultado, string> = { atendeu: 'Atendeu', sem_resposta: 'Não atendeu', ligar_depois: 'Ligar depois', sem_interesse: 'Sem interesse', telefone_errado: 'Telefone errado', virou_lead: 'Quer cotação' }
+const chip = (on: boolean) => (on ? { background: 'var(--ac-suave)', color: AC_TEXTO, borderColor: AC } : { background: '#fff', color: TINTA, borderColor: LINHA })
 
-/** "Como foi a ligação?": resultado, anotação e o que cada um pede (data, nome). Nada vem marcado, para ninguém salvar sem querer. */
-export function ResultadoLigacao({ i, mensagens, aviso, onFeito, titulo = 'Resultado da ligação', rotulo = 'Salvar' }: { i: ItemTrab; mensagens: MsgConversa[]; aviso: (m: string) => void; onFeito: () => void; titulo?: string; rotulo?: string }) {
+/** Contato que vale agora: o da base com as correções do vendedor. `recarregar` recebe o que o banco devolveu. */
+export function useContato(i: ItemTrab, minha = true): { item: ItemTrab; contato: Contato | null; setContato: (c: Contato) => void } {
+  const [contato, setContato] = useState<Contato | null>(null)
+  useEffect(() => { if (!minha) return; let vivo = true; void lerContato(i.cnpj).then((c) => { if (vivo) setContato(c) }); return () => { vivo = false } }, [i.cnpj, minha])
+  return { item: comContato(i, contato), contato, setContato }
+}
+
+/** Contatos da empresa, com edição rápida no próprio cartão. */
+export function CartaoContato({ i, contato, podeEditar, onSalvo, aviso }: { i: ItemTrab; contato: Contato | null; podeEditar: boolean; onSalvo: (c: Contato) => void; aviso: (m: string) => void }) {
+  const [d, setD] = useState<Record<'nome' | 'cargo' | 'telefone' | 'whatsapp' | 'email' | 'info', string> | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState('')
+  const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
+  const abrir = () => { setErro(''); setD({ nome: contato?.nome ?? '', cargo: contato?.cargo ?? '', telefone: formatarTelefone(i.telefone), whatsapp: formatarTelefone(i.whatsapp), email: i.email ?? '', info: contato?.info ?? '' }) }
+  async function salvar(e: FormEvent) {
+    e.preventDefault()
+    if (!d) return
+    setOcupado(true); setErro('')
+    try { onSalvo(await salvarContato(i.cnpj, d)); setD(null); aviso('Contato salvo.') } catch (x) { setErro(x instanceof Error ? x.message : 'Não consegui salvar.') } finally { setOcupado(false) }
+  }
+  if (d) return (
+    <form onSubmit={(e) => void salvar(e)} className="flex flex-col gap-2 text-[13px]" aria-label="Editar contato">
+      <b>Editar contato</b>
+      {([['nome', 'Nome', 'text'], ['cargo', 'Cargo', 'text'], ['telefone', 'Telefone', 'tel'], ['whatsapp', 'WhatsApp', 'tel'], ['email', 'E-mail', 'email']] as const).map(([k, nome, tipo], n) => (
+        <label key={k} className="flex items-center gap-2"><span className="w-[92px] flex-shrink-0" style={{ color: MUDO }}>{nome}</span>
+          <input autoFocus={n === 0} type={tipo} value={d[k]} onChange={(e) => setD({ ...d, [k]: e.target.value })} className={`${campo} flex-1 min-w-0`} style={{ borderColor: LINHA }} /></label>))}
+      <textarea value={d.info} onChange={(e) => setD({ ...d, info: e.target.value })} rows={2} maxLength={500} aria-label="Informações" placeholder="Informações. Ex.: carrega só de manhã" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
+      {erro && <p role="alert" style={{ color: 'var(--rbr-danger)' }}>{erro}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={ocupado} className="rounded-[10px] px-4 py-2 font-semibold text-white disabled:opacity-50" style={{ background: AC }}>{ocupado ? 'Salvando…' : 'Salvar contato'}</button>
+        <button type="button" onClick={() => setD(null)} className="rounded-[10px] px-3 py-2 font-semibold border bg-white" style={{ borderColor: LINHA }}>Cancelar</button>
+      </div>
+    </form>
+  )
+  const tel = i.telefone ?? i.whatsapp
+  const linhas: [string, ReactNode][] = []
+  if (contato?.nome) linhas.push(['Falar com', <>{contato.nome}{contato.cargo ? `, ${contato.cargo}` : ''}</>])
+  if (tel) linhas.push(['Telefone', formatarTelefone(tel)])
+  if (i.whatsapp && i.whatsapp !== tel) linhas.push(['WhatsApp', formatarTelefone(i.whatsapp)])
+  if (i.email) linhas.push(['E-mail', <span className="break-all">{i.email}</span>])
+  if (site) linhas.push(['Site', <a href={site} target="_blank" rel="noopener noreferrer" className="underline break-all">{i.site}</a>])
+  return (
+    <div className="text-[14px]">
+      <div className="flex items-center justify-between gap-2 mb-1"><b className="text-[13px]">Contatos</b>
+        {podeEditar && <button type="button" onClick={abrir} className="text-[13px] font-semibold rounded-[8px] px-2 py-1 hover:bg-[#f0f2f5]" style={{ color: AC_TEXTO }}>Editar</button>}</div>
+      {linhas.length > 0 ? <dl className="grid grid-cols-[72px_minmax(0,1fr)] gap-x-2 gap-y-1">{linhas.map(([t, v]) => <Fragment key={t}><dt className="text-[13px]" style={{ color: MUDO }}>{t}</dt><dd className="min-w-0">{v}</dd></Fragment>)}</dl> : <p className="text-[13px]" style={{ color: MUDO }}>Sem contato cadastrado.</p>}
+      {contato?.info && <p className="text-[13px] mt-1.5 rounded-[8px] px-2.5 py-1.5" style={{ background: '#f7f8fa' }}>{contato.info}</p>}
+    </div>
+  )
+}
+
+/**
+ * "Como foi?": resultado, e o que cada um pede. Nada vem marcado, para ninguém salvar sem querer.
+ * Cada resultado diz o que o sistema faz depois. `onEmail` = "Não atendeu" oferece salvar e já mandar o e-mail.
+ */
+export function ResultadoLigacao({ i, contato, mensagens, aviso, onFeito, onContato, onEmail, canal = 'ligacao', titulo = 'Como foi?', rotulo = 'Salvar' }: { i: ItemTrab; contato: Contato | null; mensagens: MsgConversa[]; aviso: (m: string) => void; onFeito: () => void; onContato: (c: Contato) => void; onEmail?: () => void; canal?: 'ligacao' | 'whatsapp'; titulo?: string; rotulo?: string }) {
   const nav = useNavigate()
-  const [resultado, setResultado] = useState<Escolha | null>(null)
+  const [resultado, setResultado] = useState<EscolhaResultado | null>(null)
+  const [motivo, setMotivo] = useState<string | null>(null)
   const [nota, setNota] = useState('')
   const [quando, setQuando] = useState(() => paraCampo(amanhaNove(new Date())))
-  const [contato, setContato] = useState('')
+  const [nome, setNome] = useState<string | null>(null) // null = ninguém mexeu: vale o nome já salvo
+  const [certo, setCerto] = useState('')
   const [ocupado, setOcupado] = useState(false)
   const tel = i.telefone ?? i.whatsapp
+  const pessoa = nome ?? contato?.nome ?? ''
+  const falta = faltaNoResultado(resultado, nota, motivo)
+  const outro = contato?.outros.find((x) => x !== telefoneNacional(tel))
+  const seguinte = telefoneNacional(certo) ? formatarTelefone(certo) : outro ? formatarTelefone(outro) : i.email ? `o e-mail ${i.email}` : null
+  const escolher = (r: EscolhaResultado) => { setResultado(r); setMotivo(null) }
 
-  async function rodar(fn: () => Promise<void>, ok: string) {
-    setOcupado(true)
-    try { await fn(); aviso(ok); onFeito() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
-  }
-  async function salvar() {
-    if (resultado === 'virou_lead') {
-      setOcupado(true)
-      try { await virarLead(i.cnpj, contato, nota); aviso('Virou lead. Agora é só fazer a cotação.')
-        const obs = [`Lead da Prospecção: ${i.empresa} (CNPJ ${i.cnpj})`, contato && `Contato: ${contato}`, tel && `Telefone: ${formatarTelefone(tel)}`, i.email && `E-mail: ${i.email}`, (nota || resumoConversa(mensagens)) && `Conversa: ${[nota, resumoConversa(mensagens)].filter(Boolean).join(' | ')}`].filter(Boolean).join('. ')
-        nav(`/cotacao?nova=1&obs=${encodeURIComponent(obs)}`) } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
-      return
-    }
-    if (!resultado) return
+  async function salvar(depois: () => void = onFeito) {
+    if (!resultado || falta) return
     const r = resultado
     const volta = r === 'ligar_depois' ? (quando ? new Date(quando) : amanhaNove(new Date())) : undefined
     if (volta && volta.getTime() <= Date.now()) return aviso('Escolha um dia e hora que ainda não passaram.')
-    await rodar(() => registrar(i.cnpj, 'ligacao', r, nota, volta), volta ? `Retorno marcado. ${textoRetorno({ status: 'ligar_depois', retornar_em: volta.toISOString() }, new Date())!.texto}.` : 'Ligação registrada.')
+    setOcupado(true)
+    try {
+      if ((r === 'atendeu' || r === 'virou_lead') && contato && pessoa.trim() && pessoa.trim() !== contato.nome) await salvarContato(i.cnpj, { ...contato, nome: pessoa.trim() })
+      if (r === 'virou_lead') {
+        await virarLead(i.cnpj, pessoa, nota)
+        const obs = [`Veio da Prospecção: ${i.empresa}`, [nota, resumoConversa(mensagens)].filter(Boolean).join(' | ')].filter(Boolean).join('. ')
+        const q = new URLSearchParams({ nova: '1', cnpj: i.cnpj, obs })
+        for (const [k, v] of [['empresa', i.razao_social || i.empresa], ['contato', pessoa.trim()], ['fone', telefoneNacional(i.whatsapp ?? tel)], ['email', i.email ?? '']]) if (v) q.set(k, v)
+        aviso('Lead criado. Confira o cadastro e faça a cotação.')
+        return nav(`/cotacao?${q}`)
+      }
+      if (r === 'telefone_errado') {
+        const x = await telefoneErrado(i.cnpj, telefoneNacional(tel), certo.trim())
+        if (x.fica) { onContato(x.contato); setResultado(null); setCerto(''); return aviso(x.contato.telefone ? `Número trocado. Agora é ${formatarTelefone(x.contato.telefone)}.` : 'Número retirado. Fale por e-mail.') }
+        aviso('Número retirado. A empresa volta quando a pesquisa achar outro.')
+        return depois()
+      }
+      const naoContatar = r === 'sem_interesse' && motivo === NAO_CONTATAR
+      await registrar(i.cnpj, canal, naoContatar ? 'nao_contatar' : r, [motivo, nota.trim()].filter(Boolean).join('. '), volta)
+      aviso(volta ? `Retorno marcado. ${textoRetorno({ status: 'ligar_depois', retornar_em: volta.toISOString() }, new Date())!.texto}.` : r === 'atendeu' ? 'Anotado. A empresa foi para Conversas.' : 'Resultado anotado.')
+      depois()
+    } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
 
+  const rot = 'text-[13px] font-semibold flex flex-col gap-1'
   return (
-    <div>
-            {titulo && <b className="text-[13px]">{titulo}</b>}
-            <div className="flex gap-1.5 flex-wrap my-1.5">
-              {([...RESULTADOS_LIGACAO.map((r) => r.valor), 'virou_lead'] as Escolha[]).map((v) => (
-                <button key={v} type="button" aria-pressed={resultado === v} onClick={() => setResultado(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={resultado === v ? { background: 'var(--ac-suave)', color: AC_TEXTO, borderColor: AC } : { background: '#fff', color: TINTA, borderColor: LINHA }}>{ROTULO_RES[v]}</button>
-              ))}
-            </div>
-            {resultado === 'ligar_depois' && <div className="mb-2 flex flex-col gap-1.5">
-              <div className="flex gap-1.5 flex-wrap">
-                {atalhosRetorno(new Date()).map((a) => <button key={a.rotulo} type="button" onClick={() => setQuando(paraCampo(a.quando))} className="rounded-full px-3 py-1.5 text-[12px] font-semibold border bg-white" style={{ borderColor: LINHA, color: TINTA }}>{a.rotulo}</button>)}
-              </div>
-              <label className="text-[12px] font-semibold flex flex-col gap-1">Quando
-                <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className={campo} style={{ borderColor: LINHA }} /></label>
-              <p className="text-[12px]" style={{ color: MUDO }}>No dia, a empresa aparece em <b>Início</b> e no topo de <b>Meu dia</b> e do <b>Quadro</b>.</p>
-            </div>}
-            {resultado === 'virou_lead' && <label className="text-[12px] font-semibold flex flex-col gap-1 mb-1.5">Nome de quem conversou
-              <input value={contato} onChange={(e) => setContato(e.target.value)} className={campo} style={{ borderColor: LINHA }} /><span className="font-normal" style={{ color: MUDO }}>Só vira lead depois de uma conversa. Em seguida abre a cotação.</span></label>}
-            {resultado === 'nao_contatar' && <p className="text-[12px] mb-1.5" style={{ color: MUDO }}>A empresa e os telefones dela saem da fila para sempre (LGPD).</p>}
-            <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={2} placeholder="Anotação" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
-            <button type="button" disabled={ocupado || !resultado} onClick={() => void salvar()} className="rounded-[10px] px-4 py-2.5 text-[14px] font-semibold text-white mt-2.5 disabled:opacity-50" style={{ background: AC }}>{ocupado ? 'Salvando…' : resultado === 'virou_lead' ? 'Virar lead e fazer a cotação' : rotulo}</button>
+    <div className="flex flex-col gap-2.5">
+      {titulo && <b className="text-[13px]">{titulo}</b>}
+      <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Resultado do contato">
+        {([...RESULTADOS_LIGACAO.map((r) => r.valor), 'virou_lead'] as EscolhaResultado[]).filter((v) => v !== 'telefone_errado' || telefoneNacional(tel)).map((v) => (
+          <button key={v} type="button" aria-pressed={resultado === v} onClick={() => escolher(v)} className="rounded-full px-3.5 py-2 text-[13px] font-semibold border" style={chip(resultado === v)}>{ROTULO_RES[v]}</button>
+        ))}
+      </div>
+      {resultado && <>
+        <p className="text-[13px]" style={{ color: MUDO }}>{oQueAcontece(resultado, { tentativas: i.tentativas ?? 0, motivo, seguinte, temEmail: !!i.email })}</p>
+        {resultado === 'ligar_depois' && <>
+          <div className="flex gap-1.5 flex-wrap">
+            {atalhosRetorno(new Date()).map((a) => <button key={a.rotulo} type="button" aria-pressed={quando === paraCampo(a.quando)} onClick={() => setQuando(paraCampo(a.quando))} className="rounded-full px-3 py-1.5 text-[12px] font-semibold border" style={chip(quando === paraCampo(a.quando))}>{a.rotulo}</button>)}
+          </div>
+          <label className={rot}>Quando
+            <input type="datetime-local" value={quando} onChange={(e) => setQuando(e.target.value)} className={`${campo} font-normal`} style={{ borderColor: LINHA }} /></label>
+        </>}
+        {resultado === 'sem_interesse' && <div className="flex gap-1.5 flex-wrap" role="group" aria-label="Motivo">
+          {MOTIVOS_SEM_INTERESSE.map((m) => <button key={m} type="button" aria-pressed={motivo === m} onClick={() => setMotivo(motivo === m ? null : m)} className="rounded-full px-3 py-1.5 text-[12px] font-semibold border" style={chip(motivo === m)}>{m}</button>)}
+        </div>}
+        {resultado === 'telefone_errado' && <label className={rot}>Número certo, se descobriu
+          <input type="tel" value={certo} onChange={(e) => setCerto(e.target.value)} placeholder="Opcional" className={`${campo} font-normal`} style={{ borderColor: LINHA }} /></label>}
+        {(resultado === 'atendeu' || resultado === 'virou_lead') && <label className={rot}>Com quem falou
+          <input value={pessoa} onChange={(e) => setNome(e.target.value)} placeholder="Nome" className={`${campo} font-normal`} style={{ borderColor: LINHA }} /></label>}
+        {resultado !== 'telefone_errado' && <textarea value={nota} onChange={(e) => setNota(e.target.value)} maxLength={1000} rows={2} aria-label="Anotação" placeholder={resultado === 'atendeu' ? 'O que conversaram' : resultado === 'virou_lead' ? 'Que carga é, de onde para onde' : 'Anotação (opcional)'} className={`${campo} w-full`} style={{ borderColor: LINHA }} />}
+      </>}
+      <div className="flex gap-2 items-center flex-wrap">
+        {resultado === 'sem_resposta' && onEmail && i.email && <button type="button" disabled={ocupado} onClick={() => void salvar(onEmail)} className="rounded-[10px] px-4 py-2.5 text-[14px] font-semibold text-white disabled:opacity-50" style={{ background: AC }}>Salvar e mandar e-mail</button>}
+        <button type="button" disabled={ocupado || !!falta} onClick={() => void salvar()} className={`rounded-[10px] px-4 py-2.5 text-[14px] font-semibold disabled:opacity-50 ${resultado === 'sem_resposta' && onEmail && i.email ? 'border bg-white' : 'text-white'}`} style={resultado === 'sem_resposta' && onEmail && i.email ? { borderColor: LINHA, color: TINTA } : { background: AC }}>{ocupado ? 'Salvando…' : resultado === 'virou_lead' ? 'Fazer a cotação' : resultado === 'telefone_errado' && seguinte ? 'Salvar e continuar nesta empresa' : rotulo}</button>
+        {falta && <span className="text-[13px]" style={{ color: MUDO }}>{falta}</span>}
+      </div>
     </div>
   )
 }

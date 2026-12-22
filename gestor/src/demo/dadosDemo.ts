@@ -3,34 +3,54 @@
 // Mesma base usada nas capturas de tela (e2e/prova-visual-comercial.cjs).
 import { enviarCaixa, RPC_CAIXA } from './caixaDemo'
 import { criarRadarDemo } from './radarDemo'
+import { passoAtual, primeiroNome, statusPelosToques } from '../../../supabase/functions/link-motorista/regras.ts'
+import { previaAssinatura } from '../lib/comercialPerfil'
 export const USER = '11111111-1111-4111-8111-111111111111'
 const h = (n) => new Date(Date.now() - n * 3_600_000).toISOString()
 const cot = (id, num, st, cli, o, d, v, extra = {}) => ({ id, numero_servico: num, status: st, cidade_origem: o.split('/')[0], uf_origem: o.split('/')[1], cidade_destino: d.split('/')[0], uf_destino: d.split('/')[1], origem: null, validade_dias: 10, lucro_pct: 0.4, aliquota_imposto_pct: 0.12, pedagio: 0, tabela_antt: 'A', preco_modo: 'lucro_pct', forma_recebimento: 'boleto', qtd_veiculos: 1, tipo_cotacao: 'carga_unica', valor_total: v, margem_ajustada: 0.185, cliente_id: cli, eh_teste: false, updated_at: h(30), perdida_em: null, cancelada_em: null, motivo_perda: null, created_at: h(100), ...extra })
 const pronta = (frete, pedagio, km) => ({ valor_frete_motorista: frete, pedagio, distancia_km: km, tipo_carga: 'Carga Geral', eixos: 5, valor_nf: 180000, faixa_risco_seguro: 'baixo', taxa_seguro_tag_pct: 0.0008, piso_antt_calculado: Math.round(frete * 0.8), margem_ajustada: 0.286 })
-const operacao = (id, cotacao_id, cliente_id, extra = {}) => ({ id, cotacao_id, cliente_id, sequencia: 1, grupo_saida_id: null, status: 'alocando_motorista', pessoa_alocada_id: null, veiculo_id: null, assumida_por: null, assumida_em: null, coleta_prevista: null, entrega_prevista: null, entregue_em: null, finalizada_em: null, comprovante_entrega_path: null, pagamento_pos_entrega_confirmado_em: null, bloqueio_fiscal: false, carga_complexa: false, eh_teste: false, deleted_at: null, ...extra })
+const CARGA = { peso_bruto_kg: 15000, ncms_produtos: ['84798999'], valor_nf: 240000 }
+const operacao = (id, cotacao_id, cliente_id, extra = {}) => ({ id, cotacao_id, cliente_id, sequencia: 1, grupo_saida_id: null, status: 'alocando_motorista', pessoa_alocada_id: null, veiculo_id: null, assumida_por: null, assumida_em: null, coleta_prevista: null, entrega_prevista: null, entregue_em: null, finalizada_em: null, comprovante_entrega_path: null, pagamento_pos_entrega_confirmado_em: null, bloqueio_fiscal: false, carga_complexa: false, eh_teste: false, tipo_documento_cliente: 'cte_mdfe', deleted_at: null, ...extra })
+const mot = (id, nome, cidade, uf, extra = {}) => ({ id, auth_user_id: null, nome, papel: 'titular_motorista', titular_id: null, status: 'ativo', aprovacao_status: 'aprovado', rntrc_status: 'ativo', cnh_validade: '2029-05-10', cpf: '00000000000', data_nascimento: '1980-01-01', pix: 'demo', celular: '11900000000', cidade, uf, status_online: false, email: null, deleted_at: null, ...extra })
+const vei = (id, placa, titular_id, tipo_veiculo, extra = {}) => ({ id, placa, titular_id, tipo_veiculo, quantidade_eixos: 3, e_reboque: false, ativo: true, deleted_at: null, aprovacao_status: 'aprovado', rntrc_status: 'ativo', tara_kg: 8000, capacidade_carga: 32000, crlv_exercicio: 2026, seguro_veiculo_vencimento: null, is_veiculo_proprio: false, uf_licenciamento: 'SP', updated_at: null, ...extra })
+const OPF = (n) => `00000000-0000-4000-8000-000000000${n}`
+const linkNovo = (operacao_id) => ({ id: `lk-${operacao_id}`, codigo: operacao_id, operacao_id, revogado_em: null, aberturas: 0, primeira_abertura_em: null, ultima_abertura_em: null, ultima_lat: null, ultima_lng: null, ultima_localizacao_em: null, cheguei_em: null, carregado_em: null, carregado_path: null, estou_aqui_em: null, chegou_cliente_em: null, descarregado_em: null, descarregado_path: null, canhoto_em: null, canhoto_path: null })
 export const FX = {
   parametros_sistema: [{ chave: 'PROSPECCAO_UI_LIBERADA', valor: 'nao' }],
-  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }, { id: 'pes-2', auth_user_id: null, nome: 'Marina Souza', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'm@x' }],
+  pessoas: [{ id: 'pes-1', auth_user_id: USER, nome: 'Pedro Ribeiro', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'p@x' }, { id: 'pes-2', auth_user_id: null, nome: 'Marina Souza', papel: 'gestor_rbr', status: 'ativo', cpf: null, email: 'm@x' }, mot('mot-1', 'João Exemplo', 'Itu', 'SP'), mot('mot-2', 'Carlos Modelo', 'São Paulo', 'SP', { status_online: true }), mot('mot-3', 'Antônio Fictício', 'Betim', 'MG'), mot('mot-4', 'Rui Demonstração', 'Contagem', 'MG'), mot('mot-5', 'Paulo Teste', 'Jundiaí', 'SP', { pix: null, cnh_validade: '2026-10-01' })],
   clientes: [
-    { id: 'c1', razao_social: 'Logik Transportes', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
-    { id: 'c2', razao_social: 'Radiomex', nome_fantasia: null, cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
-    { id: 'c3', razao_social: 'Consórcio Manancial', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: null, condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 120) },
-    { id: 'c4', razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
+    { id: 'c1', cnpj: '11111111000101', deleted_at: null, razao_social: 'Logik Transportes', nome_fantasia: null, nome_contato_comercial: 'Rafael Lima', email: 'frete@logik.invalid', cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: '31999990000', condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 200) },
+    { id: 'c2', cnpj: '22222222000102', deleted_at: null, razao_social: 'Radiomex', nome_fantasia: null, nome_contato_comercial: 'Paula Nunes', email: 'compras@radiomex.invalid', cidade: 'São Paulo', uf: 'SP', celular_whatsapp: '11999990000', condicoes_pagamento_prazo: '28 dias', created_at: h(24 * 300) },
+    { id: 'c3', cnpj: '33333333000103', deleted_at: null, razao_social: 'Consórcio Manancial', nome_fantasia: null, cidade: 'Belo Horizonte', uf: 'MG', celular_whatsapp: null, condicoes_pagamento_prazo: '30 dias', created_at: h(24 * 120) },
+    { id: 'c4', cnpj: '44444444000104', deleted_at: null, razao_social: 'Hospitalar Norte', nome_fantasia: null, cidade: 'Manaus', uf: 'AM', celular_whatsapp: '92999990000', condicoes_pagamento_prazo: '21 dias', created_at: h(24 * 400) },
   ],
   cotacoes: [
-    cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte/MG', 'Caçapava/SP', 18400, { updated_at: h(10), created_at: h(24 * 3), ...pronta(11000, 480, 590) }),
+    cot('k1', 421, 'enviada', 'c1', 'Belo Horizonte/MG', 'Caçapava/SP', 19559.62, { updated_at: h(10), created_at: h(24 * 3), ...pronta(11000, 480, 590) }),
     cot('k2', 417, 'enviada', 'c3', 'Belo Horizonte/MG', 'Contagem/MG', 42000, { updated_at: h(24 * 5), created_at: h(24 * 8), ...pronta(25500, 0, 30) }),
     cot('k3', 425, 'rascunho', 'c4', 'Manaus/AM', 'Londrina/PR', 0, { created_at: h(24 * 2), margem_ajustada: null }),
     cot('k4', 412, 'convertida', 'c2', 'São Paulo/SP', 'Belo Horizonte/MG', 22000, { created_at: h(24 * 41), ...pronta(13200, 520, 590) }),
     cot('k6', 398, 'convertida', 'c1', 'Contagem/MG', 'Campinas/SP', 16800, { created_at: h(24 * 9), ...pronta(10100, 390, 580) }),
+    cot('k7', 407, 'convertida', 'c1', 'Contagem/MG', 'Jundiaí/SP', 14200, { created_at: h(24 * 4), ...pronta(8600, 310, 560), ...CARGA }),
+    cot('k8', 405, 'convertida', 'c3', 'Betim/MG', 'Campinas/SP', 15800, { created_at: h(24 * 5), ...pronta(9400, 342.6, 575), ...CARGA }),
+    cot('k9', 403, 'convertida', 'c2', 'Itu/SP', 'Niterói/RJ', 11900, { created_at: h(24 * 6), ...pronta(7100, 418.3, 510), ...CARGA }),
     cot('k5', 409, 'perdida', 'c4', 'Manaus/AM', 'Curitiba/PR', 9800, { motivo_perda: 'preco', perdida_em: h(48), created_at: h(24 * 63) }),
   ],
   // Uma carga que o Comercial fechou e ninguém assumiu, e uma já com responsável.
   operacoes: [
     operacao('00000000-0000-4000-8000-000000000412', 'k4', 'c2', { updated_at: h(2), created_at: h(2) }),
     operacao('00000000-0000-4000-8000-000000000398', 'k6', 'c1', { assumida_por: 'pes-2', assumida_em: h(20), updated_at: h(20), created_at: h(26) }),
+    operacao(OPF('380'), 'k12', 'c2', { status: 'finalizada', pessoa_alocada_id: 'mot-2', veiculo_id: 'v3', assumida_por: 'pes-2', entregue_em: h(24 * 35), finalizada_em: h(24 * 34), liberada_em: h(24 * 38), updated_at: h(24 * 34), created_at: h(24 * 40) }),
+    ...[['407', 'k7', 'c1'], ['405', 'k8', 'c3'], ['403', 'k9', 'c2']].map(([n, k, c], i) => operacao(OPF(n), k, c, { status: 'aguardando_liberacao_fiscal', pessoa_alocada_id: 'mot-1', veiculo_id: 'v1', assumida_por: 'pes-2', assumida_em: h(40), coleta_prevista: h(-12 - i * 6), updated_at: h(4 + i), created_at: h(48 + i) })),
   ],
-  leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Agro Sul Grãos', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
+  links_motorista: [], links_motorista_eventos: [],
+  // Fiscal: uma carga em cada ponto (nada emitido, só o CT-e, tudo emitido). Números e nomes inventados.
+  veiculos: [vei('v1', 'ABC1D23', 'mot-1', 'Cavalo'), vei('v2', 'XYZ4E56', 'mot-1', 'Carreta', { e_reboque: true, tipo_carroceria: 'Sider' }), vei('v3', 'DEF2G34', 'mot-2', 'Cavalo'), vei('v4', 'GHI3J45', 'mot-2', 'Carreta', { e_reboque: true, tipo_carroceria: 'Baú' }), vei('v5', 'JKL4M56', 'mot-3', 'Truck', { capacidade_carga: 14000 }), vei('v6', 'MNO5P67', 'mot-4', 'Cavalo'), vei('v7', 'QRS6T78', 'mot-4', 'Carreta', { e_reboque: true, tipo_carroceria: 'Grade baixa' }), vei('v8', 'UVW7X89', 'mot-5', 'Truck')],
+  operacao_reboques: [...['407', '405', '403'].map((n) => ({ operacao_id: OPF(n), veiculo_id: 'v2', ordem: 1 })), { operacao_id: OPF('380'), veiculo_id: 'v4', ordem: 1 }],
+  condicoes_pagamento_operacao: [['407', 8600], ['405', 9400], ['403', 7100]].map(([n, v]) => ({ operacao_id: OPF(n), valor_total_contrato: v, valor_adiantamento: v * 0.8 })),
+  operacao_nfes: [['407', '1201'], ['405', '1188'], ['403', '1175']].map(([n, nf]) => ({ id: `nf${n}`, operacao_id: OPF(n), chave_acesso: `3526121111111100010155001${nf.padStart(9, '0')}1000000000`, numero: nf, serie: '1', emitente_cnpj: '11111111000101', emitente_nome: 'Indústria Exemplo Ltda', destinatario_cnpj: '22222222000102', destinatario_nome: 'Comércio Modelo S.A.', valor: 240000, peso_kg: 15000, ncm: '84798999', ncms: ['84798999'], origem: 'xml', arquivo_xml_path: null, created_at: h(30) })),
+  operacao_ciot_vpo: [{ operacao_id: OPF('403'), vpo_idvpo: '10000000000000000001', vpo_valor: 418.3, ciot: '100000000001', ciot_verificador: '0001', ciot_status: 'emitido', ciot_ambiente: 'producao', ciot_origem: 'rbr_repom', averbacao_rcv_status: 'emitido', averbacao_rcv_numero: '900000001' }],
+  documentacao_operacao: [['405', 'cte', '31'], ['405', 'atm', '800000031'], ['403', 'cte', '30'], ['403', 'atm', '800000030'], ['403', 'vpo', '10000000000000000001'], ['403', 'ciot', '100000000001'], ['403', 'mdfe', '18']].map(([n, tipo, num], i) => ({ id: `doc${i}`, operacao_id: OPF(n), tipo, status: 'emitido', numero_documento: num, chave_acesso: null, emitido_em: h(5), atualizado_em: h(5), ambiente: 'producao', exigido: true, encerrado_em: null, mensagem_erro: null, arquivo_nome: null })),
+  leads: [{ id: 'l1', nome: 'Marcos', empresa: 'Embalagens Primavera', origem: 'Prospecção', status: 'em_contato', atualizado_em: h(5), origem_cidade: 'Londrina', origem_uf: 'PR' }],
 }
 const item = (cnpj, empresa, mun, uf, seg, nota, extra = {}) => ({ cnpj, empresa, razao_social: empresa, municipio: mun, uf, segmento: seg, porte: 'Médio', nota, classe: null, telefone: '4330000000', whatsapp: '43900000000', email: 'contato@exemplo.com.br', site: 'www.exemplo.com.br', veiculo: null, status: 'livre', ...extra })
 let modoConv = 'ia' // 'ia' = sugestão da IA pronta; 'modelo' = IA desligada; 'fila' = pedido na fila
@@ -39,9 +59,25 @@ const MSGS = [
   { quando: h(29), direcao: 'nos', canal: 'email', de: null, texto: 'Oi Carla, tudo bem?\n\nSou da RBR Cargo. A gente atende indústria da região com caminhoneiros parceiros credenciados e homologados.' },
   { quando: h(2), direcao: 'eles', canal: 'email', de: 'Carla Menezes <compras@agrosul.ind.br>', texto: 'Oi, temos uma carga de grãos para Santos semana que vem, conseguem cotar? São uns 30 mil kg, carreta graneleira.' },
 ]
-// O banco devolve cliente e cotação junto da operação.
+// O banco devolve cliente junto da cotação, e cliente e cotação junto da operação.
+function comCliente(c) { return Object.assign(c, { clientes: FX.clientes.find((x) => x.id === c.cliente_id) ?? null }) }
 const completar = (o) => Object.assign(o, { clientes: FX.clientes.find((c) => c.id === o.cliente_id), cotacoes: FX.cotacoes.find((c) => c.id === o.cotacao_id) })
+// Duas cargas já na rua: uma na estrada e uma que descarregou e ainda não mandou o canhoto.
+FX.cotacoes.push(cot('k12', 380, 'convertida', 'c2', 'São Paulo/SP', 'Belo Horizonte/MG', 21000, { created_at: h(24 * 45), ...pronta(12800, 520, 590) }), cot('k10', 396, 'convertida', 'c3', 'Campinas/SP', 'Contagem/MG', 15400, { created_at: h(24 * 8), ...pronta(9200, 360, 560), ...CARGA }), cot('k11', 391, 'convertida', 'c4', 'Itu/SP', 'Curitiba/PR', 12600, { created_at: h(24 * 10), ...pronta(7600, 290, 450), ...CARGA }))
+;[['396', 'k10', 'c3', 'em_transito', 'mot-2', 'v3', 'v4', { cheguei_em: h(9), carregado_em: h(7), estou_aqui_em: h(2) }], ['391', 'k11', 'c4', 'entregue', 'mot-3', 'v5', null, { cheguei_em: h(30), carregado_em: h(27), chegou_cliente_em: h(6), descarregado_em: h(4) }]].forEach(([n, k, c, status, m, v, r, link]) => {
+  FX.operacoes.push(operacao(OPF(n), k, c, { status, pessoa_alocada_id: m, veiculo_id: v, assumida_por: 'pes-2', liberada_em: h(32), coleta_em: link.cheguei_em, entregue_em: link.descarregado_em ?? null, updated_at: h(2), created_at: h(24 * 5) }))
+  if (r) FX.operacao_reboques.push({ operacao_id: OPF(n), veiculo_id: r, ordem: 1 })
+  FX.links_motorista.push({ ...linkNovo(OPF(n)), ...link, aberturas: 6, primeira_abertura_em: h(31), ultima_abertura_em: h(2) })
+  FX.condicoes_pagamento_operacao.push({ operacao_id: OPF(n), valor_total_contrato: 8000, valor_adiantamento: 6400 })
+  FX.operacao_nfes.push({ ...FX.operacao_nfes[0], id: `nf${n}`, operacao_id: OPF(n) })
+  FX.operacao_ciot_vpo.push({ ...FX.operacao_ciot_vpo[0], operacao_id: OPF(n) })
+  FX.documentacao_operacao.push(...FX.documentacao_operacao.filter((d) => d.operacao_id === OPF('403')).map((d) => ({ ...d, id: `${d.id}-${n}`, operacao_id: OPF(n) })))
+})
+// O banco devolve o veículo junto da carreta.
+const comVeiculo = (r) => Object.assign(r, { veiculos: FX.veiculos.find((v) => v.id === r.veiculo_id) ?? null })
+FX.operacao_reboques.forEach(comVeiculo)
 FX.operacoes.forEach(completar)
+FX.cotacoes.forEach(comCliente)
 const QUADRO = [
     { cnpj: '1', empresa: 'Frigorífico Vale Verde', municipio: 'Atibaia', uf: 'SP', nota: 88, status: 'reservada', atualizado_em: h(3), responsavel_nome: 'José Carlos' },
     { cnpj: '2', empresa: 'Laticínios Serra', municipio: 'Serra Negra', uf: 'SP', nota: 91, status: 'reservada', atualizado_em: h(6), responsavel_nome: 'Pedro' },
@@ -49,7 +85,7 @@ const QUADRO = [
     { cnpj: '3', empresa: 'Agro Sul Grãos', municipio: 'Londrina', uf: 'PR', nota: 92, status: 'atendeu', atualizado_em: h(9), responsavel_nome: 'Pedro' },
 ]
 const MINHAS = [
-  item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'atacadistas', 92, { status: 'reservada', responsavel_nome: null }),
+  item('3', 'Agro Sul Grãos', 'Londrina', 'PR', 'atacadistas', 92, { status: 'atendeu', tentativas: 2, ultimo_canal: 'email', ultimo_em: h(2), ultima_anotacao: 'Respondeu: quer cotar grãos para Santos.', responsavel_nome: null }),
   item('4', 'Metalúrgica Ibiporã', 'Ibiporã', 'PR', 'metalurgia', 79, { status: 'ligar_depois', retornar_em: h(1), ultima_anotacao: 'Falar com o Renato, da expedição.' }),
 ]
 const MSGS_OUTRAS = []
@@ -58,8 +94,44 @@ const LIVRES = [
   item('6', 'Moinho Campo Largo', 'JUNDIAI', 'SP', 'alimentos', 82), item('7', 'Papel e Embalagem Itu', 'ITU', 'SP', 'papel_embalagens', 80), item('8', 'Fertilizantes Rondon', 'PAULINIA', 'SP', 'atacadistas', 77), item('9', 'Tintas Diadema', 'DIADEMA', 'SP', 'atacadistas', 71),
 ]
 const tirar = (lista, cnpj) => { const k = lista.findIndex((x) => x.cnpj === cnpj); return k < 0 ? null : lista.splice(k, 1)[0] }
+// Contato corrigido pelo vendedor e perfil de quem vende (assinatura do e-mail): só na memória da aba.
+const CONTATOS = new Map()
+const contatoDe = (cnpj) => { const e = MINHAS.find((x) => x.cnpj === cnpj); return CONTATOS.get(cnpj) ?? { nome: cnpj === '3' ? 'Carla Menezes' : null, cargo: cnpj === '3' ? 'Compras' : null, info: null, telefone: e?.telefone ?? null, whatsapp: e?.whatsapp ?? null, email: e?.email ?? null, outros: ['4330001234'], errados: [] } }
+const PERFIS = { 'pes-1': { nome: 'Pedro Ribeiro', cargo: 'Comercial', telefone: '', whatsapp: '(11) 90000-0000', email: 'pedro@rbrcargo.com.br', frase: '' }, 'pes-3': { nome: 'José Carlos', cargo: 'Comercial', telefone: '', whatsapp: '(11) 90000-0001', email: 'comercial@rbrcargo.com.br', frase: '' } }
+const assinar = (p) => previaAssinatura(p)
 const IA_PRONTA = new Map() // cnpj -> hora do pedido feito no Radar
+const linkDe = (op) => { let l = FX.links_motorista.find((x) => x.operacao_id === op); if (!l) { l = linkNovo(op); FX.links_motorista.push(l) } return l }
+/** A página do motorista na prévia: mesmas regras da função link-motorista, só na memória da aba. */
+function linkMotoristaDemo(a) {
+  const o = FX.operacoes.find((x) => x.id === a.codigo); if (!o) return { ok: false, mensagem: 'Este link não é válido.' }
+  const l = linkDe(o.id), agora = h(0)
+  const CAMPO = { cheguei: 'cheguei_em', carregado: 'carregado_em', estou_aqui: 'estou_aqui_em', chegou_cliente: 'chegou_cliente_em', descarregado: 'descarregado_em', canhoto: 'canhoto_em' }
+  const toque = a.acao === 'marcar' ? a.passo : a.acao === 'foto' ? a.etapa : a.acao === 'canhoto' ? 'canhoto' : null
+  if (a.acao === 'ver') Object.assign(l, { aberturas: l.aberturas + 1, ultima_abertura_em: agora, primeira_abertura_em: l.primeira_abertura_em ?? agora })
+  if (a.acao === 'problema') FX.links_motorista_eventos.push({ id: agora, operacao_id: o.id, tipo: 'problema', detalhe: 'Vou atrasar', criado_em: agora })
+  if (toque) {
+    l[CAMPO[toque]] = agora
+    FX.links_motorista_eventos.push({ id: agora, operacao_id: o.id, tipo: toque, detalhe: null, criado_em: agora })
+    const novo = statusPelosToques(l, o.status, !!o.liberada_em)
+    if (novo) Object.assign(o, { status: novo, coleta_em: o.coleta_em ?? agora, ...(novo === 'entregue' ? { entregue_em: agora } : {}) })
+    if (toque === 'canhoto') Object.assign(o, { comprovante_entrega_path: 'demo', entregue_em: o.entregue_em ?? agora })
+    o.updated_at = agora
+  }
+  const emitidos = FX.documentacao_operacao.filter((d) => d.operacao_id === o.id && d.status === 'emitido')
+  const liberado = !!o.liberada_em || emitidos.some((d) => d.tipo === 'mdfe'), c = o.cotacoes ?? {}
+  return {
+    ok: true, liberado, passos: { ...l }, passo_atual: passoAtual(l, liberado),
+    documentos: emitidos.filter((d) => ['mdfe', 'cte'].includes(d.tipo)).map((d) => ({ tipo: d.tipo, rotulo: d.tipo === 'mdfe' ? 'MDF-e (DAMDFE)' : 'CT-e (DACTE)', url: '#' })),
+    viagem: { operacao: `S-0${c.numero_servico}`, motorista: primeiroNome(FX.pessoas.find((p) => p.id === o.pessoa_alocada_id)?.nome), carga: 'Carga geral', peso_kg: 15000, coleta: `${c.cidade_origem}/${c.uf_origem}`, coleta_prevista: o.coleta_prevista, entrega: `${c.cidade_destino}/${c.uf_destino}`, placa: FX.veiculos.find((v) => v.id === o.veiculo_id)?.placa ?? null },
+  }
+}
+export function reboque(metodo, operacao_id, corpo) {
+  if (metodo === 'DELETE') FX.operacao_reboques = FX.operacao_reboques.filter((r) => r.operacao_id !== operacao_id)
+  else for (const r of [corpo].flat()) FX.operacao_reboques.push(comVeiculo({ ...r }))
+}
 export const RPC = {
+  obter_link_motorista: (a) => linkDe(a.p_operacao_id).codigo,
+  avancar_em_nome_do_motorista: (a) => { const o = FX.operacoes.find((x) => x.id === a.p_operacao); Object.assign(o, { status: a.p_status, updated_at: h(0), ...(a.p_status === 'entregue' ? { entregue_em: h(0) } : {}) }); return null },
   ...RPC_CAIXA,
   ...criarRadarDemo({ LIVRES, MINHAS, item, h, IA_PRONTA }),
   prospeccao_trab_pegar: (a) => { const e = tirar(LIVRES, a.p_cnpj); if (!e) return { ok: false, motivo: 'indisponivel', com: null }; MINHAS.push(Object.assign(e, { status: 'reservada', tentativas: 0 })); return { ok: true } },
@@ -78,7 +150,7 @@ export const RPC = {
     if (minha && a.p_resultado !== 'ligar_depois') minha.tentativas = (minha.tentativas ?? 0) + 1
     if (minha && a.p_resultado === 'atendeu') Object.assign(minha, { status: 'atendeu', retornar_em: null })
     if (minha && a.p_resultado === 'sem_resposta') Object.assign(minha, { status: 'ligar_depois', retornar_em: h(-48) })
-    if (['sem_interesse', 'telefone_errado', 'nao_contatar'].includes(a.p_resultado)) tirar(MINHAS, a.p_cnpj)
+    if (['sem_interesse', 'telefone_errado', 'nao_contatar'].includes(a.p_resultado)) { tirar(MINHAS, a.p_cnpj); tirar(QUADRO, a.p_cnpj) }
     const t = QUADRO.find((x) => x.cnpj === a.p_cnpj)
     if (t && a.p_resultado === 'atendeu') t.status = 'atendeu'
     if (a.p_resultado === 'ligar_depois') {
@@ -102,16 +174,47 @@ export const RPC = {
   prospeccao_trab_quadro: () => QUADRO,
   prospeccao_trab_resumo: () => ({ dias: 7, base: { total: 66652, livres_agora: 61890, nao_contatar: 112 }, funil: { virou_lead: 3 },
     por_pessoa: [{ pessoa_id: 'a', nome: 'Pedro', ligacoes: 31, whatsapp: 12, emails: 9, atendeu: 11, sem_interesse: 6, reservas_abertas: 14, leads: 2 }, { pessoa_id: 'b', nome: 'José Carlos', ligacoes: 24, whatsapp: 8, emails: 14, atendeu: 7, sem_interesse: 4, reservas_abertas: 9, leads: 1 }] }),
-  prospeccao_trab_virar_lead: () => ({ lead_id: 'l9' }),
+  prospeccao_trab_virar_lead: (a) => { const m = MINHAS.find((x) => x.cnpj === a.p_cnpj); if (m) Object.assign(m, { status: 'virou_lead', lead_id: 'l9', retornar_em: null }); tirar(QUADRO, a.p_cnpj); FX.leads.unshift({ id: `l${a.p_cnpj}`, nome: a.p_contato || m?.empresa, empresa: m?.empresa, cnpj: a.p_cnpj, whatsapp: null, email: null, origem: 'prospeccao', status: 'em_contato', atualizado_em: h(0), origem_cidade: m?.municipio, origem_uf: m?.uf }); return { lead_id: 'l9' } },
+  prospeccao_trab_contato: (a) => contatoDe(a.p_cnpj),
+  prospeccao_trab_contato_salvar: (a) => { const c = contatoDe(a.p_cnpj), d = a.p_dados, so = (x) => (x ?? '').replace(/\D/g, '') || null; CONTATOS.set(a.p_cnpj, Object.assign(c, { nome: d.nome || null, cargo: d.cargo || null, info: d.info || null, email: d.email || null, telefone: so(d.telefone), whatsapp: so(d.whatsapp) })); return { ...c } },
+  prospeccao_trab_telefone_errado: (a) => {
+    const c = contatoDe(a.p_cnpj); c.errados.push(a.p_numero); c.telefone = a.p_certo?.replace(/\D/g, '') || c.outros.shift() || null; if (c.whatsapp === a.p_numero) c.whatsapp = null
+    CONTATOS.set(a.p_cnpj, c); const fica = !!(c.telefone || c.email); if (!fica) tirar(MINHAS, a.p_cnpj)
+    return { fica, contato: { ...c } }
+  },
+  comercial_perfil_ler: (a) => { const p = PERFIS[a.p_pessoa ?? 'pes-1']; return { pessoa_id: a.p_pessoa ?? 'pes-1', ...p, preenchido: true, assinatura: assinar(p), equipe: Object.entries(PERFIS).map(([id, x]) => ({ id, nome: x.nome })) } },
+  comercial_perfil_salvar: (a) => assinar(Object.assign(PERFIS[a.p_pessoa ?? 'pes-1'], a.p_dados)),
+  comercial_minha_assinatura: () => assinar(PERFIS['pes-1']),
   prospeccao_trab_fila: (a) => ({
-    horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS, livres: LIVRES.filter((x) => (!a.p_cidade || x.municipio === a.p_cidade) && (!a.p_segmento || x.segmento === a.p_segmento)).sort((x, y) => y.nota - x.nota).slice(0, a.p_limite ?? 20),
+    horario_ok: true, reservas_abertas: MINHAS.length, reservas_max: 30, minhas: MINHAS.filter((x) => x.status !== 'virou_lead'), livres: LIVRES.filter((x) => (!a.p_cidade || x.municipio === a.p_cidade) && (!a.p_segmento || x.segmento === a.p_segmento)).sort((x, y) => y.nota - x.nota).slice(0, a.p_limite ?? 20),
   }),
 }
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
+const semEmitir = (a) => a.previa ? { regras: [] } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
 export const FUNCOES = {
+  'link-motorista': linkMotoristaDemo,
+  'emitir-cte': semEmitir, 'emitir-mdfe': semEmitir, 'averbar-seguro': semEmitir, 'cancelar-documento-fiscal': semEmitir,
   'prospeccao-enviar-ficha': (a) => { if (a.caixa) return enviarCaixa(a); const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
+}
+/** Cliente ou cotação nova: fica na memória da aba. Como no banco, a cotação tira o lead do mesmo CNPJ de "Em conversa". */
+export function criar(tabela, linha) {
+  const id = crypto.randomUUID()
+  if (tabela === 'clientes') { const c = { id, nome_fantasia: null, cidade: null, uf: null, celular_whatsapp: null, created_at: h(0), deleted_at: null, ...linha }; FX.clientes.push(c); return c }
+  const nova = comCliente({ ...cot(id, Math.max(...FX.cotacoes.map((c) => c.numero_servico)) + 1, 'rascunho', linha.cliente_id, '/', '/', 0, { created_at: h(0), updated_at: h(0) }), ...Object.fromEntries(Object.entries(linha).filter(([, v]) => v != null)) })
+  FX.cotacoes.unshift(nova); fecharLead(nova)
+  return nova
+}
+function fecharLead(c) {
+  const cnpj = String(FX.clientes.find((x) => x.id === c.cliente_id)?.cnpj ?? '').replace(/\D/g, '')
+  if (!cnpj) return
+  tirar(QUADRO, cnpj)
+  const m = MINHAS.find((x) => x.cnpj === cnpj); if (m) Object.assign(m, { status: 'virou_lead', retornar_em: null })
+  FX.leads.filter((l) => l.cnpj === cnpj).forEach((l) => { l.status = 'cotando' })
 }
 /** Ao fechar a cotação o banco cria a operação; aqui é a mesma coisa, só na memória da aba. */
 export function aoGravar(tabela, linha) {
+  // Como no banco: com motorista e veículo a carga sai da alocação; liberar grava a hora.
+  if (tabela === 'operacoes' && linha.status === 'alocando_motorista' && linha.pessoa_alocada_id && linha.veiculo_id) linha.status = 'aguardando_liberacao_fiscal'
+  if (tabela === 'operacoes' && linha.status === 'liberada_coleta') linha.liberada_em ??= h(0)
   if (tabela === 'cotacoes' && linha.status === 'convertida' && !FX.operacoes.some((o) => o.cotacao_id === linha.id)) FX.operacoes.unshift(completar(operacao(`00000000-0000-4000-8000-000000000${linha.numero_servico}`, linha.id, linha.cliente_id, { updated_at: h(0), created_at: h(0) })))
 }

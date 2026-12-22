@@ -23,7 +23,7 @@ export const ABAS_CONTROLE: Aba[] = [
     { id: 'empresas', nome: 'Empresas', tipo: 'radar' },
     { id: 'lista', nome: 'Importação e lista', tipo: 'central', secoes: ['agora', 'lista'] },
   ] },
-  { id: 'respostas', nome: 'Respostas', sub: 'E-mails para aprovar e quem ligar (a caixa fica em Comercial · E-mails)', partes: [
+  { id: 'respostas', nome: 'Respostas', sub: 'E-mails para aprovar e quem ligar (a caixa fica em Comercial · Conversas)', partes: [
     { id: 'aprovar', nome: 'Aprovar envios', tipo: 'radar' },
     { id: 'fila', nome: 'Para ligar', tipo: 'fila' },
   ] },

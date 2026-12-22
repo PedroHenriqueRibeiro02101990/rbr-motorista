@@ -1,0 +1,119 @@
+import { lazy, Suspense, type ComponentProps, useCallback, useEffect, useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { supabase } from '@rbr/shared/supabaseClient'
+import { carregarPosicoes, COLUNAS_POSICAO, type OpBase, type Posicao } from '../../lib/posicaoDb'
+import { continuarCarga, marcarPorEle } from '../../lib/continuarCarga'
+import { abrirWhatsAppDoMotorista } from '../../lib/linkMotoristaDb'
+import { avisarMudanca, useAoVivo } from '../../lib/aoVivo'
+import { mensagemClara } from '../../lib/mensagemClara'
+import { mostrarToast } from '../../lib/toast'
+import FinalizarViagem from './FinalizarViagem'
+
+// Próximo passo da carga, no topo da Operação e do Fiscal: quem emitiu o último documento continua dali mesmo, sem trocar de tela.
+const VerComoMotorista = import.meta.env.VITE_DEMO === 'true' ? lazy(() => import('../../demo/VerComoMotorista')) : null
+
+const db = supabase as unknown as SupabaseClient // colunas e funções fora dos tipos gerados
+// Mesma conferência do banco para qualquer tela: documento ou pagamento faltando, ele recusa e diz o quê.
+async function liberarCarga(id: string) {
+  const { error } = await supabase.from('operacoes').update({ status: 'liberada_coleta' }).eq('id', id)
+  if (error) throw error
+}
+
+export default function ContinuarCarga({ operacaoId, onMudou, liberarSozinho = false }: {
+  operacaoId: string
+  onMudou?: () => void
+  /** no Fiscal: o último documento saiu com a tela aberta, a carga é liberada sem mais um clique (na Operação isso já acontece) */
+  liberarSozinho?: boolean
+}) {
+  const [op, setOp] = useState<OpBase | null>(null)
+  const [p, setP] = useState<Posicao | null>(null)
+  const [ocupado, setOcupado] = useState(false)
+  const [erro, setErro] = useState<string | null>(null)
+  const arquivo = useRef<HTMLInputElement>(null)
+  const faltavam = useRef<{ id: string; n: number } | null>(null)
+
+  const ler = useCallback(async () => {
+    const { data } = await supabase.from('operacoes').select(COLUNAS_POSICAO).eq('id', operacaoId).maybeSingle()
+    if (!data) return
+    const o = data as unknown as OpBase
+    const nova = (await carregarPosicoes([o])).get(operacaoId) ?? null
+    setOp(o)
+    setP(nova)
+  }, [operacaoId])
+  useEffect(() => { void ler() }, [ler])
+  useAoVivo(() => void ler())
+
+  const fazer = useCallback(async (f: () => Promise<string | void>) => {
+    setOcupado(true)
+    setErro(null)
+    try {
+      const msg = await f()
+      if (msg) mostrarToast(msg)
+    } catch (e) {
+      setErro(mensagemClara(e, 'Não deu certo. Tente de novo.'))
+    } finally {
+      setOcupado(false)
+      avisarMudanca()
+      onMudou?.()
+    }
+  }, [onMudou])
+
+  const liberar = useCallback(() => liberarCarga(operacaoId), [operacaoId])
+  useEffect(() => {
+    if (!p?.pos) return
+    const antes = faltavam.current, n = 4 - p.pos.fiscalConcluidas
+    faltavam.current = { id: operacaoId, n }
+    if (liberarSozinho && p.pos.retomar && antes?.id === operacaoId && antes.n > 0) void fazer(async () => { await liberar(); return 'Último documento emitido: a carga foi liberada sozinha.' })
+  }, [p, operacaoId, liberarSozinho, fazer, liberar])
+
+  const c = p ? continuarCarga(p.pos, p.link) : null
+  if (!op || !p?.pos || !c) return null
+  if (c.acao === 'baixa') return <FinalizarViagem operacaoId={operacaoId} statusOperacao={op.status as ComponentProps<typeof FinalizarViagem>['statusOperacao']} entregueEm={op.entregue_em} onAtualizado={() => { avisarMudanca(); onMudou?.() }} />
+
+  const whats = (tipo: 'link' | 'canhoto', antes?: () => Promise<void>) => fazer(async () => {
+    const { semCelular } = await abrirWhatsAppDoMotorista(operacaoId, tipo, antes)
+    if (VerComoMotorista) return 'Aqui abriria o WhatsApp com a mensagem pronta. Na prévia, veja a página dele no link abaixo.'
+    return semCelular ? 'Motorista sem celular no cadastro: escolha o contato no WhatsApp.' : 'WhatsApp aberto com a mensagem pronta. É só enviar.'
+  })
+  const agir = () => {
+    if (c.acao === 'liberar') return void fazer(async () => { await liberar(); return 'Carga liberada. A página do motorista já mostra que pode seguir.' })
+    void whats(c.acao === 'canhoto' ? 'canhoto' : 'link', c.acao === 'liberar_e_link' ? liberar : undefined)
+  }
+  const guardarCanhoto = (f: File) => fazer(async () => {
+    const ext = f.type === 'application/pdf' ? 'pdf' : f.type === 'image/png' ? 'png' : 'jpg'
+    const caminho = `${operacaoId}/canhoto/equipe-${Date.now()}.${ext}`
+    const up = await supabase.storage.from('operacao-fotos').upload(caminho, f, { contentType: f.type || 'image/jpeg' })
+    if (up.error) throw up.error
+    await supabase.from('operacao_checklist_fotos').insert({ operacao_id: operacaoId, etapa: 'canhoto', foto_url: caminho })
+    const { error } = await db.from('operacoes').update({ comprovante_entrega_path: caminho, ...(op.entregue_em ? {} : { entregue_em: new Date().toISOString() }) }).eq('id', operacaoId)
+    if (error) throw error
+    return 'Canhoto guardado. Agora é só finalizar a viagem.'
+  })
+  const porEle = c.acao === 'esperar' || c.acao === 'link' ? marcarPorEle(op.status) : null
+  const calmo = c.acao === 'esperar'
+  const secundario = 'text-[13px] font-semibold px-3.5 py-2.5 rounded-lg border bg-white disabled:opacity-60'
+
+  return (
+    <section aria-label="Próximo passo da carga" className="border rounded-2xl px-4 py-3.5 flex flex-col gap-2" style={calmo ? { background: '#fff', borderColor: 'var(--linha)' } : { background: 'var(--ac-suave)', borderColor: 'var(--ac)' }}>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="min-w-0 flex-1 basis-[260px]">
+          <div className="text-[15px] font-semibold" style={{ color: 'var(--tinta)' }}>{c.titulo}</div>
+          <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>{c.texto}</div>
+        </div>
+        <div className="flex gap-2 flex-wrap">
+          {c.acao === 'canhoto' && <button type="button" disabled={ocupado} onClick={() => arquivo.current?.click()} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>Já tenho a foto</button>}
+          {calmo && <button type="button" disabled={ocupado} onClick={() => void whats('link')} className={secundario} style={{ borderColor: 'var(--linha)', color: 'var(--tinta)' }}>Mandar o link de novo</button>}
+          {c.botao && <button type="button" disabled={ocupado} onClick={agir} className="text-[14px] font-semibold px-4 py-2.5 rounded-lg text-white disabled:opacity-60" style={{ background: 'var(--ac)' }}>{ocupado ? 'Um momento…' : c.botao}</button>}
+        </div>
+      </div>
+      <input ref={arquivo} type="file" hidden accept="image/*,application/pdf" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void guardarCanhoto(f) }} />
+      {erro && <div role="alert" className="text-[13px] font-semibold" style={{ color: '#b42318' }}>{erro}</div>}
+      {(porEle || VerComoMotorista) && (
+        <div className="flex items-center gap-x-4 gap-y-1 flex-wrap text-[12px]" style={{ color: 'var(--mudo)' }}>
+          {porEle && <span>Motorista sem internet? <button type="button" disabled={ocupado} onClick={() => void fazer(async () => { const { error } = await db.rpc('avancar_em_nome_do_motorista', { p_operacao: operacaoId, p_status: porEle.status }); if (error) throw error; return `Marcado: ${porEle.rotulo.toLowerCase()}. Fica registrado que foi você.` })} className="font-semibold underline" style={{ color: 'var(--ac-texto)' }}>Marcar "{porEle.rotulo}"</button></span>}
+          {VerComoMotorista && <Suspense fallback={null}><VerComoMotorista operacaoId={operacaoId} /></Suspense>}
+        </div>
+      )}
+    </section>
+  )
+}

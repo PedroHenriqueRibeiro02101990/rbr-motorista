@@ -102,8 +102,8 @@ export default function Busca() {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,760px)_300px] items-start">
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Busca</h1>
-        <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Busca</h1>
+        <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
           Cada pessoa encontra só o que é da sua função.
         </div>
       </div>

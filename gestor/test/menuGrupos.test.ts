@@ -33,7 +33,7 @@ test('Prospecção só aparece quando o banco libera, vem depois do Quadro e Rad
   assert.ok(!rotas('gestor_rbr').includes('/prospeccao'))
   const m = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true } })
   const com = m.find((g) => g.id === 'comercial')!.itens
-  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção', 'E-mails', 'Cotações', 'Relatório'])
+  assert.deepEqual(com.map((i) => i.label), ['Quadro', 'Prospecção', 'Conversas', 'Cotações', 'Relatório'])
   assert.equal(com[1].to, '/prospeccao')
   const c = montarMenu('comercial', { trabalho: { visivel: true, emTeste: false } }).find((g) => g.id === 'comercial')!.itens
   assert.equal(c[1].label, 'Prospecção')

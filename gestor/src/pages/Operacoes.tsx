@@ -12,7 +12,7 @@ import PainelPendencias from '../components/PainelPendencias'
 import OperacaoFluxo from '../components/operacao/OperacaoFluxo'
 import DadosEmissao from '../components/operacao/DadosEmissao'
 import FinalizarViagem from '../components/operacao/FinalizarViagem'
-import MotoristasSugeridos, { AvisoCargasAguardando, carregarCargasAguardando, type CargaAguardando } from '../components/operacao/MotoristasSugeridos'
+import { AvisoCargasAguardando, carregarCargasAguardando, type CargaAguardando } from '../components/operacao/CargasAguardando'
 import type { AssessoriaContato } from '../lib/operacaoDetalhe'
 import FaixaTeste from '../components/FaixaTeste'
 import { PainelSobreposto } from '../components/PainelSobreposto'
@@ -782,11 +782,11 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
       {emLista && (<>
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas">
         {FILAS.map((f) => (
-          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
+          <button key={f.id} type="button" title={f.ajuda} onClick={() => setFila(fila === f.id ? null : f.id)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
             {f.rotulo} · <span className="tabular-nums">{contagem[f.id]}</span>
           </button>
         ))}
-        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
+        <button type="button" onClick={() => setFila(null)} className="text-[12px] font-bold px-4 py-2 rounded-full border" style={fila === null ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { borderColor: 'var(--rbr-border)', background: '#fff', color: 'var(--rbr-navy)' }}>
           Todas · <span className="tabular-nums">{(operacoes ?? []).length}</span>
         </button>
         <button type="button" aria-expanded={mostrarFiltros} onClick={() => setMostrarFiltros((v) => !v)} className="text-[12px] font-semibold px-3 py-2 ml-auto underline" style={{ color: 'var(--mudo)' }}>{mostrarFiltros ? 'Fechar filtros' : temFiltro(filtrosLista) || filtro !== 'todas' ? 'Filtros (ligados)' : 'Filtrar'}</button>
@@ -903,7 +903,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                 </span>
                 <span className="text-[13px] md:w-[120px] flex-shrink-0 truncate">{op.assumida_por ? (responsaveis.get(op.assumida_por) ?? '') : <span className="hidden md:inline opacity-60">—</span>}</span>
                 <span className="md:w-[100px] flex-shrink-0">
-                  <span className="text-[11px] font-extrabold rounded-full px-2.5 py-1" style={{ background: '#eef0fa', color: '#4a5275' }}>
+                  <span className="text-[11px] font-extrabold rounded-full px-2.5 py-1" style={{ background: '#eef0fa', color: 'var(--mudo)' }}>
                     {tempoEsperando(op.updated_at)}
                   </span>
                 </span>
@@ -973,7 +973,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     <div className="text-[11px] font-bold" style={{ color: 'var(--rbr-muted)' }}>Serviços / {op.clienteNome ?? 'Cliente'}</div>
                     <div className="text-[26px] leading-tight font-extrabold">{op.clienteNome ?? 'Cliente a confirmar'}</div>
                   </div>
-                  <PassosServico status={op.status as string} />
+                  <PassosServico status={op.status as string} operacaoId={op.id} />
                 </div>
                 <div className="text-xs text-[color:var(--rbr-muted)]">
                   {op.cotacaoDetalhe?.cidade_origem ?? '?'}/{op.cotacaoDetalhe?.uf_origem ?? '?'} → {op.cotacaoDetalhe?.cidade_destino ?? '?'}/{op.cotacaoDetalhe?.uf_destino ?? '?'}
@@ -1430,14 +1430,6 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
     
                     </>
                   ) : undefined,
-                  motorista:
-                    op.status === 'alocando_motorista' && !op.pessoa_alocada_id ? (
-                      <MotoristasSugeridos
-                        operacaoId={op.id}
-                        carga={cargasAguardando.find((c) => c.operacao_id === op.id)}
-                        onAvisado={() => carregarCargasAguardando().then(({ cargas }) => setCargasAguardando(cargas))}
-                      />
-                    ) : undefined,
                   // "Finalizar viagem" (encerrar o MDF-e) continua aqui, dentro da etapa da viagem.
                   viagem: !['alocando_motorista', 'aguardando_liberacao_fiscal', 'cancelada'].includes(op.status) ? (
                     <FinalizarViagem operacaoId={op.id} statusOperacao={op.status} entregueEm={op.entregue_em} />

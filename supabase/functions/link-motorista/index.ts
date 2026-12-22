@@ -3,8 +3,11 @@
 // Ações (corpo JSON, sempre com { codigo }):
 //  - ver                          → dados mínimos da viagem + passo atual + documentos. Conta a abertura (hora).
 //  - local    { lat, lng, prec }  → grava onde o motorista estava ao abrir (um ponto, não rastreio).
-//  - marcar   { passo, lat?, ... }→ passo = 'cheguei' (1º toque) | 'estou_aqui' (último toque, repetível) + local.
-//  - canhoto  { foto, lat?, ... } → sobe a foto, marca a entrega (entregue_em) e libera o "Finalizar viagem".
+//  - estado                       → passo atual e documentos, sem contar abertura (a página pergunta enquanto espera).
+//  - marcar   { passo, lat?, ... }→ 'cheguei' | 'estou_aqui' (repetível) | 'chegou_cliente' | 'carregado' e 'descarregado' sem foto.
+//  - foto     { etapa, foto, ...} → 'carregado' (caminhão carregado) | 'descarregado' (baú vazio).
+//  - canhoto  { foto, lat?, ... } → sobe a foto, marca a entrega e libera o "Finalizar viagem".
+//  Cada toque leva o status da viagem junto (statusPelosToques): chegou = carregando, carregou = em trânsito, descarregou = entregue.
 //  - problema { motivo, texto }   → avisa os gestores no sino.
 //
 // Segurança:
@@ -25,7 +28,7 @@ import {
   MOTIVOS_PROBLEMA,
   passoAtual,
   primeiroNome,
-  STATUS_QUE_VIRAM_ENTREGUE,
+  statusPelosToques,
   validarProblema,
 } from "./regras.ts";
 
@@ -61,22 +64,23 @@ Deno.serve(async (req: Request) => {
     };
     const invalido = () => json({ ok: false, motivo: "invalido", mensagem: "Este link não é válido. Fale com a RBR Cargo." }, 404);
 
-    if (!["ver", "local", "marcar", "canhoto", "problema"].includes(acao)) return json({ ok: false, erro: "Ação desconhecida." }, 400);
-    if (await excedeu(`ip:${ip}`, "link_motorista", 200)) {
+    if (!["ver", "estado", "local", "marcar", "foto", "canhoto", "problema"].includes(acao)) return json({ ok: false, erro: "Ação desconhecida." }, 400);
+    // "estado" tem conta própria: a página pergunta de minuto em minuto e vários motoristas dividem o mesmo IP da operadora.
+    if (await excedeu(`ip:${ip}`, acao === "estado" ? "link_motorista_estado" : "link_motorista", acao === "estado" ? 1200 : 200)) {
       return json({ ok: false, motivo: "limite", mensagem: "Muitas tentativas. Aguarde alguns minutos e tente de novo." }, 429);
     }
     if (!codigoValido(body.codigo)) return invalido();
 
     const { data: link } = await admin
       .from("links_motorista")
-      .select("id, operacao_id, revogado_em, aberturas, primeira_abertura_em, cheguei_em, estou_aqui_em, canhoto_em")
+      .select("id, operacao_id, revogado_em, aberturas, primeira_abertura_em, cheguei_em, carregado_em, estou_aqui_em, chegou_cliente_em, descarregado_em, canhoto_em")
       .eq("codigo", body.codigo)
       .maybeSingle();
     if (!link) return invalido();
 
     const { data: op } = await admin
       .from("operacoes")
-      .select("id, status, deleted_at, liberada_em, entregue_em, peso_bruto, coleta_prevista, cotacao_id, veiculo_id, pessoa_alocada_id")
+      .select("id, status, deleted_at, liberada_em, coleta_em, entregue_em, peso_bruto, coleta_prevista, cotacao_id, veiculo_id, pessoa_alocada_id")
       .eq("id", link.operacao_id)
       .maybeSingle();
     if (!op) return invalido();
@@ -115,6 +119,39 @@ Deno.serve(async (req: Request) => {
       }
     };
     const rotuloOp = `OP-${String(op.id).slice(0, 4)}`;
+    // Pode rodar: a Operação liberou ou o MDF-e já está autorizado.
+    const liberado = !!op.liberada_em || !!mdfeEmitido;
+    const passosDe = (l: typeof link) => ({
+      cheguei_em: l.cheguei_em, carregado_em: l.carregado_em, estou_aqui_em: l.estou_aqui_em,
+      chegou_cliente_em: l.chegou_cliente_em, descarregado_em: l.descarregado_em, canhoto_em: l.canhoto_em,
+    });
+    const documentos = (docs ?? [])
+      .filter((d) => d.status === "emitido" && d.url_pdf)
+      .filter((d, i, arr) => arr.findIndex((x) => x.tipo === d.tipo) === i)
+      .map((d) => ({ tipo: d.tipo, rotulo: ROTULO_DOC[d.tipo] ?? d.tipo, url: d.url_pdf }));
+    // Leva o status da operação até onde os toques já chegaram. Se o banco recusar, o toque continua gravado e o Quadro anda por ele.
+    const acompanharStatus = async (l: typeof link, extra: Record<string, unknown> = {}): Promise<boolean> => {
+      const novo = statusPelosToques(l, op.status, !!op.liberada_em);
+      if (!novo) return false;
+      const r = await admin.from("operacoes")
+        .update({ status: novo, coleta_em: op.coleta_em ?? l.cheguei_em ?? l.carregado_em ?? agora, ...extra })
+        .eq("id", op.id).eq("status", op.status);
+      if (r.error) console.error("link-motorista status:", r.error.message);
+      return !r.error;
+    };
+    const gravarPasso = async (campos: Record<string, unknown>) => {
+      const { data, error } = await admin.from("links_motorista").update(campos).eq("id", link.id)
+        .select("id, operacao_id, revogado_em, aberturas, primeira_abertura_em, cheguei_em, carregado_em, estou_aqui_em, chegou_cliente_em, descarregado_em, canhoto_em")
+        .single();
+      if (error || !data) throw new Error(error?.message ?? "toque não gravado");
+      return data;
+    };
+    // Carregou antes dos documentos: ele fica parado esperando, então a equipe precisa saber na hora.
+    const avisarSeEspera = async (l: typeof link) => {
+      if (passoAtual(l, liberado) === "esperar") {
+        await avisarGestores("link_motorista_problema", `${rotuloOp} · motorista já carregou e está parado esperando os documentos.`);
+      }
+    };
 
     const encerrado = linkEncerrado({
       revogado_em: link.revogado_em,
@@ -141,10 +178,6 @@ Deno.serve(async (req: Request) => {
       ]);
       const c = cot.data as Record<string, unknown> | null;
       const cidade = (nome: unknown, uf: unknown) => [nome, uf].filter((x) => x && String(x).trim()).join("/") || null;
-      const documentos = (docs ?? [])
-        .filter((d) => d.status === "emitido" && d.url_pdf)
-        .filter((d, i, arr) => arr.findIndex((x) => x.tipo === d.tipo) === i)
-        .map((d) => ({ tipo: d.tipo, rotulo: ROTULO_DOC[d.tipo] ?? d.tipo, url: d.url_pdf }));
       return json({
         ok: true,
         viagem: {
@@ -157,14 +190,19 @@ Deno.serve(async (req: Request) => {
           entrega: cidade(c?.cidade_destino, c?.uf_destino),
           placa: (veic.data as { placa?: string } | null)?.placa ?? null,
         },
-        passos: { cheguei_em: link.cheguei_em, estou_aqui_em: link.estou_aqui_em, canhoto_em: link.canhoto_em },
-        passo_atual: passoAtual(link),
+        passos: passosDe(link),
+        passo_atual: passoAtual(link, liberado),
+        liberado,
         documentos,
       });
     }
 
     if (encerrado) {
       return json({ ok: false, motivo: "encerrado", mensagem: "Esta viagem já foi encerrada. Não precisa fazer mais nada." }, 410);
+    }
+
+    if (acao === "estado") {
+      return json({ ok: true, passos: passosDe(link), passo_atual: passoAtual(link, liberado), liberado, documentos });
     }
 
     if (acao === "local") {
@@ -176,14 +214,20 @@ Deno.serve(async (req: Request) => {
 
     if (acao === "marcar") {
       const passo = String(body.passo ?? "");
-      if (passo !== "cheguei" && passo !== "estou_aqui") return json({ ok: false, erro: "Passo desconhecido." }, 400);
-      // "Cheguei" guarda só o primeiro toque; "Estou aqui" guarda o último (pode tocar várias vezes na estrada).
-      if (passo === "cheguei") await admin.from("links_motorista").update({ cheguei_em: agora }).eq("id", link.id).is("cheguei_em", null);
-      else await admin.from("links_motorista").update({ estou_aqui_em: agora }).eq("id", link.id);
+      // "Estou aqui" guarda o último toque (pode tocar várias vezes na estrada); os outros guardam o primeiro.
+      // 'carregado' e 'descarregado' sem foto: tem lugar que não deixa fotografar, e a viagem não pode parar por isso.
+      const CAMPO: Record<string, "cheguei_em" | "carregado_em" | "estou_aqui_em" | "chegou_cliente_em" | "descarregado_em"> = {
+        cheguei: "cheguei_em", carregado: "carregado_em", estou_aqui: "estou_aqui_em", chegou_cliente: "chegou_cliente_em", descarregado: "descarregado_em",
+      };
+      const campo = CAMPO[passo];
+      if (!campo) return json({ ok: false, erro: "Passo desconhecido." }, 400);
+      const primeiro = !link[campo];
+      const l = passo === "estou_aqui" || primeiro ? await gravarPasso({ [campo]: agora }) : link;
       await guardarLocal();
-      await registrar(passo);
-      const { data: atual } = await admin.from("links_motorista").select("cheguei_em, estou_aqui_em, canhoto_em").eq("id", link.id).single();
-      return json({ ok: true, passos: atual, passo_atual: passoAtual(atual!) });
+      await registrar(passo, passo === "carregado" || passo === "descarregado" ? "sem_foto" : null);
+      await acompanharStatus(l);
+      if (passo === "carregado" && primeiro) await avisarSeEspera(l);
+      return json({ ok: true, passos: passosDe(l), passo_atual: passoAtual(l, liberado), liberado, documentos });
     }
 
     if (acao === "problema") {
@@ -199,39 +243,49 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true });
     }
 
-    // canhoto
-    if (await excedeu(`link:${link.id}`, "link_motorista_canhoto", 15)) {
+    // Fotos: caminhão carregado, baú vazio e canhoto.
+    const etapa = acao === "canhoto" ? "canhoto" : String(body.etapa ?? "");
+    const PASTA: Record<string, string> = { carregado: "carregamento", descarregado: "descarga", canhoto: "canhoto" };
+    if (!PASTA[etapa]) return json({ ok: false, erro: "Foto desconhecida." }, 400);
+    if (await excedeu(`link:${link.id}`, "link_motorista_canhoto", 30)) {
       return json({ ok: false, motivo: "limite", mensagem: "Muitas fotos enviadas. Fale com a RBR Cargo." }, 429);
     }
     const foto = decodificarFoto(body.foto);
     if (!foto.ok) return json({ ok: false, motivo: "dados", mensagem: foto.erro }, 400);
-    const path = `${op.id}/canhoto/link-${Date.now()}.${foto.ext}`;
+    const path = `${op.id}/${PASTA[etapa]}/link-${Date.now()}.${foto.ext}`;
     const up = await admin.storage.from("operacao-fotos").upload(path, foto.bytes, { contentType: foto.tipo, upsert: false });
     if (up.error) {
       console.error("link-motorista upload:", up.error.message);
       return json({ ok: false, mensagem: "Não consegui guardar a foto. Tente de novo." }, 500);
     }
-    await admin.from("operacao_checklist_fotos").insert({ operacao_id: op.id, etapa: "canhoto", foto_url: path });
+    await admin.from("operacao_checklist_fotos").insert({ operacao_id: op.id, etapa: PASTA[etapa], foto_url: path });
+
+    if (etapa !== "canhoto") {
+      const primeiro = etapa === "carregado" ? !link.carregado_em : !link.descarregado_em;
+      const l = await gravarPasso(etapa === "carregado"
+        ? { carregado_em: link.carregado_em ?? agora, carregado_path: path }
+        : { descarregado_em: link.descarregado_em ?? agora, descarregado_path: path });
+      await guardarLocal();
+      await registrar(etapa);
+      await acompanharStatus(l);
+      if (etapa === "carregado" && primeiro) await avisarSeEspera(l);
+      return json({ ok: true, passos: passosDe(l), passo_atual: passoAtual(l, liberado), liberado, documentos });
+    }
 
     // Antes da liberação para coleta não existe entrega: guarda a foto, mas NÃO marca entregue (senão o "Finalizar viagem"
     // libera o encerramento do MDF-e antes da viagem). O gestor confere a foto no sino.
-    if (!op.liberada_em) {
+    // MDF-e autorizado e caminhão carregado também valem: a viagem existiu, só faltou alguém liberar no sistema.
+    if (!op.liberada_em && !(mdfeEmitido && link.carregado_em)) {
       await guardarLocal();
       await registrar("canhoto", "antes_da_liberacao");
       await avisarGestores("link_motorista_canhoto", `${rotuloOp} · chegou uma foto de canhoto ANTES da liberação para coleta. Confira a foto; a entrega não foi marcada.`);
-      return json({ ok: true, passo_atual: passoAtual(link), aviso: "A RBR vai conferir a foto. Se a viagem ainda não começou, siga normalmente." });
+      return json({ ok: true, passos: passosDe(link), passo_atual: passoAtual(link, liberado), aviso: "A RBR vai conferir a foto. Se a viagem ainda não começou, siga normalmente." });
     }
-    await admin.from("links_motorista").update({ canhoto_em: agora, canhoto_path: path }).eq("id", link.id);
+    const l = await gravarPasso({ canhoto_em: agora, canhoto_path: path });
 
-    // Marca a entrega. Se a operação está num status que pode virar "entregue", vira. Senão (ex.: status parado
-    // por falta de atualização), grava só entregue_em: é o que o botão "Finalizar viagem" passa a olhar.
-    const viraEntregue = STATUS_QUE_VIRAM_ENTREGUE.includes(String(op.status)) && !!op.liberada_em;
-    let statusOk = false;
-    if (viraEntregue) {
-      const r = await admin.from("operacoes").update({ status: "entregue", comprovante_entrega_path: path }).eq("id", op.id);
-      statusOk = !r.error;
-      if (r.error) console.error("link-motorista status:", r.error.message);
-    }
+    // Marca a entrega. Se o status não pode virar "entregue" (parado por falta de atualização, ou já entregue na descarga),
+    // grava só entregue_em e a foto: é o que o botão "Finalizar viagem" olha.
+    const statusOk = await acompanharStatus(l, { comprovante_entrega_path: path });
     if (!statusOk) {
       const r = await admin.from("operacoes").update({ entregue_em: op.entregue_em ?? agora, comprovante_entrega_path: path }).eq("id", op.id);
       if (r.error) console.error("link-motorista entregue_em:", r.error.message);
@@ -239,7 +293,7 @@ Deno.serve(async (req: Request) => {
     await guardarLocal();
     await registrar("canhoto");
     await avisarGestores("link_motorista_canhoto", `${rotuloOp} · canhoto recebido pelo link. Já dá para finalizar a viagem (encerrar o MDF-e).`);
-    return json({ ok: true, passo_atual: "pronto" });
+    return json({ ok: true, passos: passosDe(l), passo_atual: "pronto" });
   } catch (e) {
     console.error("link-motorista:", e instanceof Error ? e.message : "erro");
     return json({ ok: false, erro: "Não foi possível concluir agora. Tente de novo em instantes." }, 500);

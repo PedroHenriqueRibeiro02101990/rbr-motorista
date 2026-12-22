@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio, ordemDoDia, canalSugerido } from '../src/lib/prospeccaoTrab.ts'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio, NAO_CONTATAR, faltaNoResultado, oQueAcontece, ordemDoDia, canalSugerido } from '../src/lib/prospeccaoTrab.ts'
 
 test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
   assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
@@ -104,4 +104,25 @@ test('canal sugerido: liga no horário; fora dele WhatsApp, depois e-mail', () =
   assert.equal(canalSugerido(i, true), 'ligacao')
   assert.equal(canalSugerido(i, false), 'whatsapp')
   assert.equal(canalSugerido({ ...i, whatsapp: null }, false), 'email')
+})
+
+test('resultado: o que falta para salvar e o que o sistema faz depois', () => {
+  assert.match(faltaNoResultado(null, '', null)!, /como foi/)
+  assert.match(faltaNoResultado('atendeu', ' ', null)!, /conversaram/)
+  assert.equal(faltaNoResultado('atendeu', 'Falei com a Ana', null), null)
+  assert.match(faltaNoResultado('sem_interesse', '', null)!, /motivo/)
+  assert.equal(faltaNoResultado('sem_interesse', '', 'Achou caro'), null)
+  assert.equal(faltaNoResultado('sem_resposta', '', null), null)
+  const x = { tentativas: 0, motivo: null, seguinte: null, temEmail: true }
+  assert.match(oQueAcontece('sem_resposta', x), /Tentativa 1 de 4.*2 dias/)
+  assert.match(oQueAcontece('sem_resposta', { ...x, tentativas: 3 }), /descansa 30 dias/)
+  assert.match(oQueAcontece('sem_interesse', { ...x, motivo: NAO_CONTATAR }), /para sempre/)
+  assert.match(oQueAcontece('telefone_errado', { ...x, seguinte: '(11) 4000-0000' }), /4000-0000/)
+})
+
+test('quem falou e não disse como foi vem antes de tudo, mesmo se já não estava na ordem', () => {
+  const base = { cnpj: '1', empresa: 'A', razao_social: 'A', municipio: null, uf: null, segmento: null, porte: null, nota: 50, classe: null, telefone: null, whatsapp: null, email: null, site: null, veiculo: null } as const
+  const f = { minhas: [{ ...base, status: 'reservada' as const, nota: 90 }, { ...base, cnpj: '2', status: 'reservada' as const, tentativas: 1 }], livres: [] }
+  assert.deepEqual(ordemDoDia(f, new Set(), new Date(), '2').map((p) => [p.item.cnpj, p.tipo]), [['2', 'pendente'], ['1', 'reservada']])
+  assert.deepEqual(ordemDoDia(f, new Set(), new Date(), 'x').map((p) => p.item.cnpj), ['1'])
 })

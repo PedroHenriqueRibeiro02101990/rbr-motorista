@@ -1,3 +1,5 @@
+import { carregarPosicoes } from '../lib/posicaoDb'
+import { useAoVivo } from '../lib/aoVivo'
 import { nomeCidade, nomeEmpresa } from '../lib/radarVendedor'
 import { useEffect, useMemo, useState, type DragEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
@@ -23,11 +25,7 @@ import {
   LEADS_ABERTOS,
   aoSoltarComercial,
   esperaAssumir,
-  posicaoOperacao,
-  problemaAberto,
   type ColunaComercial,
-  type DocOp,
-  type LinkOp,
   type PosicaoOperacao,
 } from '../lib/quadros'
 
@@ -104,8 +102,11 @@ function Mais({ n }: { n: number }) {
 type CartaoCom = { id: string; numero: number | null; coluna: ColunaComercial; cliente: string; rota: string; valor: number; margem: number | null; atualizada: string; motivo: string | null; teste: boolean; /** só nas ganhas: como está na Operação */ naOperacao: string | null }
 
 // Cartões que ainda não são cotação: empresa reservada na Prospecção ou lead aberto. Só leitura; o trabalho é feito na Prospecção.
-type CartaoAntes = { chave: string; cnpj: string | null; coluna: ColunaComercial; titulo: string; linha: string; quem: string | null; atualizada: string; ir: string; /** "Ligar depois" marcado na ficha */ retorno: ReturnType<typeof textoRetorno>; retornarEm: string | null }
+type CartaoAntes = { chave: string; cnpj: string | null; coluna: ColunaComercial; titulo: string; linha: string; quem: string | null; atualizada: string; ir: string; /** nova cotação já com o cadastro desta empresa */ cotar?: string; /** "Ligar depois" marcado na ficha */ retorno: ReturnType<typeof textoRetorno>; retornarEm: string | null }
 const rotuloLead: Record<string, string> = { novo: 'Lead novo', em_contato: 'Em contato', qualificado: 'Qualificado' }
+
+/** Leva o CNPJ junto: a cotação acha o cliente (ou abre o cadastro preenchido) e, ao salvar, este cartão sai de "Em conversa". */
+const linkCotar = (x: Record<string, string | null>) => `/cotacao?${new URLSearchParams([['nova', '1'], ...Object.entries(x).filter((e): e is [string, string] => !!e[1])])}`
 
 async function carregarAntes(): Promise<CartaoAntes[]> {
   const saida: CartaoAntes[] = []
@@ -115,12 +116,12 @@ async function carregarAntes(): Promise<CartaoAntes[]> {
   if (!trab.error && Array.isArray(trab.data)) {
     for (const t of trab.data as { cnpj: string; empresa: string; municipio: string | null; uf: string | null; nota: number | null; status: string; retornar_em: string | null; atualizado_em: string; responsavel_nome: string | null }[]) {
       const coluna = colunaDoTrabalho(t.status)
-      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: nomeEmpresa(t.empresa), linha: [t.municipio && `${nomeCidade(t.municipio)}/${t.uf ?? ''}`, t.nota != null && `nota ${(t.nota / 10).toFixed(1).replace('.', ',')}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: `/prospeccao?empresa=${t.cnpj}`, retorno: textoRetorno(t, new Date()), retornarEm: t.retornar_em })
+      if (coluna) saida.push({ chave: `p-${t.cnpj}`, cnpj: t.cnpj, coluna, titulo: nomeEmpresa(t.empresa), linha: [t.municipio && `${nomeCidade(t.municipio)}/${t.uf ?? ''}`, t.nota != null && `nota ${(t.nota / 10).toFixed(1).replace('.', ',')}`].filter(Boolean).join(' · '), quem: t.responsavel_nome, atualizada: t.atualizado_em, ir: `/prospeccao?empresa=${t.cnpj}`, cotar: linkCotar({ cnpj: t.cnpj, empresa: t.empresa }), retorno: textoRetorno(t, new Date()), retornarEm: t.retornar_em })
     }
   }
-  const { data: leads } = await supabase.from('leads').select('id, nome, empresa, origem, status, atualizado_em, origem_cidade, origem_uf').in('status', [...LEADS_ABERTOS]).order('atualizado_em', { ascending: false }).limit(100)
-  for (const l of (leads ?? []) as unknown as { id: string; nome: string | null; empresa: string | null; origem: string | null; status: string; atualizado_em: string; origem_cidade: string | null; origem_uf: string | null }[]) {
-    saida.push({ chave: `l-${l.id}`, cnpj: null, coluna: 'conversa', titulo: l.empresa || l.nome || 'Lead', linha: [rotuloLead[l.status] ?? l.status, l.origem, l.origem_cidade && `${l.origem_cidade}/${l.origem_uf ?? ''}`].filter(Boolean).join(' · '), quem: null, atualizada: l.atualizado_em, ir: '/cotacao?nova=1', retorno: null, retornarEm: null })
+  const { data: leads } = await supabase.from('leads').select('id, nome, empresa, cnpj, whatsapp, email, origem, status, atualizado_em, origem_cidade, origem_uf').in('status', [...LEADS_ABERTOS]).order('atualizado_em', { ascending: false }).limit(100)
+  for (const l of (leads ?? []) as unknown as { id: string; nome: string | null; empresa: string | null; cnpj: string | null; whatsapp: string | null; email: string | null; origem: string | null; status: string; atualizado_em: string; origem_cidade: string | null; origem_uf: string | null }[]) {
+    saida.push({ chave: `l-${l.id}`, cnpj: null, coluna: 'conversa', titulo: l.empresa || l.nome || 'Lead', linha: [rotuloLead[l.status] ?? l.status, l.origem, l.origem_cidade && `${l.origem_cidade}/${l.origem_uf ?? ''}`].filter(Boolean).join(' · '), quem: null, atualizada: l.atualizado_em, ir: linkCotar({ cnpj: l.cnpj, empresa: l.empresa, contato: l.nome, fone: l.whatsapp, email: l.email }), retorno: null, retornarEm: null })
   }
   // retorno que venceu ou é hoje sobe para o topo da coluna
   const peso = (c: CartaoAntes) => (c.retorno && c.retorno.tom !== 'futuro' ? Date.parse(c.retornarEm!) : Infinity)
@@ -206,7 +207,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
     const acao = aoSoltarComercial(de, para)
     if (typeof acao === 'object') return avisar(acao.nao)
     if (pre) {
-      if (acao === 'cotar') return void nav('/cotacao?nova=1')
+      if (acao === 'cotar') return void nav(pre.cotar ?? pre.ir)
       if (acao !== 'conversou' || !pre.cnpj) return
       try { await registrar(pre.cnpj, 'nota', 'atendeu', 'Marcada como "Em conversa" no Quadro.'); avisar(`${pre.titulo}: em conversa.`); recarregar() } catch (e) { avisar(e instanceof Error ? e.message : 'Não deu certo.') }
       return
@@ -262,11 +263,11 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
                       <small className="block truncate" style={{ color: 'var(--rbr-muted)' }}>{a.linha}</small>
                       {a.retorno && <span className="inline-block max-w-full truncate text-[10px] font-semibold rounded-full px-2 py-0.5 mt-1" style={a.retorno.tom === 'vencido' ? { background: '#fbe9e9', color: '#9a2a2a' } : { background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>{a.retorno.texto.replace('Era para ligar', 'Atrasou').replace(' às ', ' ')}</span>}
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-[11px]" style={{ color: '#4a5275' }}>{a.quem ?? ''}</span>
+                        <span className="text-[11px]" style={{ color: 'var(--mudo)' }}>{a.quem ?? ''}</span>
                         <span className="text-[10px]" style={{ color: '#8a91ad' }}>{idade(a.atualizada)}</span>
                       </div>
                     </div>
-                    {col.id === 'conversa' && <button type="button" onClick={() => nav('/cotacao?nova=1')} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1.5" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>+ Nova cotação</button>}
+                    {col.id === 'conversa' && <button type="button" onClick={() => nav(a.cotar ?? a.ir)} className="mt-2 w-full text-[11px] font-semibold rounded-lg py-1.5" style={{ background: 'var(--ac-suave)', color: 'var(--ac-texto)' }}>+ Nova cotação</button>}
                   </div>
                 ))}
                 <Mais n={cartoes.length - POR_COLUNA} />
@@ -362,17 +363,17 @@ function JanelaPerdida({ cartao, onFechar, onFeito }: { cartao: CartaoCom; onFec
   return (
     <PainelSobreposto titulo="Marcar como perdida" onFechar={onFechar} largura={520} rodape={false}>
       <div className="flex flex-col gap-3 p-1">
-        <div className="text-[13px]" style={{ color: '#4a5275' }}><b>{cartao.cliente}</b> · {cartao.rota}</div>
-        <label className="text-[12px] font-bold" style={{ color: '#4a5275' }}>Por que perdemos?</label>
+        <div className="text-[13px]" style={{ color: 'var(--mudo)' }}><b>{cartao.cliente}</b> · {cartao.rota}</div>
+        <label className="text-[12px] font-bold" style={{ color: 'var(--mudo)' }}>Por que perdemos?</label>
         <div className="grid grid-cols-2 gap-2">
           {Object.entries(MOTIVO_PERDA_LABEL).map(([k, v]) => (
-            <button key={k} type="button" onClick={() => setMotivo(k)} aria-pressed={motivo === k} className="text-[13px] font-bold rounded-xl px-3 py-2 border text-left" style={motivo === k ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>{v}</button>
+            <button key={k} type="button" onClick={() => setMotivo(k)} aria-pressed={motivo === k} className="text-[13px] font-bold rounded-xl px-3 py-2 border text-left" style={motivo === k ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>{v}</button>
           ))}
         </div>
         <textarea value={detalhe} onChange={(e) => setDetalhe(e.target.value)} rows={3} placeholder="Detalhe (opcional, obrigatório em Outro)" className="border rounded-xl px-3 py-2 text-[13px]" style={{ borderColor: 'var(--rbr-border)' }} />
         {erro && <div className="text-[12px]" style={{ color: '#b42318' }}>{erro}</div>}
         <div className="flex justify-end gap-2">
-          <button type="button" onClick={onFechar} className="text-[13px] font-bold rounded-xl px-4 py-2" style={{ color: '#4a5275' }}>Cancelar</button>
+          <button type="button" onClick={onFechar} className="text-[13px] font-bold rounded-xl px-4 py-2" style={{ color: 'var(--mudo)' }}>Cancelar</button>
           <button type="button" disabled={salvando} onClick={() => void salvar()} className="text-[13px] font-bold rounded-xl px-4 py-2 text-white" style={{ background: '#b42318', opacity: salvando ? 0.6 : 1 }}>{salvando ? 'Salvando…' : 'Marcar como perdida'}</button>
         </div>
       </div>
@@ -406,43 +407,28 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
     void (async () => {
       const { data, error } = await supabase
         .from('operacoes')
-        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste')
+        .select('id, status, cotacao_id, cliente_id, pessoa_alocada_id, assumida_por, veiculo_id, entregue_em, comprovante_entrega_path, finalizada_em, pagamento_pos_entrega_confirmado_em, updated_at, eh_teste, tipo_documento_cliente')
         .is('deleted_at', null)
         .neq('status', 'cancelada')
         .order('updated_at', { ascending: false })
         .limit(300)
       if (error) { if (vivo) setErro(error.message); return }
-      const ops = (data ?? []) as unknown as { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; pessoa_alocada_id: string | null; assumida_por: string | null; veiculo_id: string | null; entregue_em: string | null; comprovante_entrega_path: string | null; finalizada_em: string | null; pagamento_pos_entrega_confirmado_em: string | null; updated_at: string; eh_teste: boolean }[]
-      const idsOp = ops.map((o) => o.id)
+      const ops = (data ?? []) as unknown as { id: string; status: string; cotacao_id: string | null; cliente_id: string | null; pessoa_alocada_id: string | null; assumida_por: string | null; veiculo_id: string | null; entregue_em: string | null; comprovante_entrega_path: string | null; finalizada_em: string | null; pagamento_pos_entrega_confirmado_em: string | null; updated_at: string; eh_teste: boolean; tipo_documento_cliente: string | null }[]
       const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))]
-      const [docs, cv, cots, clis, pesPor, veics, links] = await Promise.all([
-        idsOp.length ? supabase.from('documentacao_operacao').select('operacao_id, tipo, status, numero_documento, encerrado_em, mensagem_erro, atualizado_em').in('operacao_id', idsOp) : null,
-        idsOp.length ? supabase.from('operacao_ciot_vpo').select('operacao_id, ciot, ciot_verificador, ciot_status, ciot_ambiente, vpo_idvpo, vpo_valor').in('operacao_id', idsOp) : null,
+      const [posPor, cots, clis, pesPor] = await Promise.all([
+        carregarPosicoes(ops),
         uniq(ops.map((o) => o.cotacao_id)).length ? supabase.from('cotacoes').select('id, cidade_origem, cidade_destino, origem').in('id', uniq(ops.map((o) => o.cotacao_id))) : null,
         uniq(ops.map((o) => o.cliente_id)).length ? supabase.from('clientes').select('id, razao_social, nome_fantasia').in('id', uniq(ops.map((o) => o.cliente_id))) : null,
         nomesDe(ops.flatMap((o) => [o.pessoa_alocada_id, o.assumida_por])),
-        uniq(ops.map((o) => o.veiculo_id)).length ? supabase.from('veiculos').select('id, placa').in('id', uniq(ops.map((o) => o.veiculo_id))) : null,
-        // Link do motorista: se a tabela ainda não existir no banco, o quadro funciona sem ele.
-        idsOp.length ? db.from('links_motorista').select('id, operacao_id, cheguei_em, estou_aqui_em, canhoto_em, canhoto_path, ultima_abertura_em, revogado_em').in('operacao_id', idsOp) : null,
       ])
-      const linkRows = (links?.error ? [] : (links?.data ?? [])) as unknown as (LinkOp & { id: string; operacao_id: string })[]
-      const eventos = linkRows.length ? (((await db.from('links_motorista_eventos').select('operacao_id, tipo, detalhe, criado_em').in('operacao_id', linkRows.map((l) => l.operacao_id)).order('criado_em', { ascending: false }).limit(1000)).data ?? []) as unknown as { operacao_id: string; tipo: string; detalhe: string | null; criado_em: string }[]) : []
-      const porOp = <T extends { operacao_id: string }>(rows: T[]) => { const m = new Map<string, T[]>(); for (const r of rows) m.set(r.operacao_id, [...(m.get(r.operacao_id) ?? []), r]); return m }
-      const docsPor = porOp((docs?.data ?? []) as unknown as (DocOp & { operacao_id: string })[])
-      const cvPor = new Map(((cv?.data ?? []) as unknown as { operacao_id: string }[]).map((r) => [r.operacao_id, r]))
-      const linkPor = new Map(linkRows.map((l) => [l.operacao_id, l]))
-      const evPor = porOp(eventos)
       const cotPor = new Map(((cots?.data ?? []) as { id: string; cidade_origem: string | null; cidade_destino: string | null; origem: string | null }[]).map((c) => [c.id, c]))
       const cliPor = new Map(((clis?.data ?? []) as { id: string; razao_social: string | null; nome_fantasia: string | null }[]).map((c) => [c.id, nomeCliente(c)]))
-      const veiPor = new Map(((veics?.data ?? []) as { id: string; placa: string | null }[]).map((v) => [v.id, v.placa]))
-      const agora = new Date()
       const saida: CartaoOp[] = []
       for (const o of ops) {
-        const link = linkPor.get(o.id) ?? null
-        const pos = posicaoOperacao({ ...o, docs: docsPor.get(o.id) ?? [], ciotVpo: (cvPor.get(o.id) ?? null) as never, link, problema: problemaAberto(evPor.get(o.id) ?? []) }, agora)
+        const { pos = null, link = null, placa = null } = posPor.get(o.id) ?? {}
         if (!pos) continue
         const cot = cotPor.get(o.cotacao_id ?? '')
-        saida.push({ id: o.id, pos, cliente: cliPor.get(o.cliente_id ?? '') ?? 'Cliente', rota: cot ? `${cot.cidade_origem ?? cot.origem ?? '—'} → ${cot.cidade_destino ?? '—'}` : '—', motorista: pesPor.get(o.pessoa_alocada_id ?? '') ?? null, placa: veiPor.get(o.veiculo_id ?? '') ?? null, abriuLink: link?.ultima_abertura_em ?? null, saldoPago: !!o.pagamento_pos_entrega_confirmado_em, teste: o.eh_teste, atualizada: o.updated_at, responsavel: pesPor.get(o.assumida_por ?? '') ?? null })
+        saida.push({ id: o.id, pos, cliente: cliPor.get(o.cliente_id ?? '') ?? 'Cliente', rota: cot ? `${cot.cidade_origem ?? cot.origem ?? '—'} → ${cot.cidade_destino ?? '—'}` : '—', motorista: pesPor.get(o.pessoa_alocada_id ?? '') ?? null, placa, abriuLink: link?.ultima_abertura_em ?? null, saldoPago: !!o.pagamento_pos_entrega_confirmado_em, teste: o.eh_teste, atualizada: o.updated_at, responsavel: pesPor.get(o.assumida_por ?? '') ?? null })
       }
       if (vivo) { setCards(saida); setErro(null) }
     })()
@@ -484,16 +470,18 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
       <div className="text-[13px] font-extrabold truncate">{c.cliente}</div>
       <div className="text-[11px] truncate" style={{ color: 'var(--rbr-muted)' }}>{c.rota}</div>
       {c.responsavel && <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--ac-texto)' }}>Com {c.responsavel}</div>}
-      {(c.motorista || c.placa) && <div className="text-[11px] truncate mt-0.5" style={{ color: '#4a5275' }}>{[c.motorista, c.placa].filter(Boolean).join(' · ')}</div>}
+      {(c.motorista || c.placa) && <div className="text-[11px] truncate mt-0.5" style={{ color: 'var(--mudo)' }}>{[c.motorista, c.placa].filter(Boolean).join(' · ')}</div>}
       {c.pos.travado && (
         <div className="mt-1.5 flex flex-col gap-1">
           <span className="self-start text-[10px] font-extrabold rounded-full px-2 py-0.5" style={{ background: COR_DONO[c.pos.travado.dono].bg, color: COR_DONO[c.pos.travado.dono].fg }}>Com: {c.pos.travado.dono}</span>
           <span className="text-[11px]" style={{ color: '#b42318' }}>{c.pos.travado.motivo}</span>
         </div>
       )}
-      {!c.pos.travado && c.pos.faltam.length > 0 && (c.pos.coluna === 'trava_saida' || c.pos.coluna === 'trava_baixa') && (
+      {!c.pos.travado && c.pos.faltam.length > 0 && ['alocado', 'trava_saida', 'carregando', 'trava_baixa'].includes(c.pos.coluna) && (
         <div className="text-[11px] mt-1.5" style={{ color: '#7a5200' }}>Falta: {c.pos.faltam.join(', ')}</div>
       )}
+      {c.pos.toque && !c.pos.travado && <div className="text-[11px] mt-1.5 font-semibold" style={{ color: 'var(--ac-texto)' }}>{c.pos.toque}</div>}
+      {c.pos.retomar && <div className="text-[11px] mt-1.5 font-bold" style={{ color: '#1a6b3c' }}>Fiscal concluiu: liberar para coleta</div>}
       {c.pos.coluna === 'finalizada' && (
         <div className="text-[11px] mt-1.5 font-bold" style={{ color: c.saldoPago ? '#1a6b3c' : '#7a5200' }}>{c.saldoPago ? 'Saldo pago' : 'Saldo a liberar (Financeiro)'}</div>
       )}
@@ -537,10 +525,10 @@ export function QuadroOperacao({ testes, recarga: recargaDeFora, onAbrir, onAssu
 }
 
 // ------------------------------------------------------------------ Página
-/** O cartão anda sozinho: o quadro se atualiza a cada minuto. */
+/** O cartão anda sozinho: na hora quando algo muda aqui (ou em outra aba) e a cada minuto pelo que os colegas fizeram. */
 function useMinuto(): number {
   const [n, setN] = useState(0)
-  useEffect(() => { const t = window.setInterval(() => setN((x) => x + 1), 60_000); return () => window.clearInterval(t) }, [])
+  useAoVivo(() => setN((x) => x + 1))
   return n
 }
 

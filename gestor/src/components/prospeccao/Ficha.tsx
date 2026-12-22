@@ -1,18 +1,22 @@
-import { useEffect, useState } from 'react'
-import { formatarTelefone, linkLigar, linkWhatsapp, rotuloStatus, type Conversa, type ItemTrab } from '../../lib/prospeccaoTrab'
+import { useCallback, useEffect, useState } from 'react'
+import { linkLigar, linkWhatsapp, rotuloStatus, type Conversa, type ItemTrab } from '../../lib/prospeccaoTrab'
 import { liberar, registrar } from '../../lib/prospeccaoTrabDb'
 import { AC, LINHA, MSG_WA, MUDO, TINTA, cartao, notaTxt } from './estilo'
-import { ConversaSugestao, ResultadoLigacao } from './pecas'
+import { CartaoContato, ConversaSugestao, ResultadoLigacao, useContato } from './pecas'
 
 /** Ficha da empresa em janela: contatos, conversa com a sugestão da IA e o resultado. Usada em Meu dia e em Minhas empresas. */
-export default function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, podeEditar }: { i: ItemTrab; minha: boolean; onFechar: () => void; onPegar: () => void; onFeito: () => void; aviso: (m: string) => void; podeEditar: boolean }) {
+export default function Ficha({ i: base, minha, onFechar: fechar, onPegar, onFeito, aviso, podeEditar }: { i: ItemTrab; minha: boolean; onFechar: () => void; onPegar: () => void; onFeito: () => void; aviso: (m: string) => void; podeEditar: boolean }) {
+  const { item: i, contato, setContato } = useContato(base, minha)
+  const [ligou, setLigou] = useState(false) // clicou em Ligar: não fecha sem dizer como foi
+  const [cobrou, setCobrou] = useState(false)
   const [ocupado, setOcupado] = useState(false)
   const [escrever, setEscrever] = useState(0)
   const [abriuZap, setAbriuZap] = useState(false) // o WhatsApp abre fora: na volta a ficha pergunta se mandou
   const [conversa, setConversa] = useState<Conversa>({ mensagens: [], sugestao: null })
   const tel = i.telefone ?? i.whatsapp
   const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, MSG_WA)
-  const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
+  const falta = podeEditar && (ligou || abriuZap)
+  const onFechar = useCallback(() => { if (falta) setCobrou(true); else fechar() }, [falta, fechar])
 
   async function rodar(fn: () => Promise<void>, ok: string) {
     setOcupado(true)
@@ -42,11 +46,7 @@ export default function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, pod
         </div>
         <div className={minha ? 'flex flex-col gap-3 lg:grid lg:grid-cols-[minmax(0,1fr)_380px] lg:gap-x-5 lg:gap-y-3 lg:grid-rows-[auto_1fr] lg:items-start' : ''}>
         <div className={`${cartao} text-[14px] flex flex-col gap-0.5 lg:col-start-2 lg:row-start-1`} style={{ borderColor: LINHA }}>
-          {tel && <div>📞 {formatarTelefone(tel)}</div>}
-          {i.whatsapp && <div>💬 {formatarTelefone(i.whatsapp)}</div>}
-          {i.email && <div>✉️ {i.email}</div>}
-          {site && <div>🌐 <a href={site} target="_blank" rel="noopener noreferrer" className="underline">{i.site}</a></div>}
-          {!tel && !i.email && !site && <div style={{ color: MUDO }}>{minha ? 'Sem contato cadastrado.' : 'Pegue a empresa para ver os contatos.'}</div>}
+          {minha ? <CartaoContato i={i} contato={contato} podeEditar={podeEditar} onSalvo={setContato} aviso={aviso} /> : <div style={{ color: MUDO }}>Pegue a empresa para ver os contatos.</div>}
           {minha && i.ultima_anotacao && <div className="mt-1 text-[13px]"><b>Última anotação:</b> {i.ultima_anotacao}</div>}
         </div>
         {!minha ? (
@@ -55,7 +55,7 @@ export default function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, pod
           <div className="min-w-0 lg:col-start-1 lg:row-start-1 lg:row-span-2"><ConversaSugestao i={i} podeEditar={podeEditar} escrever={escrever} aviso={aviso} onConversa={setConversa} /></div>
           <div className="min-w-0 lg:col-start-2 lg:row-start-2">
           <div className="grid grid-cols-3 gap-1.5 mb-3">
-            {ligar ? <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
+            {ligar ? <a href={ligar} onClick={() => setLigou(true)} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a> : <span className={`${btn} opacity-50 text-white`} style={{ background: AC }}>Ligar</span>}
             {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => setAbriuZap(true)} className={`${btn} border`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</a> : <span className={`${btn} border opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>WhatsApp</span>}
             <button type="button" disabled={!podeEditar} onClick={() => setEscrever((n) => n + 1)} className={`${btn} border disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>E-mail</button>
           </div>
@@ -67,7 +67,8 @@ export default function Ficha({ i, minha, onFechar, onPegar, onFeito, aviso, pod
             </div>
           )}
           {podeEditar ? (<>
-            <ResultadoLigacao i={i} mensagens={conversa.mensagens} aviso={aviso} onFeito={onFeito} />
+            {cobrou && falta && <p role="alert" className="rounded-[10px] px-3 py-2 mb-2 text-[13px]" style={{ background: '#fbefd6', color: '#6b480d' }}><b>Antes de fechar, diga como foi o contato.</b> <button type="button" onClick={fechar} className="underline">Não cheguei a falar</button></p>}
+            <ResultadoLigacao i={i} contato={contato} mensagens={conversa.mensagens} aviso={aviso} onFeito={onFeito} onContato={setContato} />
             <button type="button" disabled={ocupado} onClick={() => void rodar(() => liberar(i.cnpj), 'Devolvida para a fila.')} className="text-[12px] underline mt-2.5" style={{ color: MUDO }}>Devolver para a fila</button>
           </>) : <p className="text-[12px]" style={{ color: MUDO }}>Reserva de outra pessoa: só leitura.</p>}
           </div>

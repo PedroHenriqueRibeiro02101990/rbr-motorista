@@ -7,6 +7,7 @@ import { lerFila, liberar, pegar } from '../lib/prospeccaoTrabDb'
 import { AC_TEXTO, LINHA, MUDO, TINTA, campo } from '../components/prospeccao/estilo'
 import { SeloRetorno } from '../components/prospeccao/pecas'
 import { FimDaRodada, LeadDaVez, ProximoLead } from '../components/prospeccao/Sequencia'
+import { useAoVivo } from '../lib/aoVivo'
 import Ficha from '../components/prospeccao/Ficha'
 import Radar from '../components/prospeccao/Radar'
 import Minhas from '../components/prospeccao/Minhas'
@@ -23,7 +24,7 @@ export default function ProspeccaoTrabalho({ acesso }: { acesso: Acesso }) {
   const [params, setParams] = useSearchParams()
   const [comecar, setComecar] = useState(false) // "Pegar e começar" no Radar: o Meu dia já abre trabalhando
   const pedida = params.get('aba')
-  // o link de uma empresa (Quadro, Início, E-mails) abre a ficha em Minhas empresas
+  // o link de uma empresa (Quadro, Início, Conversas) abre a ficha em Minhas empresas
   const aba: AbaId = ABAS.find((a) => a.id === pedida)?.id ?? (params.get('empresa') ? 'minhas' : 'dia')
   const ir = (a: AbaId, jaComeca = false) => { setComecar(jaComeca); setParams(a === 'dia' ? {} : { aba: a }); window.scrollTo({ top: 0 }) }
   if (gestor && pedida === 'controle') return <Navigate to="/controle" replace />
@@ -49,6 +50,11 @@ const CHAVE_RODADA = 'rbr-prospeccao-rodada'
 function lerRodada(): Rodada { try { const r = JSON.parse(sessionStorage.getItem(CHAVE_RODADA) ?? ''); return { feitos: Number(r.feitos) || 0, pulados: Array.isArray(r.pulados) ? r.pulados : [] } } catch { return { feitos: 0, pulados: [] } } }
 function gravarRodada(r: Rodada) { try { sessionStorage.setItem(CHAVE_RODADA, JSON.stringify(r)) } catch { /* sem armazenamento: só não lembra */ } }
 
+// Falou e não disse como foi: esta empresa volta primeiro, mesmo depois de parar ou recarregar.
+const CHAVE_PENDENTE = 'rbr-prospeccao-pendente'
+const lerPendente = () => { try { return sessionStorage.getItem(CHAVE_PENDENTE) } catch { return null } }
+const gravarPendente = (cnpj: string | null) => { try { if (cnpj) sessionStorage.setItem(CHAVE_PENDENTE, cnpj); else sessionStorage.removeItem(CHAVE_PENDENTE) } catch { /* sem armazenamento: só não lembra */ } }
+
 function Trabalho({ comecar, onRadar, onMinhas }: { comecar: boolean; onRadar: () => void; onMinhas: () => void }) {
   const [fila, setFila] = useState<FilaTrab | null>(null)
   const [erro, setErro] = useState('')
@@ -67,6 +73,7 @@ function Trabalho({ comecar, onRadar, onMinhas }: { comecar: boolean; onRadar: (
     catch (e) { setErro(e instanceof Error ? e.message : 'Não consegui ler a fila.') }
   }, [cidade, segmento])
   useEffect(() => { void ler() }, [ler])
+  useAoVivo(() => { if (!buscando) void ler() })
   // vindo do Radar com "Pegar e começar"
   const comecou = useRef(false)
   useEffect(() => { if (comecar && !comecou.current) { comecou.current = true; void proximo(lerRodada()) } }) // eslint-disable-line react-hooks/exhaustive-deps
@@ -92,7 +99,7 @@ function Trabalho({ comecar, onRadar, onMinhas }: { comecar: boolean; onRadar: (
       let achou: { p: PassoDia; pegouAgora: boolean } | null = null
       let parou: 'vazio' | 'limite' = 'vazio'
       for (let k = 0; k < 10 && !achou; k++) {
-        const p = ordemDoDia(f, fora, new Date())[0]
+        const p = ordemDoDia(f, fora, new Date(), lerPendente())[0]
         if (!p) break
         if (p.minha) { achou = { p, pegouAgora: false }; break }
         const g = await pegar(p.item.cnpj)
@@ -124,11 +131,12 @@ function Trabalho({ comecar, onRadar, onMinhas }: { comecar: boolean; onRadar: (
   const torrada = msg && <div role="status" className="fixed bottom-14 left-1/2 -translate-x-1/2 px-4 py-2 rounded-[10px] text-sm font-semibold text-white z-[60]" style={{ background: TINTA }}>{msg}</div>
   if (daVez) return <>
     <LeadDaVez key={daVez.p.item.cnpj} p={daVez.p} feitos={rodada.feitos} buscando={buscando} horarioOk={fila?.horario_ok ?? true} aviso={setMsg}
-      onFeito={() => void proximo({ ...rodada, feitos: rodada.feitos + 1 })} onPular={() => void pular()} onParar={() => { setDaVez(null); void ler() }} />
+      onFalou={(v) => gravarPendente(v ? daVez.p.item.cnpj : null)}
+      onFeito={() => { gravarPendente(null); void proximo({ ...rodada, feitos: rodada.feitos + 1 }) }} onPular={() => void pular()} onParar={() => { setDaVez(null); void ler() }} />
     {torrada}
   </>
   if (fim) return <><FimDaRodada motivo={fim} feitos={rodada.feitos} max={fila?.reservas_max ?? 30} onVoltar={() => { setFim(null); if (fim === 'limite') onMinhas() }} />{torrada}</>
-  const ordem = ordemDoDia({ minhas, livres }, new Set(rodada.pulados), agora)
+  const ordem = ordemDoDia({ minhas, livres }, new Set(rodada.pulados), agora, lerPendente())
   // o que já está no cartão grande não se repete embaixo
   const outrosRetornos = retornos.filter((x) => x.i.cnpj !== ordem[0]?.item.cnpj)
   return (

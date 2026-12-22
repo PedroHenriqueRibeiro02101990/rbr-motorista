@@ -41,7 +41,7 @@ export type PropsPainelRepom = {
 const borda = { borderColor: 'var(--rbr-border, #e5e7eb)' }
 const botao = 'text-xs font-bold px-3.5 py-2 rounded-lg border disabled:opacity-50 disabled:cursor-not-allowed bg-white'
 const botaoCheio = { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' }
-const tituloSecao = 'text-[13px] font-extrabold uppercase tracking-wide text-[#8F6A2A] m-0'
+const tituloSecao = 'text-[13px] font-extrabold uppercase tracking-wide text-[color:var(--tinta)] m-0'
 
 function estadoCaixa(r: RegistroRepom | null): 'a_emitir' | 'processando' | 'emitido' | 'cancelado' {
   if (!r) return 'a_emitir'

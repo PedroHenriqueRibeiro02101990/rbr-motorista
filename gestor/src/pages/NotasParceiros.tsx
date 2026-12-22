@@ -94,7 +94,7 @@ export default function NotasParceiros() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Notas dos parceiros</h1>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Notas dos parceiros</h1>
         <div className="text-xs text-[color:var(--rbr-muted)] mt-1">
           Frete pago sem NFS-e de serviço, por parceiro e mês. A soma é só do frete (sem VPO). O pagamento nunca fica travado pela falta de nota.
         </div>

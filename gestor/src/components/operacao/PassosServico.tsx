@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
+import { passoDaEsteira } from '../../lib/quadros'
+import { carregarPosicoes, COLUNAS_POSICAO, type OpBase } from '../../lib/posicaoDb'
+import { useAoVivo } from '../../lib/aoVivo'
 
 // Esteira do serviço no topo da Operação/Fiscal (visuais Operacao-Servico e Operacao-Viagem): Cotação → Operação → Fiscal → Liberação → Viagem.
 // A etapa vem do status da operação; só apresentação.
@@ -28,16 +33,30 @@ export function etapaDoStatus(status: string): number {
   return POR_STATUS[status] ?? 1
 }
 
-export default function PassosServico({ status }: { status: string }) {
-  const atual = etapaDoStatus(status)
+// Com a operação informada, o passo sai da posição real (documentos, nota, carreta), a mesma do Quadro: tudo emitido já é Liberação.
+export default function PassosServico({ status, operacaoId }: { status: string; operacaoId?: string }) {
+  const [real, setReal] = useState<number | null>(null)
+  const [vez, setVez] = useState(0)
+  useAoVivo(() => setVez((n) => n + 1))
+  useEffect(() => {
+    if (!operacaoId) return
+    let vivo = true
+    void supabase.from('operacoes').select(COLUNAS_POSICAO).eq('id', operacaoId).maybeSingle().then(async ({ data }) => {
+      if (!data) return
+      const m = await carregarPosicoes([data as unknown as OpBase])
+      if (vivo) setReal(passoDaEsteira(m.get(operacaoId)?.pos ?? null))
+    })
+    return () => { vivo = false }
+  }, [operacaoId, status, vez])
+  const atual = real ?? etapaDoStatus(status)
   return (
     <div className="flex items-center gap-1.5 flex-wrap">
       {ETAPAS.map((e, i) => (
         <span key={e} className="flex items-center gap-1.5">
-          {i > 0 && <span className="w-3.5 h-0.5" style={{ background: i <= atual ? '#1a9b57' : '#d5d9e6' }} />}
+          {i > 0 && <span className="w-3.5 h-0.5" style={{ background: i <= atual ? '#bfe0cb' : '#e6e8ec' }} />}
           <span
             className="text-[12px] font-extrabold rounded-full px-3 py-1.5 border"
-            style={i < atual ? { background: '#1a9b57', color: '#fff', borderColor: '#1a9b57' } : i === atual ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
+            style={i < atual ? { background: '#e8f5ec', color: '#1a6b3c', borderColor: '#bfe0cb' } : i === atual ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: '#8a91ad', borderColor: '#d5d9e6' }}
           >
             {i < atual ? '✓ ' : ''}
             {e}

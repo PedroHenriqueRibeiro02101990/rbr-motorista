@@ -1,4 +1,3 @@
-import BotaoLinkAceite from '../components/cotacao/BotaoLinkAceite'
 import CampoMoeda from '../components/campos/CampoMoeda'
 import CampoPeso from '../components/campos/CampoPeso'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -9,14 +8,20 @@ import NavegacaoServico from '../components/NavegacaoServico'
 import { numeroServico } from '../lib/numeroServico'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database, Json } from '@rbr/shared/database.types'
-import { formatMoney, formatDateTime, STATUS_COTACAO_LABEL, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
+import { formatMoney, STATUS_COTACAO_LABEL, MOTIVO_PERDA_LABEL } from '@rbr/shared/format'
 import { diasVencida } from '@rbr/shared/regrasFluxo'
-import { IconChevronRight, IconCheck } from '@rbr/shared/icons'
+import { IconCheck } from '@rbr/shared/icons'
 import { Obrig } from '@rbr/shared/camposObrigatorios'
 import { parseNFeXml, type EnderecoNFe } from '@rbr/shared/nfeParser'
-import CatalogoCustos from '../components/CatalogoCustos'
+import { EnviarCliente, JanelaProposta, type PropostaEmail } from '../components/cotacao/EnviarCliente'
+import { subirAnexo } from '../lib/comercialCaixaDb'
+import { lerPerfil } from '../lib/comercialPerfil'
+import { lerEnvio } from '../lib/prospeccaoTrabDb'
+import { avisarMudanca, useAoVivo } from '../lib/aoVivo'
 import { AvisoDocumentoCliente } from '@rbr/shared/DocumentoCliente'
 import PainelPendencias from '../components/PainelPendencias'
+import { Cabecalho } from '../components/Cabecalho'
+import { formatarTelefone } from '../lib/prospeccaoTrab'
 import FaixaTeste from '../components/FaixaTeste'
 import { Aviso, Botao } from '../components/financeiro/ui'
 import { useConfirmacao } from '../components/Confirmacao'
@@ -205,10 +210,6 @@ function valorItem(i: ItemCusto, valorNf: number): number {
   return round2(unit * (numOrNull(i.quantidade) ?? 0))
 }
 
-const cardStyle = {
-  borderColor: 'var(--rbr-border)',
-  boxShadow: '0 1px 2px rgba(18,23,61,0.03), 0 6px 18px rgba(18,23,61,0.05)',
-}
 
 const inputClass = 'border rounded-lg px-3 py-2 text-sm outline-none w-full'
 const inputStyle = { borderColor: 'var(--rbr-border)', background: '#fff' }
@@ -520,6 +521,24 @@ function statusSelo(status: StatusCotacao): { background: string; color: string 
   return { background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }
 }
 
+/** Uma linha da lista: quem, para onde, quanto e em que pé está. O resto fica na ficha. */
+function LinhaCotacao({ c, cliente, gestor, margemMin, onAbrir }: { c: CotacaoEnriquecida; cliente: string; gestor: boolean; margemMin: number; onAbrir: () => void }) {
+  const m = gestor ? margemBadge(c.margem_ajustada, margemMin) : qualidadeBadge(c.margem_ajustada)
+  const aberta = c.status === 'rascunho' || c.status === 'enviada'
+  const venceu = aberta ? diasVencida(new Date(c.created_at).getTime() + Number(c.validade_dias ?? 5) * 86_400_000, Date.now()) : 0
+  const nota = c.status === 'perdida' ? (MOTIVO_PERDA_LABEL[c.motivo_perda ?? ''] ?? 'Sem motivo') : venceu > 0 ? `Venceu há ${venceu} ${venceu === 1 ? 'dia' : 'dias'}` : `Criada em ${new Date(c.created_at).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}`
+  return (
+    <button type="button" onClick={onAbrir} className="w-full text-left px-4 py-3 grid gap-x-4 gap-y-1 items-center grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.6fr)_110px_minmax(0,150px)_120px_110px_14px] hover:bg-[#f7f8fa]">
+      <span className="min-w-0"><b className="block text-[14px] font-semibold truncate">{cliente}</b><small className="block text-[13px] truncate" style={{ color: 'var(--mudo)' }}>{numeroServico(c.numero_servico)} · {tituloRota(c)}</small></span>
+      <b className="text-[14px] font-semibold tabular-nums text-right lg:order-4">{c.valor_total ? formatMoney(c.valor_total) : 'Sem preço'}</b>
+      <span className="lg:order-2"><span className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full" style={statusSelo(c.status)}>{STATUS_COTACAO_LABEL[c.status]}</span></span>
+      <span className="text-[13px] truncate text-right lg:text-left lg:order-3" style={{ color: venceu > 0 ? '#8a5f14' : 'var(--mudo)' }}>{nota}</span>
+      <span className="hidden lg:flex items-center gap-1.5 text-[13px] lg:order-5" style={{ color: 'var(--mudo)' }} title={gestor ? 'Margem líquida' : 'Qualidade do preço'}>{c.margem_ajustada != null && <i aria-hidden className="w-2 h-2 rounded-full" style={{ background: m.color }} />}{c.margem_ajustada != null ? m.label : ''}</span>
+      <span aria-hidden className="hidden lg:block lg:order-6" style={{ color: '#b4bac6' }}>›</span>
+    </button>
+  )
+}
+
 function margemBadge(margem: number | null, min: number): { bg: string; color: string; label: string } {
   if (margem == null) return { bg: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)', label: '—' }
   const label = `${(margem * 100).toFixed(1).replace('.', ',')}%`
@@ -587,7 +606,6 @@ export default function Cotacao() {
   const [carregandoItens, setCarregandoItens] = useState(false)
   const [tipoParaAdicionar, setTipoParaAdicionar] = useState('')
 
-  const [showCatalogo, setShowCatalogo] = useState(false)
 
   // Busca na lista
   const [busca, setBusca] = useState('')
@@ -623,10 +641,8 @@ export default function Cotacao() {
   const [formError, setFormError] = useState<string | null>(null)
   const [successMsg, setSuccessMsg] = useMensagemTemporaria<string>()
   const [emitindoPdf, setEmitindoPdf] = useState(false)
-  // Clique em "Enviar WhatsApp" direto na lista: abre a cotação (pra reaproveitar o mesmo
-  // cálculo de composição/itens do formulário) e, assim que custos adicionais e destinos
-  // terminarem de carregar, dispara o PDF + WhatsApp sozinho — ver efeito mais abaixo.
-  const [pendingWhatsAppId, setPendingWhatsAppId] = useState<string | null>(null)
+  // Proposta pronta para sair por e-mail: PDF já anexado, a pessoa confere e envia.
+  const [proposta, setProposta] = useState<PropostaEmail | null>(null)
 
   const [eixosOpcoes, setEixosOpcoes] = useState<number[]>([])
   const [pisoInfo, setPisoInfo] = useState<PisoInfo | null>(null)
@@ -637,6 +653,7 @@ export default function Cotacao() {
   const [novoClienteRazao, setNovoClienteRazao] = useState('')
   const [novoClienteCnpj, setNovoClienteCnpj] = useState('')
   const [novoClienteDados, setNovoClienteDados] = useState<DadosCnpj | null>(null)
+  const [novoClienteContato, setNovoClienteContato] = useState({ nome: '', whatsapp: '', email: '' })
   const [criandoCliente, setCriandoCliente] = useState(false)
   const [erroNovoCliente, setErroNovoCliente] = useState<string | null>(null)
 
@@ -666,13 +683,15 @@ export default function Cotacao() {
   // ?nova=1 (Quadro, Prospecção, Clientes) abre o formulário de nova cotação, uma vez; &cliente=<id> já vem com o cliente escolhido.
   const novaDaUrl = params.get('nova') === '1'
   const clienteDaUrl = params.get('cliente')
-  const obsDaUrl = params.get('obs') // texto vindo de um lead da Prospecção (empresa, CNPJ, contato, anotação)
+  const obsDaUrl = params.get('obs') // texto vindo de um lead da Prospecção (anotação e conversa)
+  const cnpjDaUrl = soDigitos(params.get('cnpj') ?? '') // lead da Prospecção: acha o cliente ou abre o cadastro já preenchido
   const abriuNovaDaUrl = useRef(false)
   useEffect(() => {
     if (!novaDaUrl || abriuNovaDaUrl.current || !cotacoes) return
     abriuNovaDaUrl.current = true
     abrirNovaCotacao()
     if (clienteDaUrl || obsDaUrl) setForm((f) => (f ? { ...f, ...(clienteDaUrl ? { cliente_id: clienteDaUrl } : {}), ...(obsDaUrl ? { observacoes: obsDaUrl.slice(0, 1000) } : {}) } : f))
+    if (cnpjDaUrl) void clienteDoLead(cnpjDaUrl)
   }, [novaDaUrl, clienteDaUrl, obsDaUrl, cotacoes]) // eslint-disable-line react-hooks/exhaustive-deps
   const { confirmacao, rodar: rodarAcao, ocupado: ocupadoAcao } = useConfirmacao()
   const [tipoCotacao, setTipoCotacao] = useState<TipoCotacaoValor>('carga_unica')
@@ -707,8 +726,8 @@ export default function Cotacao() {
   const tipoCargaRef = useRef<HTMLSelectElement | null>(null)
   const [cargaComplexaAberta, setCargaComplexaAberta] = useState(false)
 
-  const load = useCallback(async () => {
-    setLoading(true)
+  const load = useCallback(async (silencioso = false) => {
+    if (!silencioso) setLoading(true)
     setListError(null)
     const { data, error } = await supabase
       .from('cotacoes')
@@ -1446,6 +1465,27 @@ export default function Cotacao() {
     await processXmlFile(file)
   }
 
+  // Completa o cadastro rápido com a Receita. O contato que a pessoa já tem vale mais que o da Receita.
+  async function puxarReceita(cnpj: string) {
+    const { dados } = await consultarCnpj(cnpj)
+    if (!dados) return
+    setNovoClienteDados(dados)
+    setNovoClienteRazao((v) => v.trim() || dados.razao_social || '')
+    setNovoClienteContato((c) => ({ ...c, whatsapp: c.whatsapp || formatarTelefone(dados.telefone), email: c.email || (dados.email?.toLowerCase() ?? '') }))
+  }
+  // Lead da Prospecção: se o CNPJ já é cliente, só escolhe; se não é, abre o cadastro preenchido para conferir.
+  async function clienteDoLead(cnpj: string) {
+    const { data } = await supabase.from('clientes').select('id').in('cnpj', [cnpj, cnpj.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')]).is('deleted_at', null).limit(1)
+    const ja = data?.[0]?.id
+    if (ja) return setForm((f) => (f ? { ...f, cliente_id: ja } : f))
+    setNovoClienteTipo('PJ')
+    setNovoClienteCnpj(cnpj)
+    setNovoClienteRazao(params.get('empresa') ?? '')
+    setNovoClienteContato({ nome: params.get('contato') ?? '', whatsapp: formatarTelefone(params.get('fone')), email: params.get('email') ?? '' })
+    setShowNovoCliente(true)
+    await puxarReceita(cnpj)
+  }
+
   // Mesmas regras do cadastro completo de clientes (Cadastros): PJ exige razão social + CNPJ, PF exige nome + CPF.
   async function criarClienteInline() {
     setErroNovoCliente(null)
@@ -1472,8 +1512,6 @@ export default function Cotacao() {
             ? {
                 nome_fantasia: novoClienteDados.nome_fantasia,
                 inscricao_estadual: novoClienteDados.inscricao_estadual,
-                email: novoClienteDados.email?.toLowerCase() ?? null,
-                celular_whatsapp: novoClienteDados.telefone,
                 cep: novoClienteDados.cep,
                 logradouro: novoClienteDados.logradouro,
                 numero_endereco: novoClienteDados.numero_endereco,
@@ -1483,6 +1521,9 @@ export default function Cotacao() {
                 uf: novoClienteDados.uf,
               }
             : {}),
+          nome_contato_comercial: novoClienteContato.nome.trim() || null,
+          celular_whatsapp: novoClienteContato.whatsapp.trim() || null,
+          email: novoClienteContato.email.trim().toLowerCase() || null,
         })
         .select()
         .single()
@@ -1492,6 +1533,7 @@ export default function Cotacao() {
       setNovoClienteRazao('')
       setNovoClienteCnpj('')
       setNovoClienteDados(null)
+      setNovoClienteContato({ nome: '', whatsapp: '', email: '' })
       setShowNovoCliente(false)
     } catch (e) {
       setErroNovoCliente(e instanceof Error ? e.message : 'Erro ao criar cliente.')
@@ -1787,6 +1829,7 @@ export default function Cotacao() {
     }
     const { data: final, error: errFinal } = await supabase.from('cotacoes').select('*').eq('id', id).single()
     if (errFinal || !final) throw errFinal ?? new Error('Falha ao reler a cotação.')
+    avisarMudanca()
     return final
   }
 
@@ -1871,7 +1914,7 @@ export default function Cotacao() {
   }
 
   // Enviar grava tudo que está na tela (inclusive custos adicionais) e marca como enviada.
-  async function enviar() {
+  async function enviar(ok = 'Cotação salva e marcada como enviada.') {
     if (!form || !editingId) return
     setFormError(null)
     setSuccessMsg(null)
@@ -1897,7 +1940,7 @@ export default function Cotacao() {
       rascunho.limpar()
       sincronizarComBanco(final)
       setEditingStatus('enviada')
-      setSuccessMsg('Cotação salva e marcada como enviada.')
+      setSuccessMsg(ok)
       await load()
     } catch (e) {
       setFormError(e instanceof Error ? e.message : 'Erro ao enviar cotação.')
@@ -2181,7 +2224,7 @@ export default function Cotacao() {
   // modo 'whatsapp': em vez de só baixar, tenta compartilhar o PDF já anexado (celular/Windows
   // com Web Share API pra arquivo); sem suporte, abre a conversa no WhatsApp Web e baixa o PDF
   // pra anexar na hora — mesmo padrão já usado no envio de fatura.
-  async function emitirPdf(modo: 'baixar' | 'whatsapp' = 'baixar') {
+  async function emitirPdf(modo: 'baixar' | 'whatsapp' | 'email' = 'baixar') {
     if (!form || !editingId) return
     setFormError(null)
     if (!form.cliente_id) {
@@ -2262,6 +2305,20 @@ export default function Cotacao() {
       const blob = gerarCotacaoPdf(dados, empresa ?? {})
       const nomeArquivo = `cotacao-${dados.numero}-${(dados.clienteNome ?? '').replace(/[^\w]+/g, '-').slice(0, 30)}.pdf`
 
+      if (modo === 'email') {
+        // grava antes: o cliente recebe exatamente o que está salvo
+        const final = await gravarTudo()
+        rascunho.limpar()
+        sincronizarComBanco(final)
+        const [envio, perfil] = await Promise.all([lerEnvio(), lerPerfil().catch(() => null)])
+        if (!perfil) throw new Error('O e-mail pelo sistema ainda não está ligado para você. Use o WhatsApp ou baixe o PDF.')
+        const pdf = await subirAnexo(perfil.pessoa_id, new File([blob], nomeArquivo, { type: 'application/pdf' }))
+        const nome = (cliente?.nome_contato_comercial ?? '').split(' ')[0]
+        const rota = multiDestino ? 'vários destinos' : `${dados.cidadeOrigem ?? '?'} para ${dados.cidadeDestino ?? '?'}`
+        setProposta({ para: cliente?.email ?? '', assunto: `Cotação ${dados.numero}: ${rota}`, pdf, envio,
+          corpo: `Olá${nome ? `, ${nome}` : ''}! Tudo bem?\n\nSegue a cotação ${dados.numero}, de ${rota}, no valor de ${formatMoney(dados.valorTotal)}. A proposta vale por ${dados.validadeDias} dias e o detalhe está no PDF anexado.\n\nSe estiver tudo certo, é só responder este e-mail que eu já reservo o caminhão.` })
+        return
+      }
       if (modo === 'whatsapp') {
         if (!cliente?.celular_whatsapp) {
           setFormError('Esse cliente não tem WhatsApp cadastrado — adicione o número em Cadastros antes de enviar.')
@@ -2408,28 +2465,11 @@ export default function Cotacao() {
     () => new Map(clientes.map((c) => [c.id, c.nome_fantasia ?? c.razao_social ?? ''])),
     [clientes],
   )
-  const clienteWhatsappPorId = useMemo(() => new Map(clientes.map((c) => [c.id, c.celular_whatsapp])), [clientes])
 
-  // Clique em "Enviar WhatsApp" num card da lista: abre a cotação (reaproveita o mesmo cálculo
-  // de composição do formulário) e marca como pendente — o efeito abaixo dispara assim que
-  // custos adicionais e destinos terminarem de carregar.
-  function enviarWhatsAppDaLista(c: CotacaoEnriquecida) {
-    if (!clienteWhatsappPorId.get(c.cliente_id ?? '')) {
-      setListError('Esse cliente não tem WhatsApp cadastrado — adicione o número em Cadastros antes de enviar.')
-      return
-    }
-    setListError(null)
-    abrirEdicao(c)
-    setPendingWhatsAppId(c.id)
-  }
-
-  useEffect(() => {
-    if (!pendingWhatsAppId || editingId !== pendingWhatsAppId) return
-    if (carregandoItens || carregandoDestinos) return
-    setPendingWhatsAppId(null)
-    emitirPdf('whatsapp')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingWhatsAppId, editingId, carregandoItens, carregandoDestinos])
+  const clientePorId = useMemo(() => new Map(clientes.map((c) => [c.id, c])), [clientes])
+  const nomeDoCliente = (c: CotacaoEnriquecida) => c.clienteNome || clienteNomePorId.get(c.cliente_id ?? '') || 'Cliente a confirmar'
+  // Outra tela mexeu (Quadro, Conversas) ou passou um minuto: relê a lista, sem piscar e sem tocar no formulário aberto.
+  useAoVivo(() => { if (!form) void load(true) })
 
   const lista = useMemo(() => {
     const termo = normalizar(busca.trim())
@@ -2439,7 +2479,8 @@ export default function Cotacao() {
       if (c.eh_teste && !mostrarTestes) return false
       if (!termo) return true
       const campos = [
-        c.clienteNome ?? clienteNomePorId.get(c.cliente_id ?? '') ?? '',
+        nomeDoCliente(c),
+        clientePorId.get(c.cliente_id ?? '')?.razao_social ?? '',
         c.cidade_origem ?? '',
         c.uf_origem ?? '',
         c.cidade_destino ?? '',
@@ -2455,72 +2496,30 @@ export default function Cotacao() {
       }
       return false
     })
-  }, [cotacoes, filtro, busca, clienteNomePorId, mostrarTestes])
+  }, [cotacoes, filtro, busca, clientePorId, mostrarTestes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-[20px] font-bold text-[color:var(--rbr-navy-dark)]">
-          Cotações
-        </h1>
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="flex items-center gap-1.5 text-xs font-semibold text-[color:var(--rbr-muted)]">
-            <input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes
-          </label>
-          <input
-            placeholder="Buscar cliente, cidade, NF…"
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            className="border rounded-xl px-3 py-2 text-sm outline-none"
-            style={{ borderColor: 'var(--rbr-border)', minWidth: 220 }}
-          />
-          <select
-            value={filtro}
-            onChange={(e) => setFiltro(e.target.value as StatusCotacao | 'todas')}
-            className="border rounded-xl px-3 py-2 text-sm font-semibold outline-none"
-            style={{ borderColor: 'var(--rbr-border)' }}
-          >
-            {FILTROS.map((f) => (
-              <option key={f.value} value={f.value}>
-                {f.label}
-              </option>
-            ))}
-          </select>
-          {ehGestor && (
-          <button
-            onClick={() => setShowCatalogo((v) => !v)}
-            className="text-sm font-bold px-4 py-2 rounded-xl border"
-            style={{ borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy-dark)' }}
-          >
-            {showCatalogo ? 'Fechar tabela de custos' : 'Tabela de custos'}
-          </button>
-          )}
-          <button
-            onClick={() => (form ? pedirParaFechar() : abrirNovaCotacao())}
-            className="text-sm font-bold px-4 py-2 rounded-xl"
-            style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-          >
-            {form ? 'Fechar formulário' : '+ Nova cotação'}
-          </button>
-        </div>
-      </div>
+      <Cabecalho titulo="Cotações">
+        <input
+          type="search"
+          aria-label="Buscar cotação"
+          placeholder="Cliente, cidade, número ou NF"
+          value={busca}
+          onChange={(e) => setBusca(e.target.value)}
+          className="border rounded-[10px] px-3 py-2 text-[13px] bg-white w-full sm:w-[270px] order-last sm:order-none"
+          style={{ borderColor: 'var(--linha)' }}
+        />
+        <button type="button" onClick={() => (form ? pedirParaFechar() : abrirNovaCotacao())} className="rounded-[10px] px-4 py-2 text-[13px] font-semibold text-white" style={{ background: 'var(--ac)' }}>
+          {form ? 'Fechar formulário' : '+ Nova cotação'}
+        </button>
+      </Cabecalho>
 
       <PainelPendencias modulo="cotacoes" />
 
       {listError && (
         <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
           {listError}
-        </div>
-      )}
-
-      {showCatalogo && ehGestor && (
-        <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
-          <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Tabela de custos adicionais</div>
-          {tiposCusto.length === 0 ? (
-            <div className="text-xs text-[color:var(--rbr-muted)]">Carregando…</div>
-          ) : (
-            <CatalogoCustos tipos={tiposCusto} onSalvo={loadCatalogoCustos} />
-          )}
         </div>
       )}
 
@@ -2603,6 +2602,10 @@ export default function Cotacao() {
               margem={composicao?.margem ?? null}
               piso={margemMin}
             />
+            )}
+            {editingId && (
+              <EnviarCliente cotacaoId={editingId} rascunho={editingStatus === 'rascunho'} aberta={editingStatus === 'rascunho' || editingStatus === 'enviada'} email={clientePorId.get(form.cliente_id)?.email ?? null}
+                temZap={Boolean(clientePorId.get(form.cliente_id)?.celular_whatsapp)} ocupado={saving || emitindoPdf} onEmail={() => void emitirPdf('email')} onZap={() => void emitirPdf('whatsapp')} onPdf={() => void emitirPdf('baixar')} onMarcar={() => void enviar()} />
             )}
             {editingId && (() => {
               const c = (cotacoes ?? []).find((x) => x.id === editingId)
@@ -2815,7 +2818,7 @@ export default function Cotacao() {
                       className="text-xs font-bold px-3 py-1.5 rounded-lg border"
                       style={
                         novoClienteTipo === t
-                          ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' }
+                          ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' }
                           : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }
                       }
                     >
@@ -2835,16 +2838,13 @@ export default function Cotacao() {
                     placeholder={novoClienteTipo === 'PF' ? 'CPF *' : 'CNPJ *'}
                     value={novoClienteCnpj}
                     onChange={(e) => setNovoClienteCnpj(e.target.value)}
-                    onBlur={async () => {
-                      if (novoClienteTipo !== 'PJ') return
-                      const r = await consultarCnpj(novoClienteCnpj)
-                      if (!r.dados) return
-                      setNovoClienteDados(r.dados)
-                      setNovoClienteRazao((v) => v.trim() || r.dados?.razao_social || '')
-                    }}
+                    onBlur={() => { if (novoClienteTipo === 'PJ') void puxarReceita(novoClienteCnpj) }}
                     className={inputClass}
                     style={{ ...inputStyle, background: '#fff' }}
                   />
+                  {([['nome', 'Nome do contato', 'text'], ['whatsapp', 'WhatsApp', 'tel'], ['email', 'E-mail para a proposta', 'email']] as const).map(([k, dica, tipo]) => (
+                    <input key={k} type={tipo} placeholder={dica} aria-label={dica} value={novoClienteContato[k]} onChange={(e) => setNovoClienteContato((c) => ({ ...c, [k]: e.target.value }))} className={inputClass} style={{ ...inputStyle, background: '#fff' }} />
+                  ))}
                 </div>
                 <button
                   type="button"
@@ -2856,7 +2856,7 @@ export default function Cotacao() {
                   {criandoCliente ? 'Criando…' : 'Criar cliente'}
                 </button>
                 <div className="text-[11px] text-[color:var(--rbr-muted)]">
-                  Cadastro rápido — ao digitar o CNPJ, razão social, IE e endereço vêm da Receita automaticamente.
+                  {novoClienteDados ? `Receita: ${[novoClienteDados.logradouro, novoClienteDados.cidade && `${novoClienteDados.cidade}/${novoClienteDados.uf ?? ''}`, novoClienteDados.inscricao_estadual && `IE ${novoClienteDados.inscricao_estadual}`].filter(Boolean).join(' · ')}. Confira o contato e crie.` : 'Com o CNPJ, razão social, inscrição estadual e endereço vêm da Receita. Você só confere o contato.'}
                 </div>
               </div>
             )}
@@ -3083,7 +3083,7 @@ export default function Cotacao() {
                 className="text-xs font-bold px-3 py-1.5 rounded-full border flex items-center gap-1.5"
                 style={
                   abaCotacao === k
-                    ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' }
+                    ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' }
                     : { background: '#fff', color: 'var(--rbr-navy-dark)', borderColor: 'var(--rbr-border)' }
                 }
               >
@@ -4683,40 +4683,6 @@ export default function Cotacao() {
               {saving ? 'Salvando…' : editingId ? 'Salvar alterações' : 'Criar cotação'}
             </button>
 
-            {editingId && (
-              <button
-                onClick={() => emitirPdf('baixar')}
-                disabled={saving || emitindoPdf}
-                className="text-sm font-bold px-4 py-2 rounded-xl border disabled:opacity-60"
-                style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }}
-              >
-                {emitindoPdf ? 'Gerando PDF…' : 'Emitir cotação (PDF)'}
-              </button>
-            )}
-
-            {editingId && editingStatus !== 'convertida' && editingStatus !== 'perdida' && (
-              <button
-                onClick={() => emitirPdf('whatsapp')}
-                disabled={saving || emitindoPdf}
-                title={form.cliente_id && !clienteWhatsappPorId.get(form.cliente_id) ? 'Cliente sem WhatsApp cadastrado' : undefined}
-                className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-60"
-                style={{ background: '#1FA855', color: '#fff' }}
-              >
-                {emitindoPdf ? 'Gerando…' : 'Enviar por WhatsApp'}
-              </button>
-            )}
-
-            {editingId && editingStatus === 'rascunho' && (
-              <button
-                onClick={enviar}
-                disabled={saving}
-                className="text-sm font-bold px-4 py-2 rounded-xl disabled:opacity-60"
-                style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-              >
-                Enviar cotação
-              </button>
-            )}
-
             {editingId && (editingStatus === 'rascunho' || editingStatus === 'enviada') && (
               <button
                 onClick={abrirConfirmacaoConversao}
@@ -4829,103 +4795,27 @@ export default function Cotacao() {
 
       {loading && <div className="text-sm text-[color:var(--rbr-muted)] py-6 text-center">Carregando…</div>}
 
-      {!loading && lista.length === 0 && (
-        <div className="text-sm text-[color:var(--rbr-muted)] bg-white border rounded-[20px] p-[18px]" style={cardStyle}>
-          Nenhuma cotação encontrada para esse filtro.
+      {!loading && (
+        <div className="flex gap-1.5 flex-wrap items-center" role="group" aria-label="Situação">
+          {FILTROS.map((f) => {
+            const on = filtro === f.value
+            const n = (cotacoes ?? []).filter((c) => (f.value === 'todas' || c.status === f.value) && (mostrarTestes || !c.eh_teste)).length
+            return <button key={f.value} type="button" aria-pressed={on} onClick={() => setFiltro(f.value)} className="rounded-full px-3 py-1.5 text-[13px] font-semibold border" style={on ? { background: 'var(--ac-suave)', borderColor: 'var(--ac)', color: 'var(--ac-texto)' } : { background: '#fff', borderColor: 'var(--linha)', color: 'var(--tinta)' }}>{f.label} <span className="font-normal" style={{ color: 'var(--mudo)' }}>{n}</span></button>
+          })}
         </div>
       )}
+      {!loading && (
+        <section className="bg-white rounded-[14px] border overflow-hidden" style={{ borderColor: 'var(--linha)' }} aria-label="Lista de cotações">
+          {lista.length === 0 && <p className="p-6 text-center text-[14px]" style={{ color: 'var(--mudo)' }}>{busca ? `Nada encontrado para "${busca}".` : 'Nenhuma cotação aqui.'}{busca && filtro !== 'todas' && <> <button type="button" onClick={() => setFiltro('todas')} className="underline" style={{ color: 'var(--ac-texto)' }}>Buscar em todas</button></>}</p>}
+          <ul>{lista.map((c, k) => <li key={c.id} style={{ borderTop: k ? '1px solid var(--linha)' : undefined }}><LinhaCotacao c={c} cliente={nomeDoCliente(c)} gestor={ehGestor} margemMin={margemMin} onAbrir={() => abrirEdicao(c)} /></li>)}</ul>
+        </section>
+      )}
+      {!loading && <label className="flex items-center gap-1.5 text-[12px] self-start" style={{ color: 'var(--mudo)' }}><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar cotações de teste</label>}
 
-      <div className="flex flex-col gap-3">
-        {!loading &&
-          lista.map((c) => {
-            const margemC = ehGestor ? margemBadge(c.margem_ajustada, margemMin) : qualidadeBadge(c.margem_ajustada)
-            const temWhatsapp = Boolean(clienteWhatsappPorId.get(c.cliente_id ?? ''))
-            const enviandoEsta = pendingWhatsAppId === c.id
-            return (
-              <div
-                key={c.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => abrirEdicao(c)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    abrirEdicao(c)
-                  }
-                }}
-                className="w-full text-left bg-white border rounded-[20px] p-[18px] cursor-pointer"
-                style={cardStyle}
-              >
-                <div className="flex items-center justify-between mb-2.5 gap-3 flex-wrap">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span
-                      className="text-[12px] font-semibold px-2.5 py-0.5 rounded-full"
-                      style={statusSelo(c.status)}
-                    >
-                      {STATUS_COTACAO_LABEL[c.status]}
-                    </span>
-                    <span
-                      className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
-                      style={{ background: margemC.bg, color: margemC.color }}
-                    >
-                      {ehGestor ? 'margem ' : 'preço '}{margemC.label}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-sm font-bold">{formatMoney(c.valor_total)}</span>
-                    <IconChevronRight width={16} height={16} style={{ color: 'var(--rbr-muted)' }} />
-                  </div>
-                </div>
-                <div className="text-[15px] font-bold mb-1"><span className="font-mono text-[12px] font-extrabold mr-1.5" style={{ color: 'var(--rbr-navy)' }}>{numeroServico(c.numero_servico)}</span>{tituloRota(c)}</div>
-                <div className="text-xs text-[color:var(--rbr-muted)]">
-                  {c.clienteNome ?? 'Cliente a confirmar'} · criada em {formatDateTime(c.created_at)}
-                </div>
-                {(c.status === 'rascunho' || c.status === 'enviada') &&
-                  (() => {
-                    // E12: proposta aberta passou da validade (criada + validade_dias).
-                    const venceu = diasVencida(new Date(c.created_at).getTime() + Number(c.validade_dias ?? 5) * 86_400_000, Date.now())
-                    return venceu > 0 ? (
-                      <div className="text-xs font-bold mt-1" style={{ color: '#8A5A00' }}>
-                        Validade vencida há {venceu} {venceu === 1 ? 'dia' : 'dias'}: confirme o preço antes de enviar de novo.
-                      </div>
-                    ) : null
-                  })()}
-                {c.valor_frete_motorista != null && (
-                  <div className="text-xs text-[color:var(--rbr-muted)] mt-1 tabular-nums">
-                    Motorista {formatMoney(c.valor_total_motorista ?? c.valor_frete_motorista)} · pedágio {formatMoney(c.pedagio ?? 0)}
-                    {c.custos_adicionais_total > 0 && <> · adicionais {formatMoney(c.custos_adicionais_total)}</>} · lucro{' '}
-                    {formatMoney(c.lucro_rbr)}
-                  </div>
-                )}
-                {c.status === 'perdida' && c.motivo_perda && (
-                  <div className="text-xs mt-1" style={{ color: 'var(--rbr-danger)' }}>
-                    Perdida: {MOTIVO_PERDA_LABEL[c.motivo_perda] ?? c.motivo_perda}
-                    {c.motivo_perda_detalhe ? ` — ${c.motivo_perda_detalhe}` : ''}
-                  </div>
-                )}
-                {/* Convertida ou perdida não se envia mais ao cliente (achado 21 do Muse). */}
-                {(c.status === 'rascunho' || c.status === 'enviada') && (
-                <div className="mt-2.5 pt-2.5 border-t flex justify-end items-center gap-2 flex-wrap" style={{ borderColor: 'var(--rbr-border)' }}>
-                  <BotaoLinkAceite cotacaoId={c.id} />
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation()
-                      enviarWhatsAppDaLista(c)
-                    }}
-                    disabled={!temWhatsapp || enviandoEsta}
-                    title={temWhatsapp ? undefined : 'Cliente sem WhatsApp cadastrado'}
-                    className="text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50"
-                    style={{ background: '#1FA855', color: '#fff' }}
-                  >
-                    {enviandoEsta ? 'Preparando…' : 'Enviar WhatsApp'}
-                  </button>
-                </div>
-                )}
-              </div>
-            )
-          })}
-      </div>
-
+      {proposta && editingId && (
+        <JanelaProposta titulo="Enviar proposta por e-mail" p={proposta} aviso={(m) => mostrarToast(m)} onFechar={() => setProposta(null)}
+          onEnviado={() => { setProposta(null); if (editingStatus === 'rascunho') void enviar('Proposta enviada por e-mail. A resposta chega em Conversas.'); else setSuccessMsg('Proposta enviada de novo. A resposta chega em Conversas.') }} />
+      )}
       {confirmarConv && form && (
         <ConfirmarConversaoModal
           resumo={resumoConversao()}

@@ -20,7 +20,7 @@ export default function Conformidade() {
   const aba = (ABAS.some((a) => a.id === params.get('aba')) ? params.get('aba') : ABAS[0].id) as Aba
   return (
     <div className="flex flex-col gap-4">
-      <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Conformidade</h1>
+      <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Conformidade</h1>
       <PainelConformidade />
       <nav className="-mx-1 overflow-x-auto">
         <div className="flex gap-1 px-1 border-b min-w-max" style={{ borderColor: 'var(--rbr-border)' }}>

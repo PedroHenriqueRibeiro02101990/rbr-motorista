@@ -1,7 +1,7 @@
 // Prévia sem login (build com VITE_DEMO=true): troca o fetch do Supabase por dados inventados e abre uma sessão de mentira.
 // Nada sai do navegador: o endereço do "banco" é demo.invalid e as chaves são falsas.
 import { supabase } from '@rbr/shared/supabaseClient'
-import { aoGravar, FUNCOES, FX, RPC, USER } from './dadosDemo'
+import { aoGravar, criar, FUNCOES, FX, reboque, RPC, USER } from './dadosDemo'
 
 const SESSAO_FALSA = () => {
   const exp = Math.floor(Date.now() / 1000) + 86400
@@ -33,12 +33,16 @@ export async function ativarDemo(): Promise<void> {
     const cab = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined))
     if (url.pathname.startsWith('/auth/v1/user')) return resp(s.user)
     if (url.pathname.startsWith('/auth/v1/')) return resp({ access_token: s.jwt, refresh_token: 'r', expires_in: 86400, expires_at: s.exp, token_type: 'bearer', user: s.user })
+    if (url.pathname.startsWith('/storage/v1/')) return resp(url.pathname.includes('/sign/') ? [] : { Key: 'demo', path: 'demo' })
     if (url.pathname.startsWith('/rest/v1/rpc/')) { const f = (RPC as Record<string, (a: unknown) => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f(JSON.parse(String(init?.body ?? '{}'))) : null) }
     if (url.pathname.startsWith('/functions/v1/')) { const f = (FUNCOES as Record<string, (a: unknown) => unknown>)[url.pathname.split('/').pop() ?? '']; return resp(f ? f(JSON.parse(String(init?.body ?? '{}'))) : {}) }
     if (url.pathname.startsWith('/rest/v1/')) {
       if (metodo !== 'GET' && metodo !== 'HEAD') {
         // Gravar: muda só a memória da aba, para o cartão andar no Quadro; recarregar a página volta tudo.
+        const tabela = url.pathname.split('/').pop() ?? ''
         const id = (url.searchParams.get('id') ?? '').replace(/^eq\./, '')
+        if (metodo === 'POST' && ['clientes', 'cotacoes'].includes(tabela)) { const nova = criar(tabela, JSON.parse(String(init?.body ?? '{}'))); return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(nova, 201) : resp([nova], 201) }
+        if (tabela === 'operacao_reboques') { reboque(metodo, String(url.searchParams.get('operacao_id') ?? '').replace(/^eq\./, ''), init?.body ? JSON.parse(String(init.body)) : null); return resp([], 201) }
         const alvo = ((FX as Record<string, Record<string, unknown>[]>)[url.pathname.split('/').pop() ?? ''] ?? []).find((l) => id && l.id === id)
         if (metodo === 'PATCH' && alvo) { Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() }); aoGravar(url.pathname.split('/').pop() ?? '', alvo) }
         return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(alvo ?? {}) : resp(alvo ? [alvo] : [], 201)

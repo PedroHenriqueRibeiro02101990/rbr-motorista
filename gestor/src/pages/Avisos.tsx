@@ -52,21 +52,21 @@ export default function Avisos() {
     <div className="flex flex-col gap-4 max-w-[920px]">
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Central de avisos</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Central de avisos</h1>
+          <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
             Tudo o que pede uma ação, com o caminho para resolver.
           </div>
         </div>
         {naoLidos > 0 && <Botao onClick={() => void marcar(null)}>Marcar todos como lidos</Botao>}
       </div>
-      <div className="flex p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }} role="group" aria-label="Avisos">
+      <div className="flex p-1 rounded-xl self-start" style={{ background: '#eceef2' }} role="group" aria-label="Avisos">
         {(
           [
             ['pendentes', `Pendentes · ${naoLidos}`],
             ['resolvidas', 'Resolvidas'],
           ] as const
         ).map(([v, l]) => (
-          <button key={v} type="button" onClick={() => setAba(v)} aria-pressed={aba === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={aba === v ? { background: 'var(--rbr-navy)', color: '#fff' } : { color: '#4a5275' }}>
+          <button key={v} type="button" onClick={() => setAba(v)} aria-pressed={aba === v} className="text-[13px] font-bold px-4 py-1.5 rounded-lg" style={aba === v ? { background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 3px rgba(31,36,48,.14)' } : { color: 'var(--mudo)' }}>
             {l}
           </button>
         ))}

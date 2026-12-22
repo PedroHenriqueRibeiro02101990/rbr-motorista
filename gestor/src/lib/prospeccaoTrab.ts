@@ -21,8 +21,36 @@ export const RESULTADOS_LIGACAO: readonly { valor: Resultado; rotulo: string }[]
   { valor: 'ligar_depois', rotulo: 'Ligar depois' },
   { valor: 'sem_interesse', rotulo: 'Sem interesse' },
   { valor: 'telefone_errado', rotulo: 'Telefone errado' },
-  { valor: 'nao_contatar', rotulo: 'Pediu para não ser contatado' },
 ]
+export const NAO_CONTATAR = 'Pediu para não ser mais contatado'
+/** Por que não quis. "Não ser mais contatado" é o único que tira a empresa da fila para sempre (LGPD). */
+export const MOTIVOS_SEM_INTERESSE = ['Já tem transportadora fixa', 'Quem contrata é o cliente dela', 'Só carga fracionada', 'Achou caro', 'Não tem carga agora', NAO_CONTATAR] as const
+export const MAX_TENTATIVAS = 4
+
+/** Contato da empresa: o da base, com o que o vendedor corrigiu por cima e sem os números marcados como errados. */
+export type Contato = { nome: string | null; cargo: string | null; info: string | null; telefone: string | null; whatsapp: string | null; email: string | null; outros: string[]; errados: string[] }
+export const comContato = (i: ItemTrab, c: Contato | null): ItemTrab => (c ? { ...i, telefone: c.telefone, whatsapp: c.whatsapp, email: c.email } : i)
+
+export type EscolhaResultado = 'atendeu' | 'sem_resposta' | 'ligar_depois' | 'sem_interesse' | 'telefone_errado' | 'virou_lead'
+/** O que falta para salvar o resultado; null = pode salvar. */
+export function faltaNoResultado(r: EscolhaResultado | null, nota: string, motivo: string | null): string | null {
+  if (!r) return 'Marque como foi para seguir.'
+  if (r === 'atendeu' && nota.trim().length < 3) return 'Escreva em uma linha o que conversaram.'
+  if (r === 'sem_interesse' && !motivo && nota.trim().length < 3) return 'Marque o motivo ou escreva.'
+  return null
+}
+/** O que o sistema faz sozinho depois de cada resultado, em palavras de quem usa. */
+export function oQueAcontece(r: EscolhaResultado, x: { tentativas: number; motivo: string | null; seguinte: string | null; temEmail: boolean }): string {
+  const n = x.tentativas + 1
+  switch (r) {
+    case 'atendeu': return 'A empresa sai da Prospecção e passa para Conversas, com este histórico.'
+    case 'sem_resposta': return n >= MAX_TENTATIVAS ? `Foi a ${n}ª tentativa. A empresa descansa 30 dias e depois volta para a fila.` : `Tentativa ${n} de ${MAX_TENTATIVAS}. O sistema já marca para ligar de novo em 2 dias: ela aparece no Início e no começo do seu dia.${x.temEmail ? ' Enquanto isso, vale mandar um e-mail.' : ''}`
+    case 'ligar_depois': return 'No dia, a empresa aparece no Início e no começo do seu dia.'
+    case 'sem_interesse': return x.motivo === NAO_CONTATAR ? 'A empresa e os contatos dela saem da fila para sempre (LGPD).' : 'Sai da sua lista e ninguém liga por 6 meses. Depois volta para a fila com o motivo anotado.'
+    case 'telefone_errado': return x.seguinte ? `Este número não aparece mais. Você continua nesta empresa com ${x.seguinte}.` : 'Este número não aparece mais. A pesquisa automática procura outro e a empresa volta para a fila quando achar.'
+    case 'virou_lead': return 'Abre a cotação já com o cadastro da Receita. Você só confere e completa.'
+  }
+}
 
 export const soDigitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
@@ -72,18 +100,21 @@ export function textoRetorno(i: { status: string; retornar_em?: string | null },
 }
 
 /** Um passo do trabalho em sequência: a empresa e por que ela veio agora. */
-export type PassoDia = { item: ItemTrab; minha: boolean; motivo: string; tipo: 'retorno' | 'reservada' | 'nova' }
+export type PassoDia = { item: ItemTrab; minha: boolean; motivo: string; tipo: 'pendente' | 'retorno' | 'reservada' | 'nova' }
 
 /**
  * A ordem em que o sistema entrega os leads: 1) retorno marcado que chegou a hora (o mais atrasado primeiro);
  * 2) empresa já reservada para a pessoa e ainda sem contato; 3) a melhor nota livre da fila. `pulados` são os que a pessoa pulou nesta rodada.
  * Já contatadas sem retorno marcado não voltam aqui: ficam no Quadro, em "Em conversa".
  */
-export function ordemDoDia(f: Pick<FilaTrab, 'minhas' | 'livres'>, pulados: ReadonlySet<string>, agora: Date): PassoDia[] {
+export function ordemDoDia(f: Pick<FilaTrab, 'minhas' | 'livres'>, pulados: ReadonlySet<string>, agora: Date, pendente?: string | null): PassoDia[] {
   const nota = (a: ItemTrab, b: ItemTrab) => (b.nota ?? -1) - (a.nota ?? -1)
   const nv = (i: ItemTrab) => (i.nota == null ? '' : ` (nota ${(i.nota / 10).toFixed(1).replace('.', ',')})`)
   const minhas = f.minhas.filter((i) => !pulados.has(i.cnpj))
   const deMinhas = new Set(f.minhas.map((i) => i.cnpj))
+  // ligou ou mandou mensagem e não disse como foi: esta vem antes de qualquer outra
+  const falta = f.minhas.find((i) => i.cnpj === pendente)
+  if (falta) return [{ item: falta, minha: true, tipo: 'pendente', motivo: 'Falta dizer como foi o contato' }, ...ordemDoDia({ ...f, minhas: f.minhas.filter((i) => i !== falta) }, pulados, agora)]
   return [
     ...minhas.filter((i) => retornoVencido(i, agora)).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
       .map((item): PassoDia => ({ item, minha: true, tipo: 'retorno', motivo: textoRetorno(item, agora)!.texto })),

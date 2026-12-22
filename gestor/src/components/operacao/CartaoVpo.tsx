@@ -384,7 +384,7 @@ function CartaoVpoAtivo({ operacaoId, ehTeste, placa, onMudou, demo, onSimulacao
   // Aba da demonstração: duas colunas de altura igual. Esquerda = tabela "o que enviamos" + dados editáveis recolhidos;
   // direita = ações, resultado e rodapé. Mesmos botões, mesmas travas e mesmas chamadas do formato comum.
   if (demo && tabela) {
-    const titulo = 'text-[13px] font-extrabold uppercase tracking-wide text-[#8F6A2A] m-0'
+    const titulo = 'text-[13px] font-extrabold uppercase tracking-wide text-[color:var(--tinta)] m-0'
     const linha = { borderColor: 'var(--rbr-border, #e5e7eb)' }
     return (
       <>

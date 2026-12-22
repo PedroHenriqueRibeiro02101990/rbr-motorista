@@ -111,8 +111,8 @@ export default function SaudeFiscal() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Saúde fiscal</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>Os robôs vigiam a esteira. Verde quer dizer que nada precisa de você.</div>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Saúde fiscal</h1>
+          <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>Os robôs vigiam a esteira. Verde quer dizer que nada precisa de você.</div>
         </div>
         <Botao onClick={() => void verificarAgora()} disabled={verificando}>
           {verificando ? 'Verificando…' : 'Verificar agora'}

@@ -4,6 +4,7 @@ import type { ItemTrab } from '../../lib/prospeccaoTrab'
 import { ETAPAS_MINHAS, aberta, etapaDe, proximoPasso, ultimoContato, type EtapaMinha, type ItemMeu, type NumerosMeus } from '../../lib/radarVendedor'
 import { lerMinhas } from '../../lib/radarVendedorDb'
 import { AC, AC_TEXTO, LINHA, MUDO, TINTA, campo, notaTxt } from './estilo'
+import { useAoVivo } from '../../lib/aoVivo'
 import Ficha from './Ficha'
 
 const semAcento = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -22,6 +23,7 @@ export default function Minhas({ gestor, empresa, onRadar }: { gestor: boolean; 
     try { setD(await lerMinhas(todos)); setErro('') } catch (e) { setErro(e instanceof Error ? e.message : 'Não consegui ler as empresas.') }
   }, [todos])
   useEffect(() => { void ler() }, [ler])
+  useAoVivo(() => void ler())
   useEffect(() => { if (!msg) return; const t = setTimeout(() => setMsg(''), 4000); return () => clearTimeout(t) }, [msg])
   const achada = d?.itens.find((i) => i.cnpj === sel)
   // o link era de uma empresa de outra pessoa: o gestor abre na lista de todos
@@ -31,8 +33,8 @@ export default function Minhas({ gestor, empresa, onRadar }: { gestor: boolean; 
   const agora = new Date()
   const busca = semAcento(q.trim())
   const conta = (e: EtapaMinha) => d.itens.filter((i) => etapaDe(i) === e).length
-  // sem etapa escolhida, as encerradas ficam de fora: a lista é do que ainda dá trabalho
-  const itens = d.itens.filter((i) => (busca || (etapa ? etapaDe(i) === etapa : etapaDe(i) !== 'encerrada')) && (!busca || semAcento([i.empresa, i.municipio, i.segmento, i.responsavel_nome].join(' ')).includes(busca)))
+  // sem etapa escolhida, ficam de fora as encerradas e as que já falaram com a gente (essas seguem em Conversas)
+  const itens = d.itens.filter((i) => (busca || (etapa ? etapaDe(i) === etapa : !['encerrada', 'conversa'].includes(etapaDe(i)))) && (!busca || semAcento([i.empresa, i.municipio, i.segmento, i.responsavel_nome].join(' ')).includes(busca)))
   const ordem = (i: ItemMeu) => (i.status === 'ligar_depois' && i.retornar_em && Date.parse(i.retornar_em) <= agora.getTime() ? 0 : 1 + ETAPAS_MINHAS.findIndex((e) => e.id === etapaDe(i)))
   itens.sort((a, b) => ordem(a) - ordem(b) || (b.nota ?? -1) - (a.nota ?? -1))
   const numeros: [number, string][] = [[d.numeros.hoje, 'contatos hoje'], [d.numeros.contatos, 'contatos em 7 dias'], [d.numeros.conversas, 'conversas em 7 dias'], [d.numeros.leads, 'viraram lead em 7 dias']]
@@ -43,7 +45,8 @@ export default function Minhas({ gestor, empresa, onRadar }: { gestor: boolean; 
         {numeros.map(([n, t], k) => <div key={t} className={`px-5 py-4 ${k % 2 ? 'border-l' : ''} ${k === 2 ? 'lg:border-l' : ''} ${k > 1 ? 'border-t lg:border-t-0' : ''}`} style={{ borderColor: LINHA }}><b className="block text-[28px] leading-none tabular-nums" style={{ fontFamily: 'Archivo, sans-serif' }}>{n}</b><span className="text-[13px]" style={{ color: MUDO }}>{t}</span></div>)}
       </section>
       <div className="flex gap-1.5 flex-wrap items-center">
-        {ETAPAS_MINHAS.map((e) => { const on = etapa === e.id && !busca; return (
+        {ETAPAS_MINHAS.map((e) => { if (e.id === 'conversa') return <Link key={e.id} to="/conversas?ver=clientes" className="rounded-full px-3 py-1.5 text-[13px] font-semibold border bg-white flex items-center gap-2" style={{ borderColor: LINHA, color: TINTA }}><i aria-hidden className="w-2 h-2 rounded-full" style={{ background: e.cor }} />{e.nome} <span className="font-normal" style={{ color: MUDO }}>{conta(e.id)} em Conversas ›</span></Link>
+          const on = etapa === e.id && !busca; return (
           <button key={e.id} type="button" aria-pressed={on} onClick={() => { setQ(''); setEtapa(on ? null : e.id) }} className="rounded-full px-3 py-1.5 text-[13px] font-semibold border flex items-center gap-2" style={on ? { background: 'var(--ac-suave)', borderColor: AC, color: AC_TEXTO } : { background: '#fff', borderColor: LINHA, color: TINTA }}>
             <i aria-hidden className="w-2 h-2 rounded-full" style={{ background: e.cor }} />{e.nome} <span className="font-normal" style={{ color: MUDO }}>{conta(e.id)}</span></button>) })}
         <span className="flex items-center gap-3 flex-wrap w-full sm:w-auto sm:ml-auto">

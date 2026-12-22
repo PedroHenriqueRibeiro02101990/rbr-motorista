@@ -67,16 +67,16 @@ export type ItemMeu = Omit<ItemTrab, 'status'> & {
   meu: boolean; lead_id: string | null; ultimo_canal: string | null; ultimo_em: string | null
 }
 export type NumerosMeus = { hoje: number; contatos: number; conversas: number; leads: number }
-export type EtapaMinha = 'comecar' | 'voltar' | 'conversa' | 'lead' | 'encerrada'
+export type EtapaMinha = 'comecar' | 'voltar' | 'esperando' | 'conversa' | 'lead' | 'encerrada'
 export const ETAPAS_MINHAS: readonly { id: EtapaMinha; nome: string; cor: string }[] = [
-  { id: 'comecar', nome: 'Para começar', cor: '#8b93a3' }, { id: 'voltar', nome: 'Voltar a falar', cor: '#c47f12' }, { id: 'conversa', nome: 'Em conversa', cor: 'var(--ac)' },
+  { id: 'comecar', nome: 'Para começar', cor: '#8b93a3' }, { id: 'voltar', nome: 'Voltar a falar', cor: '#c47f12' }, { id: 'esperando', nome: 'Esperando resposta', cor: '#7a86c9' }, { id: 'conversa', nome: 'Em conversa', cor: 'var(--ac)' },
   { id: 'lead', nome: 'Virou lead', cor: '#1f8a5b' }, { id: 'encerrada', nome: 'Encerrada', cor: '#c4c9d2' },
 ]
 export function etapaDe(i: Pick<ItemMeu, 'status' | 'tentativas'>): EtapaMinha {
   if (i.status === 'virou_lead') return 'lead'
   if (i.status === 'ligar_depois') return 'voltar'
   if (i.status === 'atendeu') return 'conversa'
-  if (i.status === 'reservada') return i.tentativas ? 'conversa' : 'comecar'
+  if (i.status === 'reservada') return i.tentativas ? 'esperando' : 'comecar'
   return 'encerrada'
 }
 export const aberta = (i: Pick<ItemMeu, 'status'>) => i.status === 'reservada' || i.status === 'atendeu' || i.status === 'ligar_depois'

@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { atalhosRetorno, canalSugerido, formatarTelefone, linkLigar, linkWhatsapp, type Conversa, type ItemTrab, type PassoDia } from '../../lib/prospeccaoTrab'
 import { registrar } from '../../lib/prospeccaoTrabDb'
 import { AC, AC_TEXTO, LINHA, MSG_WA, MUDO, TINTA, campo, notaTxt } from './estilo'
-import { ConversaSugestao, ResultadoLigacao } from './pecas'
+import { CartaoContato, ConversaSugestao, ResultadoLigacao, useContato } from './pecas'
 
 // Prospecção em sequência (pedido do Pedro, 22/12): a pessoa clica em Começar e o sistema entrega um lead por vez, já na melhor ordem.
 // A ordem é a de ordemDoDia (lib/prospeccaoTrab.ts); reservar e registrar continuam sendo decisão do banco.
@@ -18,7 +18,7 @@ function Nota({ n, tamanho = 64 }: { n: number | null; tamanho?: number }) {
   )
 }
 function Motivo({ p }: { p: PassoDia }) {
-  const retorno = p.tipo === 'retorno'
+  const retorno = p.tipo === 'retorno' || p.tipo === 'pendente'
   return <span className="inline-block text-[12px] font-semibold rounded-full px-2.5 py-1" style={retorno ? { background: '#fbe9e9', color: '#9a2a2a' } : { background: 'var(--ac-suave)', color: AC_TEXTO }}>{p.motivo}</span>
 }
 
@@ -72,9 +72,9 @@ export function ProximoLead({ ordem, feitos, buscando, onComecar, onAbrir }: { o
 type Canal = 'ligacao' | 'whatsapp' | 'email'
 const CANAIS: { v: Canal; t: string }[] = [{ v: 'ligacao', t: 'Ligar' }, { v: 'whatsapp', t: 'WhatsApp' }, { v: 'email', t: 'E-mail' }]
 
-function Passo({ n, t, lado, children }: { n: number; t: string; lado?: React.ReactNode; children: React.ReactNode }) {
+function Passo({ n, t, lado, alvo, children }: { n: number; t: string; lado?: React.ReactNode; alvo?: React.Ref<HTMLElement>; children: React.ReactNode }) {
   return (
-    <section className="bg-white rounded-[16px] border p-4 md:p-5" style={{ borderColor: LINHA }}>
+    <section ref={alvo} className="bg-white rounded-[16px] border p-4 md:p-5 scroll-mb-16" style={{ borderColor: LINHA }}>
       <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
       <h3 className="flex items-center gap-2.5 text-[16px] font-bold" style={TITULO}>
         <span className="w-6 h-6 rounded-full grid place-items-center text-[12px]" style={{ background: 'var(--ac-suave)', color: AC_TEXTO }}>{n}</span>{t}
@@ -86,8 +86,13 @@ function Passo({ n, t, lado, children }: { n: number; t: string; lado?: React.Re
 }
 
 /** Trabalhando: um lead na tela inteira. 1) fale, 2) diga como foi; o próximo abre sozinho. Use `key` com o CNPJ para zerar a cada lead. */
-export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPular, onParar }: { p: PassoDia; feitos: number; buscando: boolean; horarioOk: boolean; aviso: (m: string) => void; onFeito: () => void; onPular: () => void; onParar: () => void }) {
-  const i = p.item
+export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFalou, onFeito, onPular, onParar }: { p: PassoDia; feitos: number; buscando: boolean; horarioOk: boolean; aviso: (m: string) => void; onFalou: (falou: boolean) => void; onFeito: () => void; onPular: () => void; onParar: () => void }) {
+  const { item: i, contato, setContato } = useContato(p.item)
+  // clicou em Ligar ou abriu o WhatsApp: sem o resultado não segue para o próximo
+  const [falou, setFalou] = useState(p.tipo === 'pendente')
+  const [soEmail, setSoEmail] = useState(false) // já anotou "não atendeu" e escolheu mandar o e-mail
+  const passo2 = useRef<HTMLElement>(null)
+  const marcar = (v: boolean) => { setFalou(v); onFalou(v); if (v) setTimeout(() => passo2.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), 60) }
   const melhor = canalSugerido(i, horarioOk)
   const [canal, setCanal] = useState<Canal>(melhor)
   const [conversa, setConversa] = useState<Conversa>({ mensagens: [], sugestao: null })
@@ -97,7 +102,6 @@ export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPu
   const [ocupado, setOcupado] = useState(false)
   const tel = i.telefone ?? i.whatsapp
   const ligar = linkLigar(tel), zap = linkWhatsapp(i.whatsapp ?? i.telefone, textoZap)
-  const site = i.site ? (/^https?:\/\//.test(i.site) ? i.site : `https://${i.site}`) : null
   const btn = 'rounded-[12px] px-5 py-3 text-[15px] font-semibold text-center disabled:opacity-50'
   const travado = ocupado || buscando
 
@@ -111,7 +115,8 @@ export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPu
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[14px] font-semibold" role="status">Lead {feitos + 1} <span className="font-normal" style={{ color: MUDO }}>· {feitos} {feitos === 1 ? 'feito' : 'feitos'} nesta rodada</span></span>
         <span className="ml-auto flex gap-2">
-          {!mandou && <button type="button" disabled={travado} onClick={onPular} className="rounded-[10px] px-3.5 py-2 text-[13px] font-semibold border bg-white disabled:opacity-50" style={{ borderColor: LINHA }}>Pular este</button>}
+          {soEmail && !mandou ? <button type="button" disabled={travado} onClick={onFeito} className="rounded-[10px] px-3.5 py-2 text-[13px] font-semibold border bg-white disabled:opacity-50" style={{ borderColor: LINHA }}>Abrir o próximo sem e-mail</button>
+            : !mandou && !falou && <button type="button" disabled={travado} onClick={onPular} className="rounded-[10px] px-3.5 py-2 text-[13px] font-semibold border bg-white disabled:opacity-50" style={{ borderColor: LINHA }}>Pular este</button>}
           <button type="button" onClick={onParar} className="rounded-[10px] px-3.5 py-2 text-[13px] font-semibold border bg-white" style={{ borderColor: LINHA }}>Parar</button>
         </span>
       </div>
@@ -137,7 +142,7 @@ export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPu
               <p className="text-[13px] mt-2.5" style={{ color: MUDO }}>No dia, ela volta sozinha para o começo da sua fila. Ao escolher, o próximo lead abre.</p>
             </Passo>
           ) : (<>
-            <Passo n={1} t="Fale com a empresa" lado={
+            <Passo n={1} t={soEmail ? 'Mande o e-mail' : 'Fale com a empresa'} lado={soEmail ? undefined :
               <div className="inline-flex rounded-[12px] p-1 max-w-full" style={{ background: '#f0f2f5' }} role="group" aria-label="Como falar">
                 {CANAIS.map(({ v, t }) => <button key={v} type="button" aria-pressed={canal === v} onClick={() => setCanal(v)} className="rounded-[9px] px-4 md:px-5 py-2 text-[14px] font-semibold" style={canal === v ? { background: '#fff', color: AC_TEXTO, boxShadow: '0 1px 3px rgba(31,36,48,.14)' } : { color: MUDO }}>{t}</button>)}
               </div>
@@ -146,7 +151,7 @@ export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPu
                 {!horarioOk && <p className="text-[13px] mb-2 font-semibold" style={{ color: '#8a5f14' }}>Fora do horário de ligar. Prefira WhatsApp ou e-mail.</p>}
                 <div className="flex items-center gap-4 flex-wrap">
                   <span className="text-[26px] md:text-[32px] font-bold tabular-nums" style={TITULO}>{formatarTelefone(tel) || 'Sem telefone'}</span>
-                  {ligar && <a href={ligar} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a>}
+                  {ligar && <a href={ligar} onClick={() => marcar(true)} className={`${btn} text-white`} style={{ background: AC }}>Ligar</a>}
                 </div>
                 <div className="rounded-[12px] p-3.5 mt-4 text-[14px]" style={{ background: '#f7f8fa' }}>
                   <b className="block mb-1">O que dizer</b>
@@ -159,26 +164,21 @@ export function LeadDaVez({ p, feitos, buscando, horarioOk, aviso, onFeito, onPu
               {canal === 'whatsapp' && (<>
                 <textarea value={textoZap} onChange={(e) => setTextoZap(e.target.value)} rows={4} aria-label="Mensagem do WhatsApp" className={`${campo} w-full`} style={{ borderColor: LINHA }} />
                 <div className="flex gap-2 flex-wrap items-center mt-2.5">
-                  {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => setAbriuZap(true)} className={abriuZap ? `${btn} border bg-white` : `${btn} text-white`} style={abriuZap ? { borderColor: LINHA } : { background: AC }}>{abriuZap ? 'Abrir de novo' : 'Abrir no WhatsApp'}</a> : <span className="text-[14px]" style={{ color: MUDO }}>Sem número de WhatsApp.</span>}
-                  {abriuZap && <button type="button" disabled={travado} onClick={() => void gravar(() => registrar(i.cnpj, 'whatsapp', 'enviado', textoZap.slice(0, 1000)), 'WhatsApp anotado no histórico.', () => setMandou('whatsapp'))} className={`${btn} text-white`} style={{ background: AC }}>Já mandei</button>}
+                  {zap ? <a href={zap} target="_blank" rel="noopener noreferrer" onClick={() => { setAbriuZap(true); marcar(true) }} className={abriuZap ? `${btn} border bg-white` : `${btn} text-white`} style={abriuZap ? { borderColor: LINHA } : { background: AC }}>{abriuZap ? 'Abrir de novo' : 'Abrir no WhatsApp'}</a> : <span className="text-[14px]" style={{ color: MUDO }}>Sem número de WhatsApp.</span>}
+                  {abriuZap && <button type="button" disabled={travado} onClick={() => void gravar(() => registrar(i.cnpj, 'whatsapp', 'enviado', textoZap.slice(0, 1000)), 'WhatsApp anotado no histórico.', () => { marcar(false); setMandou('whatsapp') })} className={`${btn} text-white`} style={{ background: AC }}>Já mandei</button>}
                 </div>
               </>)}
               {/* fica montado para não perder o texto ao trocar de canal */}
-              <div hidden={canal !== 'email'}><ConversaSugestao i={i} podeEditar parte="email" aviso={aviso} onEnviado={setMandou} /></div>
+              <div hidden={canal !== 'email'}><ConversaSugestao i={i} podeEditar parte="email" aviso={aviso} onEnviado={(c) => { marcar(false); setMandou(c) }} /></div>
             </Passo>
-            {canal === 'ligacao' && <Passo n={2} t="Como foi?">
-              <ResultadoLigacao i={i} mensagens={conversa.mensagens} aviso={aviso} onFeito={onFeito} titulo="" rotulo="Salvar e abrir o próximo" />
+            {!soEmail && (canal === 'ligacao' || falou) && <Passo n={2} t="Como foi?" alvo={passo2}>
+            {falou && <p role="status" className="rounded-[10px] px-3 py-2 mb-3 text-[13px]" style={{ background: '#fbefd6', color: '#6b480d' }}><b>Diga como foi este contato para seguir.</b> <button type="button" onClick={() => { marcar(false); setAbriuZap(false) }} className="underline">Não cheguei a falar</button></p>}
+              <ResultadoLigacao i={i} contato={contato} mensagens={conversa.mensagens} aviso={aviso} onFeito={onFeito} onContato={(c) => { setContato(c); marcar(false); if (!c.telefone) setCanal('email') }} onEmail={() => { marcar(false); setSoEmail(true); setCanal('email') }} canal={canal === 'whatsapp' ? 'whatsapp' : 'ligacao'} titulo="" rotulo="Salvar e abrir o próximo" />
             </Passo>}
           </>)}
         </div>
         <aside className="bg-white rounded-[16px] border p-4 flex flex-col gap-3 min-w-0" style={{ borderColor: LINHA }}>
-          <div className="text-[14px] flex flex-col gap-1">
-            <b className="text-[13px]">Contatos</b>
-            {tel && <span>{formatarTelefone(tel)}</span>}
-            {i.whatsapp && i.whatsapp !== tel && <span>{formatarTelefone(i.whatsapp)} (WhatsApp)</span>}
-            {i.email && <span className="break-all">{i.email}</span>}
-            {site && <a href={site} target="_blank" rel="noopener noreferrer" className="underline break-all">{i.site}</a>}
-          </div>
+          <CartaoContato i={i} contato={contato} podeEditar onSalvo={setContato} aviso={aviso} />
           {i.ultima_anotacao && <div className="text-[14px]"><b className="block text-[13px]">Última anotação</b>{i.ultima_anotacao}</div>}
           <div><b className="block text-[13px] mb-1.5">Histórico</b>
             <ConversaSugestao key={mandou ?? 'antes'} i={i} podeEditar={false} parte="conversa" aviso={aviso} onConversa={setConversa} /></div>

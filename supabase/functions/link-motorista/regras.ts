@@ -19,14 +19,31 @@ export function linkEncerrado(x: { revogado_em: string | null; status: string | 
   return false
 }
 
-export type Passos = { cheguei_em: string | null; estou_aqui_em: string | null; canhoto_em: string | null }
-export type PassoAtual = 'cheguei' | 'estou_aqui' | 'pronto'
-// Um botão grande por vez, na ordem. "Estou aqui" pode ser tocado quantas vezes quiser (estou_aqui_em = último toque);
-// a página mostra "Já entreguei a carga" para ir ao canhoto. O canhoto fecha, mesmo sem os outros toques.
-export function passoAtual(p: Passos): PassoAtual {
+export type Passos = {
+  cheguei_em: string | null
+  carregado_em?: string | null
+  estou_aqui_em: string | null
+  chegou_cliente_em?: string | null
+  descarregado_em?: string | null
+  canhoto_em: string | null
+}
+export type PassoAtual = 'cheguei' | 'carregado' | 'esperar' | 'estrada' | 'vazio' | 'canhoto' | 'pronto'
+// Um botão grande por vez, na ordem da viagem. "esperar" = já carregou, mas os documentos ainda não saíram: não pode rodar.
+// O último passo feito vale pelos anteriores (quem esqueceu um toque não fica preso).
+export function passoAtual(p: Passos, liberado = true): PassoAtual {
   if (p.canhoto_em) return 'pronto'
-  if (!p.cheguei_em) return 'cheguei'
-  return 'estou_aqui'
+  if (p.descarregado_em) return 'canhoto'
+  if (p.chegou_cliente_em) return 'vazio'
+  if (p.carregado_em || p.estou_aqui_em) return liberado ? 'estrada' : 'esperar'
+  return p.cheguei_em ? 'carregado' : 'cheguei'
+}
+
+// Cada toque leva o status da viagem junto. Nunca volta para trás e nunca passa por cima da liberação para a coleta.
+const ORDEM = ['liberada_coleta', 'ordem_liberada', 'carregando', 'em_transito', 'em_viagem', 'entregue']
+export function statusPelosToques(p: Passos, atual: string | null, liberada: boolean): 'carregando' | 'em_transito' | 'entregue' | null {
+  if (!liberada || !ORDEM.includes(String(atual))) return null
+  const alvo = p.canhoto_em || p.descarregado_em ? 'entregue' : p.chegou_cliente_em || p.estou_aqui_em || p.carregado_em ? 'em_transito' : p.cheguei_em ? 'carregando' : null
+  return alvo && ORDEM.indexOf(alvo) > ORDEM.indexOf(String(atual)) ? alvo : null
 }
 
 // Localização vinda do navegador: só aceita números plausíveis.
@@ -78,9 +95,6 @@ export function decodificarFoto(b64: unknown): { ok: true; bytes: Uint8Array; ti
   const real = ehJpeg ? 'image/jpeg' : ehPng ? 'image/png' : 'image/webp'
   return { ok: true, bytes, tipo: real || tipo, ext: real === 'image/png' ? 'png' : real === 'image/webp' ? 'webp' : 'jpg' }
 }
-
-// Status que, ao receber o canhoto, podem virar "entregue" (a regra do banco exige liberada_em).
-export const STATUS_QUE_VIRAM_ENTREGUE = ['liberada_coleta', 'ordem_liberada', 'carregando', 'em_transito', 'em_viagem']
 
 export function primeiroNome(nome: string | null | undefined): string {
   const n = String(nome ?? '').trim().split(/\s+/)[0] ?? ''

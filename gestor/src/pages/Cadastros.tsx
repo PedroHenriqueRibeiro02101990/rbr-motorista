@@ -1587,28 +1587,28 @@ export default function Cadastros() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Cadastros</h1>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Cadastros</h1>
         {!ehComercial && <CadastroPorDocumentosAcesso />}
       </div>
 
       {!ehComercial && <PainelPendencias modulo="cadastros" />}
 
-      <div className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }}>
+      <div className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#eceef2' }}>
         {tabsVisiveis.map((t) => (
           <button
             key={t.value}
             onClick={() => setTab(t.value)}
             className="text-[13px] font-bold px-4 py-2 rounded-lg"
             style={{
-              background: tab === t.value ? 'var(--rbr-navy)' : 'transparent',
-              color: tab === t.value ? '#fff' : '#4a5275',
+              background: tab === t.value ? '#fff' : 'transparent',
+              color: tab === t.value ? 'var(--ac-texto)' : 'var(--mudo)',
             }}
           >
             {t.label}
             {t.value === 'pendencias' && !!qtdPendencias && (
               <span
                 className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                style={{ background: tab === t.value ? '#fff' : 'var(--rbr-danger)', color: tab === t.value ? 'var(--rbr-navy)' : '#fff' }}
+                style={{ background: 'var(--rbr-danger)', color: '#fff' }}
               >
                 {qtdPendencias}
               </span>
@@ -1660,7 +1660,7 @@ export default function Cadastros() {
                 className="text-xs font-semibold px-3 py-1.5 rounded-full border"
                 style={
                   filtroCliente === valor
-                    ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' }
+                    ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' }
                     : { borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }
                 }
               >

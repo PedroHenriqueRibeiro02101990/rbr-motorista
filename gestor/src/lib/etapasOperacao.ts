@@ -19,6 +19,7 @@ import { esteiraDaOperacao } from '../../../shared/regrasOperacao.ts'
 export type EstadoEtapa = 'concluida' | 'processando' | 'problema' | 'atual' | 'futura'
 export type IdEtapa =
   | 'motorista'
+  | 'nota'
   | 'gr'
   | 'aet'
   | 'rastreio'
@@ -169,6 +170,10 @@ export function etapasDaOperacao(d: DetalheOperacao): Etapa[] {
 
   add('motorista', 'Motorista e veículo', o.veiculo_id && o.pessoa_alocada_id ? 'concluida' : 'pendente')
 
+  // Nota do cliente: a última coisa que a Operação entrega antes de a carga passar para o fiscal.
+  const cteFeito = docPor(d, 'cte')?.status === 'emitido'
+  if (d.notas !== undefined && usaCteMdfe(d)) add('nota', 'Nota do cliente', d.notas > 0 || cteFeito ? 'concluida' : 'pendente')
+
   const gr = docPor(d, 'gr')
   if (gr && gr.exigido) add('gr', 'Pesquisa GR (Shogun)', estadoDoc(gr))
   const aet = docPor(d, 'aet')
@@ -244,6 +249,7 @@ export function etapasDaOperacao(d: DetalheOperacao): Etapa[] {
 export function verboDaEtapa(e: Pick<Etapa, 'id' | 'titulo'>): string | undefined {
   const verbo: Partial<Record<IdEtapa, string>> = {
     motorista: 'Alocar motorista e veículo',
+    nota: 'Subir a nota do cliente',
     documento: `Emitir o ${e.titulo} na tela Fiscal`,
     mdfe: 'Emitir o MDF-e na tela Fiscal',
     ciot: `Registrar o ${e.titulo}`,
@@ -301,7 +307,7 @@ export function proximoPasso(d: DetalheOperacao, etapas: Etapa[] = etapasDaOpera
 
 // Etapas principais do desenho aprovado (10/10); as demais (AET, rastreamento, pagamento, viagem) ficam recolhidas.
 // As duas averbações ficam aqui: a Allianz depois do CT-e e a Sompo depois do MDF-e.
-export const ETAPAS_PRINCIPAIS: IdEtapa[] = ['motorista', 'gr', 'documento', 'averbacao_allianz', 'ciot', 'mdfe', 'averbacao_sompo', 'liberar']
+export const ETAPAS_PRINCIPAIS: IdEtapa[] = ['motorista', 'nota', 'gr', 'documento', 'averbacao_allianz', 'ciot', 'mdfe', 'averbacao_sompo', 'liberar']
 
 export function separarEtapas(etapas: Etapa[]): { principais: Etapa[]; recolhidas: Etapa[]; abrirRecolhidas: boolean } {
   const principais = etapas.filter((e) => ETAPAS_PRINCIPAIS.includes(e.id))

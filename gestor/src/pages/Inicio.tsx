@@ -8,6 +8,7 @@ import { COR_SINAL, type CargaMapa, type MotoristaMapa } from '../components/map
 import { DetalheMotorista, DetalheViagem } from '../components/inicio/DetalheViagem'
 import { haQuanto, previsaoChegada } from '../components/inicio/util'
 import InicioFuncao from './InicioFuncao'
+import CargasParadas from '../components/operacao/CargasParadas'
 import RetornosDoDia from '../components/inicio/RetornosDoDia'
 import { blocosDaFuncao, funcaoInicial, type FuncaoInicio } from '../lib/inicioPorFuncao'
 
@@ -299,11 +300,11 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
       {/* Cabeçalho */}
       <div className="flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[30px] leading-[1.1] text-[color:var(--rbr-navy-dark)]">
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">
             {saudacao}
             {primeiroNome ? `, ${primeiroNome}` : ''}
           </h1>
-          <div className="text-[13px] mt-1.5" style={{ color: '#4a5275' }}>
+          <div className="text-[13px] mt-1.5" style={{ color: 'var(--mudo)' }}>
             {carregado ? (
               <>
                 <b style={{ color: 'var(--rbr-navy-dark)' }}>{precisam === 0 ? 'Nada precisa de você agora.' : precisam === 1 ? '1 coisa precisa de você.' : `${precisam} coisas precisam de você.`}</b>
@@ -323,6 +324,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
       </div>
 
       {blocos.comercial && <RetornosDoDia />}
+      <CargasParadas />
 
       {blocos.atalhos.length > 0 && (
         <div className="flex gap-2 flex-wrap">
@@ -384,12 +386,12 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
         {kpi('Margem do mês', margemMes == null ? '—' : `${(margemMes * 100).toFixed(1).replace('.', ',')}%`, 'serviços convertidos no mês')}
         <div className="bg-white border rounded-2xl px-3.5 py-2.5 flex flex-col gap-1 opacity-70" style={{ borderColor: 'var(--rbr-border)' }} title="Ainda não disponível">
           <div className="text-[10px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>META DE VENDAS · MÊS</div>
-          <div className="h-1.5 rounded-full mt-2" style={{ background: '#e9ecf4' }} />
+          <div className="h-1.5 rounded-full mt-2" style={{ background: '#eceef2' }} />
           <div className="text-[10px]" style={{ color: '#8a91ad' }}>Ainda não disponível: sem meta nem faturado por vendedor.</div>
         </div>
         <div className="bg-white border rounded-2xl px-3.5 py-2.5 flex flex-col gap-1 opacity-70" style={{ borderColor: 'var(--rbr-border)' }} title="Ainda não disponível">
           <div className="text-[10px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>META DA OPERAÇÃO</div>
-          <div className="h-1.5 rounded-full mt-2" style={{ background: '#e9ecf4' }} />
+          <div className="h-1.5 rounded-full mt-2" style={{ background: '#eceef2' }} />
           <div className="text-[10px]" style={{ color: '#8a91ad' }}>Ainda não disponível: a apuração das metas não existe.</div>
         </div>
       </div>
@@ -407,7 +409,7 @@ export default function Inicio({ nome, papel }: { nome?: string; papel?: string 
                 ['coletas', 'Coletas e entregas'],
               ] as [Aba, string][]
             ).map(([v, l]) => (
-              <button key={v} onClick={() => setAba(v)} className="text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors" style={aba === v ? { background: 'var(--rbr-navy)', color: '#fff' } : { color: '#4a5275' }}>
+              <button key={v} onClick={() => setAba(v)} className="text-xs font-bold px-3.5 py-1.5 rounded-full transition-colors" style={aba === v ? { background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 3px rgba(31,36,48,.14)' } : { color: 'var(--mudo)' }}>
                 {l}
               </button>
             ))}

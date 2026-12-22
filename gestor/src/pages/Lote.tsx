@@ -93,8 +93,8 @@ export default function Lote() {
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <Link to="/operacoes" className="text-[12px] font-bold" style={{ color: 'var(--rbr-muted)' }}>← Serviços</Link>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">{titulo}</h1>
-          <div className="text-[13px]" style={{ color: '#4a5275' }}>Cada viagem é uma operação com o seu CT-e, CIOT e MDF-e.</div>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">{titulo}</h1>
+          <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>Cada viagem é uma operação com o seu CT-e, CIOT e MDF-e.</div>
         </div>
         <button type="button" disabled title="Ainda não disponível" className="text-[13px] font-extrabold px-5 py-3 rounded-xl text-white opacity-50 cursor-not-allowed" style={{ background: 'var(--rbr-navy)' }}>
           Alocar vários motoristas

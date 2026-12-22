@@ -66,7 +66,7 @@ export default function Financeiro() {
   return (
     <div className="flex flex-col gap-4 min-w-0">
       <div className="flex items-end justify-between gap-3 flex-wrap">
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Financeiro</h1>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Financeiro</h1>
       </div>
 
       <PainelPendencias modulo="financeiro" recarregarKey={versao} />

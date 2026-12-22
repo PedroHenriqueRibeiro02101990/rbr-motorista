@@ -165,6 +165,7 @@ export default function AppShell({
                 <div className="text-[13px] font-bold truncate">{pessoa.nome.split(' ')[0]}</div>
                 <div className="text-[11px]" style={{ color: 'var(--rbr-muted)' }}>{ROTULO_PAPEL[pessoa.papel] ?? 'Equipe'}</div>
               </div>
+              {trabalho.visivel && <Link to="/perfil" onClick={() => setPerfilAberto(false)} className="px-2 py-2 rounded-xl text-sm font-semibold hover:bg-[#f7f8fa]">Meu perfil e assinatura</Link>}
               <BiometriaToggle userId={pessoa.auth_user_id ?? pessoa.id} nome={pessoa.nome} email={pessoa.email} />
               <button onClick={onSignOut} className="flex items-center gap-2.5 px-2 py-2 rounded-xl text-sm font-semibold text-[color:var(--rbr-muted)] hover:text-[color:var(--rbr-danger)]">
                 <IconLogOut width={17} height={17} />
