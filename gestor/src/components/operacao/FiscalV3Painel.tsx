@@ -18,6 +18,7 @@ import { Modal } from '../financeiro/ui'
 import { carregarDadosFiscais, carregarPreVoo, type DadosFiscais } from '../../lib/fiscalV3Dados'
 import { Link } from 'react-router-dom'
 import { contarBloqueios, destinoDoItem, linhasConferenciaMdfe, linhasDoQueEnviamos, modeloFiscal, rotuloFaltam, type ChaveCartao, type EstadoFiscal } from '../../lib/fiscalV3Modelo'
+import ErroFiscalExplicado from './ErroFiscalExplicado'
 import { etapaCiot, etapaVpo } from '../../../../supabase/functions/_shared/lancamentoManual.ts'
 import { faltaParaRepom, type ItemFalta } from '../../../../supabase/functions/_shared/repomPreVoo.ts'
 
@@ -212,7 +213,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <h3>Ações</h3>
             <button className="btn p" type="button" style={{ width: '100%' }} disabled={!m.botoes.emitirCte || p.ocupado(`${p.operacaoId}:cte`)} onClick={() => p.onEmitir('cte')}>{p.ocupado(`${p.operacaoId}:cte`) ? 'Enviando…' : 'Emitir CT-e'}</button>
             {cte?.status === 'emitido' && <div className="res okk"><b>CT-e emitido.</b> Nº {cte.numero_documento} · {dh(cte.emitido_em)}</div>}
-            {cte && (cte.status === 'erro' || cte.status === 'bloqueado') && cte.mensagem_erro && <div className="res bad">{cte.mensagem_erro}</div>}
+            {cte && (cte.status === 'erro' || cte.status === 'bloqueado') && cte.mensagem_erro && <ErroFiscalExplicado mensagem={cte.mensagem_erro} operacaoId={p.operacaoId} rotuloDoc="CT-e" />}
             <div className="acts">
               <button className="btn sm" disabled={!m.botoes.baixarCte} onClick={() => void baixar('cte', 'pdf', cte?.chave_acesso ?? null)}>Baixar PDF</button>
               <button className="btn sm" disabled={!m.botoes.baixarXmlCte} onClick={() => void baixar('cte', 'xml', cte?.chave_acesso ?? null)}>Baixar XML</button>
@@ -310,7 +311,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <h3>Ações</h3>
             <button className="btn p" type="button" style={{ width: '100%' }} disabled={!m.botoes.emitirMdfe || p.ocupado(`${p.operacaoId}:mdfe`)} onClick={() => p.onEmitir('mdfe')}>{p.ocupado(`${p.operacaoId}:mdfe`) ? 'Enviando…' : m.mdfeLiberado || mdfe?.status === 'emitido' || contarBloqueios(preVoo) === 0 ? 'Emitir MDF-e' : `Emitir MDF-e (${rotuloFaltam(contarBloqueios(preVoo))})`}</button>
             <div className={`res ${mdfe?.status === 'emitido' ? 'okk' : m.motivoMdfe ? 'bad' : ''}`}>{mdfe?.status === 'emitido' ? <><b>MDF-e emitido.</b> Nº {mdfe.numero_documento} · {dh(mdfe.emitido_em)}</> : m.motivoMdfe || 'Ainda não emitido. O protocolo é gravado antes de ler a resposta; clicar de novo não gera outro MDF-e.'}</div>
-            {mdfe && (mdfe.status === 'erro' || mdfe.status === 'bloqueado') && mdfe.mensagem_erro && <div className="res bad">{mdfe.mensagem_erro}</div>}
+            {mdfe && (mdfe.status === 'erro' || mdfe.status === 'bloqueado') && mdfe.mensagem_erro && <ErroFiscalExplicado mensagem={mdfe.mensagem_erro} operacaoId={p.operacaoId} rotuloDoc="MDF-e" />}
             {mdfe?.status === 'emitido' && (
               <div>
                 <div className="acts" style={{ marginTop: 8 }}>

@@ -51,6 +51,7 @@ import SeloProcessando from '../components/SeloProcessando'
 import { estaProcessando, useDocumentosAoVivo } from '../lib/useDocumentosAoVivo'
 import { AvisoSompo, LinhaAverbacaoSompo, OrdemDocumentos } from '../components/operacao/AverbacaoSompo'
 import { COLUNAS_AVERBACAO_RCV, sompoProcessando, type AverbacaoRcv } from '../lib/averbacaoSompo'
+import ErroFiscalExplicado from '../components/operacao/ErroFiscalExplicado'
 
 type Operacao = Database['public']['Tables']['operacoes']['Row']
 type DocumentacaoOperacao = Pick<
@@ -977,15 +978,7 @@ export default function Fiscal({ gestor }: { gestor: Pessoa }) {
                           )}
                         </div>
                         {(doc.status === 'bloqueado' || doc.status === 'erro') && doc.mensagem_erro && (
-                          <div
-                            className="text-[11px] rounded-lg px-3 py-2"
-                            style={{
-                              background: doc.status === 'erro' ? '#FBE9E9' : 'var(--rbr-warning-bg)',
-                              color: doc.status === 'erro' ? 'var(--rbr-danger)' : 'var(--rbr-navy-dark)',
-                            }}
-                          >
-                            {doc.mensagem_erro}
-                          </div>
+                          <ErroFiscalExplicado mensagem={doc.mensagem_erro} operacaoId={doc.operacao_id} tom={doc.status === 'erro' ? 'erro' : 'aviso'} />
                         )}
                       </>
                     )}
@@ -1049,15 +1042,7 @@ export default function Fiscal({ gestor }: { gestor: Pessoa }) {
                   <div className="text-[11px] text-[color:var(--rbr-muted)]">A averbação só pode ser enviada depois que o CT-e for autorizado.</div>
                 )}
                 {docAtm && (docAtm.status === 'bloqueado' || docAtm.status === 'erro') && docAtm.mensagem_erro && (
-                  <div
-                    className="text-[11px] rounded-lg px-3 py-2"
-                    style={{
-                      background: docAtm.status === 'erro' ? '#FBE9E9' : 'var(--rbr-warning-bg)',
-                      color: docAtm.status === 'erro' ? 'var(--rbr-danger)' : 'var(--rbr-navy-dark)',
-                    }}
-                  >
-                    {docAtm.mensagem_erro}
-                  </div>
+                  <ErroFiscalExplicado mensagem={docAtm.mensagem_erro} operacaoId={op.id} rotuloDoc="Averbação" tom={docAtm.status === 'erro' ? 'erro' : 'aviso'} />
                 )}
                 {respostaAverba[op.id] !== undefined && (
                   <pre className="text-[10px] rounded-lg p-2.5 overflow-x-auto" style={{ background: 'var(--rbr-muted-bg)' }}>
