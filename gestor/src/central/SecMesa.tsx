@@ -2,7 +2,7 @@
 // Cada cartão de robô muda de coluna sozinho. Chaves de produção sempre pedem confirmação com o efeito escrito.
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { batimentoAtrasado, efeitoDaChave, estadoDoRobo, motivoNaoLiga, nivelUso, robPausado, SERVICOS_USO, type RoboLinha } from '../lib/central'
+import { batimentoAtrasado, efeitoDaChave, estadoDoRobo, motivoNaoLiga, nivelUso, nuvemParada, robPausado, SERVICOS_USO, type RoboLinha } from '../lib/central'
 import { alternarRobo, rodarAgora, salvarHora, usoAtual } from '../lib/centralDb'
 import { decidirSugestao, pedirComandoRobo } from '../lib/centralDbF3'
 import { fmtData, fmtN, ultimoBatimento, useCentral } from './ctx'
@@ -27,6 +27,7 @@ export default function SecMesa({ faltam, emImportacao, onImportar }: { faltam: 
     if (u && u.limite > 0 && nivelUso(u.usado, u.limite) !== 'ok') avisos.push({ id: `uso-${s.id}`, sev: 'hoje', t: `${s.nome} perto do limite`, w: `${fmtN(u.usado)} de ${fmtN(u.limite)} usados.`, why: 'Ao chegar no teto, o robô pula essa etapa e segue.' })
   }
   for (const r of painel.robos) if (r.ultimo_resultado && /^erro/i.test(r.ultimo_resultado)) avisos.push({ id: `erro-${r.id}`, sev: 'hoje', t: `${r.nome} terminou com erro`, w: r.ultimo_resultado, why: 'O resultado do dia pode estar incompleto.' })
+  for (const r of painel.robos) if (nuvemParada(r, flags, agora)) avisos.push({ id: `parou-${r.id}`, sev: 'urg', t: `${r.nome} está parado`, w: r.ultimo_fim ? `Última rodada em ${fmtData(r.ultimo_fim)}.` : 'Ainda não deu nenhuma rodada.', why: 'Está ligado, mas não rodou nas últimas 3 horas do horário de trabalho. Veja o resultado da última rodada no cartão do robô.' })
   for (const c of painel.comandos.filter((x) => x.status === 'erro').slice(0, 3)) avisos.push({ id: `cmd-${c.id}`, sev: 'hoje', t: `Pedido "${c.comando}" deu erro`, w: c.resultado ?? 'Sem detalhe.', why: 'O agente não conseguiu cumprir o pedido.' })
   const sugs = painel.sugestoes
   const visiveis = avisos.filter((a) => !(adiados[a.id] && Date.parse(adiados[a.id]) > agora.getTime()))
