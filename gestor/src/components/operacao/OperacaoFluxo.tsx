@@ -72,6 +72,7 @@ import {
 import { mostrarAvisoMudancaDocumento } from '../../lib/avisos'
 import { alertasDePrazo } from '@rbr/shared/regrasOperacao'
 import { etapasNaoSeAplicam } from '../../lib/etapasOperacao'
+import ErroFiscalExplicado from './ErroFiscalExplicado'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
 
 // Detalhe da operação — painel enxuto (2026-10-16): uma linha "Próximo passo", uma linha do tempo só com as etapas que
@@ -371,7 +372,7 @@ export default function OperacaoFluxo({
     return {
       compacto: doc ? <FiscalCompacto operacaoId={o.id} doc={doc} d={d!} gestor={gestor} salvando={salvando} executar={executar} recarregar={recarregar} /> : undefined,
       aberto:
-        <FiscalAberto doc={doc} tipo={tipo} />,
+        <FiscalAberto doc={doc} tipo={tipo} operacaoId={o.id} />,
     }
   }
 
@@ -879,14 +880,12 @@ function FiscalCompacto({
   )
 }
 
-function FiscalAberto({ doc, tipo }: { doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse' }) {
+function FiscalAberto({ doc, tipo, operacaoId }: { doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse'; operacaoId: string }) {
   const rotulo = tipo === 'cte' ? 'CT-e' : tipo === 'mdfe' ? 'MDF-e' : 'NFS-e'
   return (
     <div className="flex flex-col gap-2 text-xs">
       {doc && documentoComProblema(doc) && doc.mensagem_erro && (
-        <div className="rounded-lg px-3 py-2" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
-          {doc.status === 'bloqueado' ? 'Bloqueado' : 'Rejeitado'}: {doc.mensagem_erro}
-        </div>
+        <ErroFiscalExplicado mensagem={doc.mensagem_erro} operacaoId={operacaoId} rotuloDoc={rotulo} compacto />
       )}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[color:var(--rbr-muted)]">
