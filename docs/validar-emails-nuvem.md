@@ -13,3 +13,8 @@ Substitui a etapa E6 do garimpo do PC. Roda no Supabase (Edge Function + pg_cron
 - **Teste sem gastar cota:** `{"simular": true}` na função lista os próximos e a cota, sem chamar fornecedor. Os testes de lógica (`_shared/validarEmails.test.ts`) usam fornecedores falsos.
 - **Fora desta entrega:** aviso por e-mail/WhatsApp quando parar (hoje só na Central).
 - **Rollback:** `supabase/rollback/rollback-20261223-1000-validar-emails-nuvem.sql` (não desfaz o que já foi gravado em `prospeccao_base`).
+
+## Por que o PC verificava só ~1 e-mail por dia (análise de 23/12/2026)
+- O E6 do PC só olha empresas que o próprio garimpo achou site (tabela `garimpo` do SQLite, lote diário de 400). Os cerca de 15 mil e-mails que já estão em `prospeccao_base.melhor_email` vieram da etapa anterior (ENRIQUECER) e **nunca entram na fila do E6**.
+- Nos dias 17, 18, 19 e 21/12 o uso do QEV foi 1; nos dias de 95 (1/12, 8/12, 11/12, 15/12, 26/12...) a cota acabou. Como a cota é devolvida a cada falha, uso 1 significa 1 verificação bem-sucedida e fila vazia, não chave quebrada. É dedução do código; falta confirmar nos logs do PC (passo 0 do texto do Claude do PC).
+- A nuvem usa a fila da base inteira (`central_validacao_proximos`), então passa a verificar também esses e-mails, em ordem de gigantes e nota.
