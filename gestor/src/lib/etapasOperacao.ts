@@ -257,7 +257,7 @@ export function verboDaEtapa(e: Pick<Etapa, 'id' | 'titulo'>): string | undefine
     nota: 'Subir a nota do cliente',
     documento: `Emitir o ${e.titulo} na tela Fiscal`,
     mdfe: 'Emitir o MDF-e na tela Fiscal',
-    ciot: `Registrar o ${e.titulo}`,
+    ciot: `Emitir o ${e.titulo} na tela Fiscal`,
     pagamento: 'Definir o pagamento ao motorista',
     gr: 'Registrar a pesquisa GR',
     aet: 'Providenciar a AET',

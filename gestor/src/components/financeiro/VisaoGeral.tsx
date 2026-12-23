@@ -4,6 +4,8 @@ import { type Apoio, type Lancamento, addDias, brl, brlCurto, erroMsg, fmtData, 
 import { Aviso, Botao, Card, Carregando, Chips, Kpi, Pill } from './ui'
 import { BaixaModal, DetalheLancamento } from './LancamentoModais'
 import { LancarPorDocumento } from './Documentos'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { mostrarToast } from '../../lib/toast'
 import { plural } from '../../lib/plural'
 
@@ -41,6 +43,7 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
   const [horizonte, setHorizonte] = useState<'30' | '60' | '90'>('60')
   const [fluxo, setFluxo] = useState<DiaFluxo[] | null>(null)
   const [proximos, setProximos] = useState<Lancamento[]>([])
+  const numeroDe = useNumerosOperacoes(proximos.map((l) => l.operacao_id ?? ''))
   const [saldoMin, setSaldoMin] = useState(0)
   const [incluirVencidos, setIncluirVencidos] = useState(false)
   const [analise, setAnalise] = useState<Analise | null>(null)
@@ -246,7 +249,7 @@ export default function VisaoGeral({ apoio, versao, ir, onMudou }: { apoio: Apoi
                     {l.tipo === 'receber' ? '+' : '−'}
                   </span>
                   <span className="flex-1 min-w-0">
-                    <span className="block text-[13px] font-semibold truncate">{l.contraparte ?? '—'}</span>
+                    <span className="block text-[13px] font-semibold truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.contraparte ?? '—'}</span>
                     <span className="block text-[11px] text-[color:var(--rbr-muted)] truncate">{l.descricao}</span>
                   </span>
                   <span className="text-[13px] tabular-nums font-semibold">{brl(l.saldo_aberto)}</span>

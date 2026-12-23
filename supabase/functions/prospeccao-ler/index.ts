@@ -5,6 +5,7 @@
 //  nao marca como lido (so cabecalhos sao pedidos; as pastas sao abertas em somente-leitura; guarda o ultimo UID lido por pasta e le so o que e novo),
 //  EXCETO nas caixas com o modo "caixa completa" ligado (desligado por padrao), que tambem mostram na Caixa de entrada o que nao e de prospeccao.
 // Desligado por padrao: sem PROSPECCAO_LEITURA_LIBERADA = "sim" e sem a senha de alguma caixa, so registra "desligado" e sai.
+import { Buffer } from "node:buffer";
 import { simpleParser } from "npm:mailparser@3.7.1";
 import type { ImapFlow } from "npm:imapflow@1.0.171";
 import {
@@ -18,6 +19,11 @@ import {
 import { avaliarExperimentos } from "../_shared/prospeccaoIaEdge.ts";
 import { cabecalhosCaixa, descobrirPastas, ehDsn, lerPastaIncremental, parseDsn, uidGlobal, type EstadoPasta, type ImapLike, type MsgCab } from "../_shared/prospeccaoCaixa.ts";
 
+import { caminhoRecebido, guardaAnexo, MAX_ANEXOS_RECEBIDOS, MAX_MENSAGEM_BYTES, tipoParaAbrir } from "../_shared/prospeccaoAnexos.ts";
+
+/** Mensagem baixada: os bytes (os anexos precisam deles), o texto para procurar, e se foi cortada por ser grande demais. */
+type Bruto = { bytes: Uint8Array; texto: string; cortado: boolean };
+type AnexoLido = { nome: string; tipo: string; tamanho: number; conteudo?: Uint8Array };
 type Orig = { id: string; empresa_id: string; contato_id: string; message_id: string };
 type CabExt = CabecalhoMsg & { contentType: string; messageId: string; data: string };
 const CLASSES: Classe[] = ["cotacao", "preco_prazo", "nao_sou_eu", "agora_nao", "fora_do_escritorio", "sair", "reclamacao", "regiao", "veiculos", "seguro", "outro"];
@@ -131,14 +137,31 @@ function adaptador(client: ImapFlow): ImapLike {
   };
 }
 
-async function baixar(client: ImapFlow, uid: number): Promise<string> {
+async function baixar(client: ImapFlow, uid: number): Promise<Bruto> {
   const { content } = await client.download(String(uid), undefined, { uid: true });
   const partes: Uint8Array[] = [];
-  let total = 0;
-  for await (const p of content) { const u = p as Uint8Array; total += u.length; if (total > 400_000) break; partes.push(u); }
+  let total = 0, cortado = false;
+  for await (const p of content) { const u = p as Uint8Array; total += u.length; if (total > MAX_MENSAGEM_BYTES) { cortado = true; break; } partes.push(u); }
   const buf = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
   let o = 0; for (const p of partes) { buf.set(p, o); o += p.length; }
-  return new TextDecoder().decode(buf);
+  return { bytes: buf, texto: new TextDecoder().decode(buf.subarray(0, 400_000)), cortado };
+}
+
+/** Lista dos anexos da mensagem. Mensagem cortada não leva o conteúdo: o arquivo abriria estragado. */
+function anexosDe(parsed: { attachments?: { filename?: string; contentType: string; size: number; content?: Uint8Array }[] } | null, cortado: boolean): AnexoLido[] {
+  return (parsed?.attachments ?? []).map((a) => ({ nome: a.filename ?? "anexo", tipo: a.contentType, tamanho: a.size, conteudo: cortado ? undefined : a.content }));
+}
+/** Guarda os arquivos para abrir em Conversas. Se um falhar, a mensagem entra do mesmo jeito, só com o nome dele. */
+async function guardarAnexos(caixaId: string, chaveMsg: string, anexos: AnexoLido[]): Promise<{ nome: string; tipo: string; tamanho: number; caminho?: string }[]> {
+  const saida = [];
+  for (const [i, { conteudo, ...a }] of anexos.entries()) {
+    if (!conteudo || i >= MAX_ANEXOS_RECEBIDOS || !guardaAnexo(a.nome, conteudo.length)) { saida.push(a); continue; }
+    const caminho = caminhoRecebido(caixaId, chaveMsg, i, a.nome);
+    const { error } = await admin.storage.from("prospeccao-anexos").upload(caminho, new Uint8Array(conteudo), { contentType: tipoParaAbrir(a.tipo), upsert: true }).catch((e: unknown) => ({ error: e as Error }));
+    if (error) await logar("ler", "anexo_nao_guardado", { caixa_id: caixaId, erro: error.message });
+    saida.push(error ? a : { ...a, caminho });
+  }
+  return saida;
 }
 
 async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ processadas: number; ignoradas: number } | null> {
@@ -178,12 +201,12 @@ async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ proce
           const cab = n.cab as CabExt;
           if (pasta.entrada && avisoDeAbuso(cab.from, cab.subject)) { await avaliarParada(c.hojeYmd, c.smtp, c.f.modoTeste, { avisoAbusoHostinger: true }); ignoradas++; continue; }
           const dsn = ehDsn({ from: cab.from, contentType: cab.contentType });
-          let bruto = "";
+          let bruto: Bruto | null = null;
           let tipo = classificarRelevancia(cab, c.nossosIds);
           if (!tipo && dsn) {
             // DSN sem o id nos cabecalhos: precisa olhar o corpo para saber se e nosso
-            bruto = await baixar(client, n.uid);
-            tipo = classificarRelevancia(cab, c.nossosIds, () => [...c.nossosIds].some((id) => bruto.toLowerCase().includes(id)));
+            const lido = bruto = await baixar(client, n.uid);
+            tipo = classificarRelevancia(cab, c.nossosIds, () => [...c.nossosIds].some((id) => lido.texto.toLowerCase().includes(id)));
           }
           if (!pasta.entrada && tipo !== "devolucao") { ignoradas++; continue; } // Spam e Lixo: so interessam as devolucoes
           if (!tipo) {
@@ -204,8 +227,9 @@ async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ proce
 }
 
 // ---- Caixa de entrada: grava a mensagem lida (so as relevantes, ou todas no modo "caixa completa") -----------------
-async function registrarEntrada(o: { caixa: CaixaRow; pasta: string; uid: number; cab: CabExt; texto: string; html: string | null; anexos: unknown[]; empresaId: string | null; orig?: Orig; classe: string | null; respId?: string; quando: Date; statusConversa: string }) {
+async function registrarEntrada(o: { caixa: CaixaRow; pasta: string; uid: number; cab: CabExt; texto: string; html: string | null; anexos: AnexoLido[]; empresaId: string | null; orig?: Orig; classe: string | null; respId?: string; quando: Date; statusConversa: string }) {
   try {
+    const anexos = await guardarAnexos(o.caixa.id, o.cab.messageId || `${o.pasta}-${o.uid}`, o.anexos);
     const ids = `${o.cab.inReplyTo} ${o.cab.references}`.split(/\s+/).filter(Boolean);
     let conv = ids.length ? await acharConversa(o.caixa.id, ids) : null;
     if (!conv) {
@@ -220,10 +244,10 @@ async function registrarEntrada(o: { caixa: CaixaRow; pasta: string; uid: number
     const { error: e2 } = await admin.from("prospeccao_emails").insert({
       conversa_id: conv.id, caixa_id: o.caixa.id, direcao: "entrada", message_id: o.cab.messageId || null, in_reply_to: o.cab.inReplyTo || null, referencias: o.cab.references || null,
       de: o.cab.from.slice(0, 300), para: o.cab.to.slice(0, 500), assunto: o.cab.subject.slice(0, 300), corpo_texto: o.texto.slice(0, 50_000), corpo_html: o.html ? o.html.slice(0, 200_000) : null,
-      anexos: o.anexos, uid_imap: o.uid, pasta: o.pasta, recebido_em: o.quando.toISOString(), lido: false, classificacao_ia: o.classe, resposta_id: o.respId ?? null,
+      anexos, uid_imap: o.uid, pasta: o.pasta, recebido_em: o.quando.toISOString(), lido: false, classificacao_ia: o.classe, resposta_id: o.respId ?? null,
     });
     if (e2 && e2.code !== "23505") throw new Error(e2.message);
-    await espelharCaixa({ caixa: o.caixa, cab: o.cab, texto: o.texto, anexos: o.anexos, empresaId: o.empresaId, classe: o.classe, respId: o.respId, uid: o.uid, quando: o.quando });
+    await espelharCaixa({ caixa: o.caixa, cab: o.cab, texto: o.texto, anexos, empresaId: o.empresaId, classe: o.classe, respId: o.respId, uid: o.uid, quando: o.quando });
     if (o.classe) await admin.from("prospeccao_conversas").update({ classificacao_ia: o.classe }).eq("id", conv.id);
   } catch (e) { await logar("ler", "registrar_entrada_falhou", { caixa_id: o.caixa.id, erro: e instanceof Error ? e.message : String(e) }); }
 }
@@ -243,28 +267,28 @@ async function espelharCaixa(o: { caixa: CaixaRow; cab: CabExt; texto: string; a
     if (error && error.code !== "23505") await logar("ler", "espelhar_caixa_falhou", { caixa_id: o.caixa.id, erro: error.message });
   } catch { /* ignora */ }
 }
-async function registrarGenerico(caixa: CaixaRow, pasta: string, uid: number, cab: CabExt, bruto: string) {
-  const parsed = await simpleParser(bruto).catch(() => null);
+async function registrarGenerico(caixa: CaixaRow, pasta: string, uid: number, cab: CabExt, bruto: Bruto) {
+  const parsed = await simpleParser(Buffer.from(bruto.bytes)).catch(() => null);
   const quando = new Date(cab.data);
   await registrarEntrada({
     caixa, pasta, uid, cab, texto: ((parsed?.text as string | undefined) ?? "").slice(0, 50_000), html: typeof parsed?.html === "string" ? parsed.html : null,
-    anexos: (parsed?.attachments ?? []).map((a) => ({ nome: a.filename ?? "anexo", tipo: a.contentType, tamanho: a.size })), empresaId: null, classe: null,
+    anexos: anexosDe(parsed, bruto.cortado), empresaId: null, classe: null,
     quando: isNaN(quando.getTime()) ? new Date() : quando, statusConversa: "nova",
   });
 }
 
-async function tratar(tipo: "resposta" | "descadastro_alias" | "devolucao", uid: number, cab: CabExt, bruto: string, pasta: string, caixa: CaixaRow, c: Ctx) {
+async function tratar(tipo: "resposta" | "descadastro_alias" | "devolucao", uid: number, cab: CabExt, bruto: Bruto, pasta: string, caixa: CaixaRow, c: Ctx) {
   const de = enderecoDe(cab.from);
   const citados = `${cab.inReplyTo} ${cab.references}`.split(/\s+/).map(limpa).filter((i) => c.nossosIds.has(i));
   let orig: Orig | undefined = citados.length ? c.nossas.get(citados[citados.length - 1]) : undefined;
-  if (!orig && (tipo === "devolucao")) { const achado = [...c.nossosIds].find((id) => bruto.toLowerCase().includes(id)); if (achado) orig = c.nossas.get(achado); }
+  if (!orig && (tipo === "devolucao")) { const achado = [...c.nossosIds].find((id) => bruto.texto.toLowerCase().includes(id)); if (achado) orig = c.nossas.get(achado); }
   const quandoMsg = new Date(cab.data);
   const quando = isNaN(quandoMsg.getTime()) ? c.agora : quandoMsg;
 
   // ---- (c) devolucao -------------------------------------------------------------------------------------
   if (tipo === "devolucao") {
     if (!orig) return;
-    const dsn = parseDsn(bruto);
+    const dsn = parseDsn(bruto.texto);
     await registrarEntrada({ caixa, pasta, uid, cab, texto: `Aviso de entrega (${dsn.codigo ?? "sem codigo"}) para ${dsn.destinatario ?? "destinatario"}`, html: null, anexos: [], empresaId: orig.empresa_id, orig, classe: "devolucao", quando, statusConversa: "encerrada" });
     if (!dsn.permanente) { await logar("ler", "devolucao_temporaria", { empresa_id: orig.empresa_id, caixa_id: caixa.id, resultado: dsn.codigo ?? "4.x.x" }); return; }
     const { data: ct } = await admin.from("prospeccao_contatos").select("email").eq("id", orig.contato_id).maybeSingle();
@@ -279,10 +303,10 @@ async function tratar(tipo: "resposta" | "descadastro_alias" | "devolucao", uid:
   }
 
   // ---- (a)/(b) resposta ou alias -------------------------------------------------------------------------
-  const parsed = await simpleParser(bruto).catch(() => null);
+  const parsed = await simpleParser(Buffer.from(bruto.bytes)).catch(() => null);
   const corpo = ((parsed?.text as string | undefined) ?? "").slice(0, 20_000);
   const html = typeof parsed?.html === "string" ? parsed.html : null;
-  const anexos = (parsed?.attachments ?? []).map((a) => ({ nome: a.filename ?? "anexo", tipo: a.contentType, tamanho: a.size }));
+  const anexos = anexosDe(parsed, bruto.cortado);
   let empresaId = orig?.empresa_id ?? null;
   if (!empresaId && de) { const { data } = await admin.from("prospeccao_contatos").select("empresa_id").ilike("email", de).limit(1); empresaId = (data?.[0] as { empresa_id: string } | undefined)?.empresa_id ?? null; }
 

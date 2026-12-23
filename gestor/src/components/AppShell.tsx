@@ -35,7 +35,10 @@ function PainelSino({ onFechar }: { onFechar: () => void }) {
       {itens === null ? (
         <div className="px-4 py-6 text-[13px]" style={{ color: 'var(--rbr-muted)' }}>Carregando…</div>
       ) : itens.length === 0 ? (
-        <div className="px-4 py-6 text-[13px]" style={{ color: 'var(--rbr-muted)', borderTop: '1px solid #eef0f5' }}>Nenhum aviso pendente.</div>
+        <div className="px-4 py-6 text-[13px]" style={{ color: 'var(--rbr-muted)', borderTop: '1px solid #eef0f5' }}>
+          Nenhum aviso. O que falta fazer nas cargas fica nas{' '}
+          <button type="button" onClick={() => { onFechar(); nav('/') }} className="font-semibold underline" style={{ color: 'var(--ac-texto)' }}>Pendências do Início</button>.
+        </div>
       ) : (
         itens.map((i) => (
           <div key={i.id} className="px-4 py-3 flex flex-col gap-1" style={{ borderTop: '1px solid #eef0f5' }}>

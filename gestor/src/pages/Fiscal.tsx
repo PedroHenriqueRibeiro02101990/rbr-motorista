@@ -2,6 +2,7 @@ import XmlsContador from '../components/fiscal/XmlsContador'
 import { confirmar } from '../lib/dialogo'
 import { Fragment, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router-dom'
+import { averbarCteDaOperacao, type DetalheErro, emitirDocumentoFiscal, extrairDetalheErroInvoke, NOME_DOC, respostaDaAverba, type TipoEmissao } from '../lib/emissaoFiscal'
 import RegrasFiscais, { type RegraFiscal } from '../components/operacao/RegrasFiscais'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
@@ -13,6 +14,9 @@ import ContinuarCarga from '../components/operacao/ContinuarCarga'
 import EsteiraEmissao, { DesfazerEPrazos, TrocaMotoristaVeiculo } from '../components/operacao/EsteiraEmissao'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mostrarToast, tituloOperacao } from '../lib/toast'
+import { ehRegistroTeste } from '../lib/registroTeste'
+import { STATUS_DOC_LABEL } from '../lib/statusDocumento'
+import { nomeProvedor } from '../lib/nomeProvedor'
 import { mensagemClara } from '../lib/mensagemClara'
 import { plural } from '../lib/plural'
 import { JA_COLETOU } from '../lib/situacaoCarga'
@@ -21,11 +25,14 @@ import { estiloDeteccao, rotuloDocumento } from '@rbr/shared/DocumentoCliente'
 import ConferenciaEmissaoModal, { type TipoConferencia } from '../components/operacao/ConferenciaEmissaoModal'
 import NfesCliente from '../components/operacao/NfesCliente'
 import CiotEfrete from '../components/operacao/CiotEfrete'
+import type { Pessoa } from '../lib/operacaoDetalhe'
+import CiotNoFiscal from '../components/operacao/CiotNoFiscal'
 import CartaoVpo from '../components/operacao/CartaoVpo'
 import { useAoVivo } from '../lib/aoVivo'
 import { filaDoFiscal, type FilaFiscal } from '../lib/quadros'
 import { carregarPosicoes, type OpBase, type Posicao } from '../lib/posicaoDb'
 import FiscalV3Painel from '../components/operacao/FiscalV3Painel'
+import type { ChaveCartao } from '../lib/fiscalV3Modelo'
 import CartaoFiscalManual from '../components/operacao/CartaoFiscalManual'
 import { FISCAL_V3_HABILITADO } from '../lib/fiscalV3'
 import DemoFiscal from '../components/operacao/DemoFiscal'
@@ -141,14 +148,6 @@ const TIPO_DOC_LABEL: Record<TipoDocumentoFiscal, string> = {
   aet: 'AET (DNIT)',
 }
 
-const STATUS_DOC_LABEL: Record<StatusDocumentoFiscal, string> = {
-  pendente: 'Pendente',
-  emitido: 'Emitido',
-  bloqueado: 'Bloqueado',
-  erro: 'Erro',
-  cancelado: 'Cancelado',
-}
-
 function statusDocBackground(status: StatusDocumentoFiscal): string {
   if (status === 'emitido') return 'var(--rbr-positive)'
   if (status === 'erro') return 'var(--rbr-danger)'
@@ -162,55 +161,18 @@ const cardStyle = {
   boxShadow: '0 1px 2px rgba(18,23,61,0.03), 0 6px 18px rgba(18,23,61,0.05)',
 }
 
-// Resposta das funções emitir-cte / emitir-nfse-intramunicipal.
-type RespostaEmissao = {
-  sucesso: boolean
-  bloqueado?: boolean
-  motivos?: string[]
-  avisos?: string[]
-  regras?: RegraFiscal[]
-  erro?: string
-  referencia?: string
-  status?: string
-  aviso?: string
+function BlocoErro({ erro, avisos }: { erro: DetalheErro | null; avisos?: RegraFiscal[] | null }) {
+  return (
+    <>
+      {erro && (erro.motivos?.length
+        ? <RegrasFiscais bloqueios={erro.motivos} avisos={erro.avisos} regras={erro.regras} />
+        : <div role="alert" className="text-[13px] rounded-lg px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>{erro.erro ?? 'Não deu certo. Tente de novo.'}</div>)}
+      {!!avisos?.length && <RegrasFiscais avisos={avisos.map((r) => r.mensagem)} regras={avisos} />}
+    </>
+  )
 }
 
-type DetalheErro = { erro?: string; motivos?: string[]; avisos?: string[]; regras?: RegraFiscal[] }
-
-// supabase-js, quando a Edge Function responde 4xx/5xx, devolve
-// { data: null, error: FunctionsHttpError }. O corpo JSON que a função
-// devolveu (com `erro`/`motivos`) não está em `error.message` — está em
-// `error.context`, que é o objeto Response cru da chamada (confirmado no
-// código-fonte de @supabase/functions-js: `throw new FunctionsHttpError(response)`,
-// e a doc oficial lê com `await error.context.json()`). Por segurança,
-// qualquer formato inesperado cai no fallback de error.message, sem nunca
-// derrubar a tela.
-async function extrairDetalheErroInvoke(error: unknown): Promise<DetalheErro> {
-  try {
-    const context = (error as { context?: unknown } | null | undefined)?.context
-    if (context && typeof (context as Response).json === 'function') {
-      const body = await (context as Response).json()
-      if (body && typeof body === 'object') {
-        const b = body as DetalheErro
-        if (b.erro || (b.motivos && b.motivos.length > 0)) {
-          return { erro: b.erro, motivos: b.motivos, avisos: b.avisos, regras: b.regras }
-        }
-      }
-    } else if (context && typeof context === 'object') {
-      const b = context as DetalheErro
-      if (b.erro || (b.motivos && b.motivos.length > 0)) {
-        return { erro: b.erro, motivos: b.motivos, avisos: b.avisos, regras: b.regras }
-      }
-    }
-  } catch {
-    // Corpo não veio como JSON válido (ou o stream já tinha sido consumido) —
-    // cai no fallback abaixo em vez de quebrar a tela.
-  }
-  const mensagem = mensagemClara(error, 'Não consegui falar com o servidor. Tente de novo em instantes.')
-  return { erro: mensagem }
-}
-
-export default function Fiscal() {
+export default function Fiscal({ gestor }: { gestor: Pessoa }) {
   const [params, setParams] = useSearchParams()
   const [operacoes, setOperacoes] = useState<OperacaoEnriquecida[] | null>(null)
   const [loading, setLoading] = useState(true)
@@ -347,40 +309,21 @@ export default function Fiscal() {
     })
   }
 
-  const NOME_DOC = { cte: 'CT-e', mdfe: 'MDF-e', nfse: 'NFS-e' } as const
-
-  async function emitirDocumento(op: OperacaoEnriquecida, tipo: 'cte' | 'mdfe' | 'nfse') {
+  async function emitirDocumento(op: OperacaoEnriquecida, tipo: TipoEmissao) {
     const chave = `${op.id}:${tipo}`
-    const funcao = tipo === 'cte' ? 'emitir-cte' : tipo === 'mdfe' ? 'emitir-mdfe' : 'emitir-nfse-intramunicipal'
     marcarEmAndamento(chave, true)
     setErroPorOperacao((prev) => ({ ...prev, [op.id]: null }))
-    try {
-      const { data, error } = await supabase.functions.invoke<RespostaEmissao>(funcao, {
-        body: { operacao_id: op.id },
-      })
-      if (error) {
-        const detalhe = await extrairDetalheErroInvoke(error)
-        setErroPorOperacao((prev) => ({ ...prev, [op.id]: detalhe }))
-        mostrarToast(`Emitir ${NOME_DOC[tipo]}: não deu certo. ${detalhe?.erro ?? 'Veja o motivo no card da operação.'}`, 'erro')
-      } else if (data && data.sucesso === false) {
-        setErroPorOperacao((prev) => ({ ...prev, [op.id]: { erro: data.erro, motivos: data.motivos, avisos: data.avisos, regras: data.regras } }))
-        mostrarToast(`Emitir ${NOME_DOC[tipo]}: não deu certo. ${data.erro ?? 'Veja o motivo no card da operação.'}`, 'erro')
-      } else if (data) {
-        // Emitiu, mas com regra da RBR em aberto (ex.: destino de pagamento do motorista): mostra em amarelo.
-        const avisosRbr = (data.regras ?? []).filter((r) => r.tipo === 'aviso' && r.origem === 'rbr')
-        setAvisosRbrPorOperacao((prev) => ({ ...prev, [op.id]: avisosRbr.length > 0 ? avisosRbr : null }))
-        mostrarToast(`${NOME_DOC[tipo]} enviado para autorização. Acompanhe o resultado no card da operação.`, 'sucesso')
-      }
-    } catch (e) {
-      setErroPorOperacao((prev) => ({
-        ...prev,
-        [op.id]: { erro: mensagemClara(e, 'Não consegui emitir o documento agora. Tente de novo.') },
-      }))
-      mostrarToast(mensagemClara(e, 'Não consegui emitir o documento agora. Tente de novo.'), 'erro')
-    } finally {
-      marcarEmAndamento(chave, false)
-      await carregarDocumentos([op.id])
+    const { erro, avisos } = await emitirDocumentoFiscal(op.id, tipo)
+    if (erro) {
+      setErroPorOperacao((prev) => ({ ...prev, [op.id]: erro }))
+      mostrarToast(`Emitir ${NOME_DOC[tipo]}: não deu certo. ${erro.erro ?? 'Veja o motivo no card da operação.'}`, 'erro')
+    } else {
+      // Emitiu, mas com regra da RBR em aberto (ex.: destino de pagamento do motorista): mostra em amarelo.
+      setAvisosRbrPorOperacao((prev) => ({ ...prev, [op.id]: avisos.length > 0 ? avisos : null }))
+      mostrarToast(`${NOME_DOC[tipo]} enviado para autorização. Acompanhe o resultado no card da operação.`, 'sucesso')
     }
+    marcarEmAndamento(chave, false)
+    await carregarDocumentos([op.id])
   }
 
   // Averbação do seguro (RCTR-C) na NS Tech/Averba: envia o XML do CT-e autorizado. O robô de status não
@@ -389,30 +332,11 @@ export default function Fiscal() {
     const chave = `${op.id}:averbar`
     marcarEmAndamento(chave, true)
     setErroPorOperacao((prev) => ({ ...prev, [op.id]: null }))
-    try {
-      const { data, error } = await supabase.functions.invoke<{ sucesso: boolean; erro?: string; motivos?: string[]; numero_averbacao?: string | null }>(
-        'enviar-averbacao',
-        { body: { operacao_id: op.id } },
-      )
-      if (error) {
-        const detalhe = await extrairDetalheErroInvoke(error)
-        setErroPorOperacao((prev) => ({ ...prev, [op.id]: detalhe }))
-      } else if (data && data.sucesso === false) {
-        setErroPorOperacao((prev) => ({ ...prev, [op.id]: { erro: data.erro, motivos: data.motivos } }))
-      } else if (data?.sucesso && !data.numero_averbacao) {
-        setToast('Averbação enviada. A Averba não devolveu o número: confira a resposta e digite o número na conferência do MDF-e.')
-      } else {
-        setToast('CT-e averbado.')
-      }
-    } catch (e) {
-      setErroPorOperacao((prev) => ({
-        ...prev,
-        [op.id]: { erro: mensagemClara(e, 'Não consegui enviar a averbação agora. Tente de novo.') },
-      }))
-    } finally {
-      marcarEmAndamento(chave, false)
-      await carregarDocumentos([op.id])
-    }
+    const { erro, texto } = await averbarCteDaOperacao(op.id)
+    if (erro) setErroPorOperacao((prev) => ({ ...prev, [op.id]: erro }))
+    else setToast(texto)
+    marcarEmAndamento(chave, false)
+    await carregarDocumentos([op.id])
   }
 
   async function verRespostaAverba(op: OperacaoEnriquecida) {
@@ -423,13 +347,8 @@ export default function Fiscal() {
       })
       return
     }
-    const { data } = await supabase
-      .from('documentacao_operacao')
-      .select('payload_resposta')
-      .eq('operacao_id', op.id)
-      .eq('tipo', 'atm')
-      .maybeSingle()
-    setRespostaAverba((prev) => ({ ...prev, [op.id]: JSON.stringify(data?.payload_resposta ?? null, null, 2) }))
+    const texto = await respostaDaAverba(op.id)
+    setRespostaAverba((prev) => ({ ...prev, [op.id]: texto }))
   }
 
   // NF-e de teste (homologação): a RBR emite uma NF-e com os dados da cotação e, autorizada, a chave vai pra
@@ -688,7 +607,11 @@ export default function Fiscal() {
 
   useAoVivo(() => void load(true))
 
-  const lista = operacoes ?? []
+  // Teste fica fora da fila e das contagens, menos a carga aberta pelo link (senão a tela diria que ela não existe).
+  const [mostrarTestes, setMostrarTestes] = useState(false)
+  const opAbertaId = params.get('op')
+  const docPedido = (['cte', 'vpo', 'ciot', 'mdfe'] as const).find((x): x is ChaveCartao => x === params.get('doc')) ?? null
+  const lista = (operacoes ?? []).filter((o) => mostrarTestes || o.id === opAbertaId || !ehRegistroTeste({ eh_teste: o.eh_teste, nome: o.clienteNome }))
   const numeroDe = useNumerosOperacoes(lista.map((o) => o.id))
 
   // Fila do Fiscal (visual aprovado): classifica pelo status da operação e pelos documentos já carregados.
@@ -700,6 +623,7 @@ export default function Fiscal() {
     { id: 'devolvidas', rotulo: 'Devolvidas à operação' },
     { id: 'operacao', rotulo: 'Ainda com a Operação' },
     { id: 'concluidas', rotulo: 'Concluídas' },
+    { id: 'canceladas', rotulo: 'Canceladas' },
   ]
   const [filaFiscal, setFilaFiscal] = useState<FilaFiscal | null>(null)
   // Com quem está cada carga: a mesma conta do Quadro da Operação. Relê quando a lista ou os documentos mudam.
@@ -712,16 +636,15 @@ export default function Fiscal() {
   }, [operacoes, docsPorOperacao])
   const filaDe = (o: OperacaoEnriquecida) => posicoes ? filaDoFiscal(o.status as string, posicoes.get(o.id)?.pos ?? null) : null
   const contFiscal = (f: FilaFiscal) => lista.filter((o) => filaDe(o) === f).length
-  const opAbertaId = params.get('op')
   // Quem o Fiscal resolve vem primeiro; o que espera a Operação e o que terminou ficam no fim.
-  const ORDEM_FILA: FilaFiscal[] = ['erro', 'prontas', 'emissao', 'baixa', 'devolvidas', 'operacao', 'concluidas']
+  const ORDEM_FILA: FilaFiscal[] = ['erro', 'prontas', 'emissao', 'baixa', 'devolvidas', 'operacao', 'concluidas', 'canceladas']
   const ordemFila = (o: OperacaoEnriquecida) => { const f = filaDe(o); return f ? ORDEM_FILA.indexOf(f) : ORDEM_FILA.length }
   const listaFiscal = lista.filter((o) => o.id !== opAbertaId && (filaFiscal === null || filaDe(o) === filaFiscal))
     .sort((a, b) => ordemFila(a) - ordemFila(b))
   // Duas vistas da mesma fila, como em Operações: Lista (padrão) ou Quadro.
   const emQuadro = params.get('vista') === 'quadro'
   const verComo = (v: 'lista' | 'quadro') => setParams((p) => { const n = new URLSearchParams(p); if (v === 'quadro') n.set('vista', v); else n.delete('vista'); return n }, { replace: true })
-  const abrirNoFiscal = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('op', id); return n }, { replace: true })
+  const abrirNoFiscal = (id: string) => setParams((p) => { const n = new URLSearchParams(p); n.set('op', id); n.delete('doc'); return n }, { replace: true })
   const [nomesMotoristas, setNomesMotoristas] = useState<Map<string, string>>(new Map())
   useEffect(() => {
     const ids = [...new Set((operacoes ?? []).map((o) => o.pessoa_alocada_id).filter((x): x is string => !!x))]
@@ -739,6 +662,7 @@ export default function Fiscal() {
       : fila === 'prontas' ? [carregando ? 'Urgente: o motorista já está carregando' : 'Pronta para emitir', carregando ? '#b42318' : 'var(--ac-texto)']
       : fila === 'emissao' ? [`${carregando ? 'Urgente, já está carregando. ' : ''}Falta emitir: ${pos?.faltam.join(', ')}`, carregando ? '#b42318' : 'var(--ac-texto)']
       : fila === 'baixa' ? ['Encerrar o MDF-e', 'var(--ac-texto)']
+      : fila === 'canceladas' ? ['Operação cancelada', 'var(--mudo)']
       : fila === 'devolvidas' ? ['Devolvida à Operação', '#8a5a00']
       : fila === 'operacao' ? [`Esperando a Operação: ${(pos?.faltam.length ? pos.faltam.join(', ') : 'motorista').toLowerCase()}`, 'var(--mudo)']
       : [pos?.retomar ? 'Emitida, voltou para a Operação' : 'Concluída', '#1a6b3c']
@@ -750,7 +674,7 @@ export default function Fiscal() {
   }
   const cargaFiscal = (o: OperacaoEnriquecida) => (
     <span className="block min-w-0">
-      <b className="block text-[14px] truncate" style={{ color: 'var(--tinta)' }}>{o.clienteNome ?? 'Cliente a confirmar'}<span className="ml-1.5 text-[12px] font-normal" style={{ color: 'var(--mudo)' }}>{numeroDe(o.id)}{o.eh_teste ? ' · teste' : ''}</span></b>
+      <span className="flex items-baseline gap-1.5 min-w-0"><b className="text-[14px] truncate" style={{ color: 'var(--tinta)' }}>{o.clienteNome ?? 'Cliente a confirmar'}</b><span className="text-[12px] whitespace-nowrap" style={{ color: 'var(--mudo)' }}>{numeroDe(o.id)}{o.eh_teste ? ' · teste' : ''}</span></span>
       <span className="block text-[13px] truncate" style={{ color: 'var(--mudo)' }}>{o.cidadeOrigem ?? '?'}/{o.ufOrigem ?? '?'} → {o.cidadeDestino ?? '?'}/{o.ufDestino ?? '?'}</span>
     </span>
   )
@@ -762,6 +686,7 @@ export default function Fiscal() {
       (prev) => {
         const n = new URLSearchParams(prev)
         n.delete('op')
+        n.delete('doc')
         return n
       },
       { replace: true },
@@ -798,9 +723,12 @@ export default function Fiscal() {
       // Aba Fiscal v3 igual a previa aprovada: 4 cartoes clicaveis e uma visao por cartao. Mesmas rotinas de emitir/cancelar/evento da tela (so o desenho muda).
       if (fiscalManualV3 && ofereceCteMdfe) {
         return (
-          <div key={op.id} className="bg-white border rounded-[20px] p-[18px]" style={cardStyle}>
+          <div key={op.id} className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={cardStyle}>
+            <BlocoErro erro={erroCard ?? null} avisos={avisosRbrPorOperacao[op.id]} />
             <FiscalV3Painel
+              gestor={gestor}
               operacaoId={op.id}
+              foco={op.id === opAbertaId ? docPedido : null}
               status={op.status as string}
               entregueEm={op.entregue_em ?? null}
               clienteNome={op.clienteNome ?? null}
@@ -1007,7 +935,7 @@ export default function Fiscal() {
                             </span>
                           )}
                           {doc.provedor && (
-                            <span className="text-[11px] text-[color:var(--rbr-muted)]">via {doc.provedor}</span>
+                            <span className="text-[11px] text-[color:var(--rbr-muted)]">via {nomeProvedor(doc.provedor)}</span>
                           )}
                           {doc.atualizado_em && (
                             <span className="text-[11px] text-[color:var(--rbr-muted)]">
@@ -1394,6 +1322,8 @@ export default function Fiscal() {
           {ofereceCteMdfe && !fiscalManualV3 && <CiotEfrete operacaoId={op.id} ehTeste={op.eh_teste === true} docs={docs.map((d) => ({ tipo: d.tipo, status: d.status }))} />}
           {ofereceCteMdfe && !fiscalManualV3 && <CartaoVpo operacaoId={op.id} ehTeste={op.eh_teste === true} />}
 
+          {!fiscalManualV3 || !ofereceCteMdfe ? <CiotNoFiscal operacaoId={op.id} gestor={gestor} emitir comEfrete={!ofereceCteMdfe} onMudou={() => void carregarDocumentos([op.id])} /> : null}
+
           {fiscalManualV3 && <div className="text-[11px] font-extrabold tracking-[0.08em]" style={{ color: 'var(--rbr-muted)' }}>ACOES FISCAIS</div>}
           <div className="flex gap-2 flex-wrap">
             {ofereceCteMdfe && (
@@ -1514,7 +1444,7 @@ export default function Fiscal() {
           <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Fiscal</h1>
           {!loading && (
             <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
-              <b style={{ color: 'var(--rbr-navy-dark)' }}>{contFiscal('prontas') === 0 ? 'Nenhuma carga esperando emissão.' : plural(contFiscal('prontas'), 'carga pronta para emitir.', 'cargas prontas para emitir.')}</b>
+              <b style={{ color: 'var(--rbr-navy-dark)' }}>{!posicoes ? 'Conferindo as cargas…' : contFiscal('prontas') === 0 ? 'Nenhuma carga esperando emissão.' : plural(contFiscal('prontas'), 'carga pronta para emitir.', 'cargas prontas para emitir.')}</b>
             </div>
           )}
         </div>
@@ -1527,15 +1457,17 @@ export default function Fiscal() {
       </div>
       <XmlsContador />
       <div className="flex items-center gap-2 flex-wrap" role="group" aria-label="Filas do Fiscal" hidden={emQuadro}>
-        {FILAS_FISCAL.map((f) => (
+        {FILAS_FISCAL.filter((f) => !['devolvidas', 'canceladas'].includes(f.id) || contFiscal(f.id) > 0).map((f) => (
           <button key={f.id} type="button" onClick={() => setFilaFiscal(filaFiscal === f.id ? null : f.id)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === f.id ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
-            {f.rotulo} · {contFiscal(f.id)}
+            {f.rotulo} · {posicoes ? contFiscal(f.id) : '…'}
           </button>
         ))}
         <button type="button" onClick={() => setFilaFiscal(null)} className="text-[13px] font-bold px-3.5 py-1.5 rounded-full border" style={filaFiscal === null ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' } : { background: '#fff', color: 'var(--rbr-navy)', borderColor: 'var(--rbr-border)' }}>
-          Todas · {lista.length}
+          Todas · {loading ? '…' : lista.length}
         </button>
       </div>
+
+      <label className="flex items-center gap-1.5 text-[12px] self-start" style={{ color: 'var(--mudo)' }}><input type="checkbox" checked={mostrarTestes} onChange={(e) => setMostrarTestes(e.target.checked)} /> Mostrar testes</label>
 
       {evento && (
         <EventoFiscalModal
@@ -1653,10 +1585,10 @@ export default function Fiscal() {
       )}
       {emQuadro && !loading && (
         <div className="flex gap-2.5 overflow-x-auto pb-2 items-start rbr-sem-barra">
-          {FILAS_FISCAL.filter((f) => f.id !== 'devolvidas' || contFiscal('devolvidas') > 0).map((f) => {
+          {FILAS_FISCAL.filter((f) => f.id !== 'canceladas' && (f.id !== 'devolvidas' || contFiscal('devolvidas') > 0)).map((f) => {
             const doCol = lista.filter((o) => filaDe(o) === f.id)
             return (
-              <section key={f.id} className="w-[250px] flex-shrink-0 xl:flex-1 xl:w-auto xl:min-w-[180px] rounded-2xl p-2 flex flex-col gap-2" style={{ background: '#f0f2f5' }} aria-label={f.rotulo}>
+              <section key={f.id} className="w-[250px] flex-shrink-0 lg:flex-1 lg:w-auto lg:min-w-[140px] rounded-2xl p-2 flex flex-col gap-2" style={{ background: '#f0f2f5' }} aria-label={f.rotulo}>
                 <h2 className="px-1.5 pt-1 text-[13px] font-semibold flex justify-between gap-2" style={{ color: 'var(--tinta)' }}>{f.rotulo}<span style={{ color: 'var(--mudo)' }}>{doCol.length}</span></h2>
                 {doCol.slice(0, 8).map((o) => {
                   const d = dadosFiscal(o)

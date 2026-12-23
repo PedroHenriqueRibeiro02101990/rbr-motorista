@@ -14,10 +14,13 @@ import {
   erroMsg,
   fmtData,
   invocarIA,
+  nomeDoArquivo,
 } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Modal, Pill, Vazio } from './ui'
 import { BaixaModal, LancamentoForm, type LancamentoInicial } from './LancamentoModais'
 import NotasParceiros from '../../pages/NotasParceiros'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { plural } from '../../lib/plural'
 
 type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas' | 'parceiros'
@@ -150,7 +153,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                     <span className="text-[10.5px] font-bold uppercase tracking-wide px-2 py-0.5 rounded" style={{ background: 'var(--rbr-muted-bg)' }}>
                       {TIPO_DOC_LABEL[d.tipo] ?? d.tipo}
                     </span>
-                    <span className="text-sm font-semibold truncate max-w-[360px]">{d.descricao ?? d.arquivo_nome}</span>
+                    <span className="text-sm font-semibold truncate max-w-[360px]">{nomeDoArquivo(d)}</span>
                     {d.revisado && <Pill situacao="pago" texto="Tratado" />}
                   </div>
                   <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
@@ -159,7 +162,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                       : lendo
                       ? 'IA lendo…'
                       : d.status_ia === 'erro'
-                        ? `Não consegui ler: ${d.erro_ia ?? ''}`
+                        ? `Não consegui ler: ${erroMsg(d.erro_ia || 'a leitura parou no meio')}`
                         : [d.emitente_nome, d.valor != null ? brl(Number(d.valor)) : null, d.data_vencimento ? `vence ${fmtData(d.data_vencimento)}` : null]
                             .filter(Boolean)
                             .join(' · ')}
@@ -548,6 +551,8 @@ function NotasEmitidas({ versao }: { versao: number }) {
     })()
   }, [versao])
 
+  const numeroDe = useNumerosOperacoes((notas ?? []).map((n) => n.operacao_id))
+
   async function abrir(path: string) {
     const { data, error } = await supabase.storage.from('operacao-documentos').createSignedUrl(path, 300)
     if (error || !data) return setErro(error?.message ?? 'Não abriu.')
@@ -589,7 +594,7 @@ function NotasEmitidas({ versao }: { versao: number }) {
                     <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{n.emitido_em ? new Date(n.emitido_em).toLocaleDateString('pt-BR') : 'sem data'}</div>
                   </td>
                   <td className="p-3">
-                    <div className="truncate max-w-[240px]">{n.operacoes?.clientes?.nome_fantasia ?? n.operacoes?.clientes?.razao_social ?? '—'}</div>
+                    <div className="truncate max-w-[240px]"><NumeroOp id={n.operacao_id} numeroDe={numeroDe} />{n.operacoes?.clientes?.nome_fantasia ?? n.operacoes?.clientes?.razao_social ?? '—'}</div>
                     <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{c ? `${c.cidade_origem}/${c.uf_origem} → ${c.cidade_destino}/${c.uf_destino}` : ''}</div>
                   </td>
                   <td className="p-3 text-right tabular-nums">

@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { type ResultadoOperacao, GRUPO_LABEL, brl, erroMsg, fmtMes, hojeISO, lerParametro } from '../../lib/financeiro'
 import { sinaisResultado, type Destino, type Sinal } from '../../lib/indicadores'
+import { STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { Aviso, Card, Carregando, Chips, Vazio, inputClass, inputStyle } from './ui'
 
 interface LinhaDre {
@@ -38,6 +41,7 @@ export default function Resultado({ versao, ir }: { versao: number; ir: (aba: st
   const [regime, setRegime] = useState<'competencia' | 'caixa'>('competencia')
   const [linhas, setLinhas] = useState<LinhaDre[] | null>(null)
   const [ops, setOps] = useState<ResultadoOperacao[] | null>(null)
+  const numeroDe = useNumerosOperacoes((ops ?? []).map((o) => o.operacao_id ?? ''))
   const [erro, setErro] = useState<string | null>(null)
   const [aberto, setAberto] = useState<Set<string>>(new Set())
   const [visao, setVisao] = useState<'dre' | 'operacoes' | 'clientes'>('dre')
@@ -392,9 +396,9 @@ export default function Resultado({ versao, ir }: { versao: number; ir: (aba: st
                     return (
                       <tr key={o.operacao_id} className="border-b" style={{ borderColor: 'var(--rbr-border)' }}>
                         <td className="p-2.5">
-                          <div className="font-semibold truncate max-w-[260px]">{o.rota ?? '—'}</div>
+                          <div className="font-semibold truncate max-w-[260px]"><NumeroOp id={o.operacao_id} numeroDe={numeroDe} />{o.rota ?? '—'}</div>
                           <div className="text-[10.5px] text-[color:var(--rbr-muted)]">
-                            {o.cliente_nome ?? '—'} · {o.status}
+                            {o.cliente_nome ?? '—'} · {STATUS_OPERACAO_LABEL[o.status as keyof typeof STATUS_OPERACAO_LABEL] ?? o.status}
                           </div>
                         </td>
                         <td className="p-2.5 text-right tabular-nums">{brl(Number(o.receita_real))}</td>
