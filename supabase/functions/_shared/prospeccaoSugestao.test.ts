@@ -51,3 +51,18 @@ test("caixa: le classe, resumo e dados; rascunho com preco cai fora, o resto fic
   assert.equal(lerCaixaIa({ classe: "hackeado" }).ok, false);
   const s = lerCaixaIa({ classe: "sair", texto: "Combinado, tiro voces da lista." }); assert.ok(s.ok && s.r.texto === null);
 });
+
+// ---- papel agente_muse (23/12/2026): so primeiro contato, sem conversa ----
+import { mensagensParaPapel, tipoPermitido } from "./prospeccaoSugestao.ts";
+test("agente_central pega tudo; agente_muse so primeiro_contato; papel desconhecido nada", () => {
+  for (const t of ["resposta", "primeiro_contato", "caixa"]) assert.equal(tipoPermitido("agente_central", t), true);
+  assert.equal(tipoPermitido("agente_muse", "primeiro_contato"), true);
+  for (const t of ["resposta", "caixa", "foto", ""]) assert.equal(tipoPermitido("agente_muse", t), false);
+  for (const p of ["gestor_rbr", "operacao", "", null, undefined, "constructor", "__proto__"]) assert.equal(tipoPermitido(p as string, "primeiro_contato"), false);
+});
+test("agente_muse nunca recebe conversa; agente_central recebe", () => {
+  const m = [{ direcao: "eles", texto: "oi" }];
+  assert.deepEqual(mensagensParaPapel("agente_muse", m), []);
+  assert.deepEqual(mensagensParaPapel("agente_central", m), m);
+  assert.deepEqual(mensagensParaPapel("outro", m), []);
+});
