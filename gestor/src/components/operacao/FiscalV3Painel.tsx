@@ -275,7 +275,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
           </div>
         </details>
         <details className="panel" style={{ display: 'block', marginTop: 12 }}><summary>Prazos, piso do frete e CIOT do parceiro</summary>
-          <div style={{ marginTop: 12 }}><CiotNoFiscal operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
+          <div style={{ marginTop: 12 }}><CiotNoFiscal semNumero operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
         </details>
       </section>
 
