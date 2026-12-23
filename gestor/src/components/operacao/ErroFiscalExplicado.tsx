@@ -17,12 +17,12 @@ export default function ErroFiscalExplicado({ mensagem, operacaoId, rotuloDoc, t
   const fundo = tom === 'aviso' ? 'var(--rbr-warning-bg)' : '#fff7f6'
   return (
     <div className="rounded-xl border px-3.5 py-3 flex flex-col gap-2 text-[13px]" style={{ background: fundo, borderColor: '#f2c4c0', color: cor }} role="alert">
-      <div className="font-extrabold">{rotuloDoc ? `${rotuloDoc}: ` : ''}{e.titulo}</div>
+      <div className="font-extrabold text-[14px]">{rotuloDoc ? `${rotuloDoc}: ` : ''}{e.titulo}</div>
       <div><b>O que aconteceu:</b> {e.aconteceu}</div>
       {!compacto && (
         <div>
           <b>Como resolver:</b>
-          <ol className="list-decimal pl-5 mt-1 flex flex-col gap-0.5">{e.resolver.map((p) => <li key={p}>{p}</li>)}</ol>
+          <ol className="pl-5 mt-1 flex flex-col gap-0.5" style={{ listStyleType: 'decimal' }}>{e.resolver.map((p) => <li key={p}>{p}</li>)}</ol>
         </div>
       )}
       <div className="flex items-center gap-3 flex-wrap text-[12px]">

@@ -24,9 +24,9 @@ export interface ExplicacaoErro {
 }
 
 export const QUEM_ROTULO: Record<QuemResolve, string> = {
-  eduardo: 'Você mesmo resolve',
-  pedro: 'Chame o Pedro',
-  contador: 'Fale com o contador (Alan)',
+  eduardo: 'Quem resolve: a operação (Eduardo)',
+  pedro: 'Quem resolve: o Pedro (avise ele)',
+  contador: 'Quem resolve: o contador (Alan)',
 }
 
 type Ctx = { operacaoId?: string | null }
