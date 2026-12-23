@@ -23,6 +23,8 @@ import VencimentoBoleto, { type EscolhaVencimento } from './VencimentoBoleto'
 import { Aviso, Botao, Campo, Card, Carregando, Chips, Modal, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, Copiar } from './LancamentoModais'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { plural } from '../../lib/plural'
 
 type Filtro = 'abertas' | 'vencidas' | 'pagas' | 'canceladas' | 'todas'
@@ -180,6 +182,7 @@ export function NovaFaturaModal({
       })
   }, [cliente, preSelecionados])
 
+  const numeroDe = useNumerosOperacoes(itens.map((l) => l.operacao_id ?? ''))
   const escolhidos = itens.filter((l) => l.id && sel.has(l.id))
   const total = escolhidos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0)
   useEffect(() => {
@@ -238,7 +241,7 @@ export function NovaFaturaModal({
                   })
                 }
               />
-              <span className="flex-1 truncate">{l.descricao}</span>
+              <span className="flex-1 truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.descricao}</span>
               <span className="text-[color:var(--rbr-muted)] tabular-nums">
                 {fmtData(l.data_vencimento)}
                 {l.vencimento_estimado ? ' (est.)' : ''}
@@ -307,6 +310,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
     carregar()
   }, [carregar])
 
+  const numeroDe = useNumerosOperacoes(itens.map((l) => l.operacao_id ?? ''))
   const boleto = digitos(linha).length >= 44 ? lerBoleto(linha) : null
 
   async function salvarPagamento(boletoDocId?: string) {
@@ -480,7 +484,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
         <div className="flex flex-col gap-1.5">
           {itens.map((l) => (
             <div key={l.id} className="flex items-center justify-between gap-2 text-xs border rounded-lg px-3 py-2" style={{ borderColor: 'var(--rbr-border)' }}>
-              <span className="truncate">{l.descricao}</span>
+              <span className="truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.descricao}</span>
               <span className="flex items-center gap-2">
                 <span className="tabular-nums font-semibold">{brl(Number(l.valor))}</span>
                 <Pill situacao={l.situacao ?? ''} />

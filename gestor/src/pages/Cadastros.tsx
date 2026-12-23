@@ -1,4 +1,5 @@
 import { mensagemClara } from '../lib/mensagemClara'
+import { escondeTeste } from '../lib/registroTeste'
 import { mostrarToast } from '../lib/toast'
 import { CampoFiscal } from '@rbr/shared/camposObrigatorios'
 import CampoPeso from '../components/campos/CampoPeso'
@@ -28,6 +29,7 @@ import { CamposParceiro, SeloClassificacao } from '../components/cadastros/Parce
 import { SeloTermo, useAceitesPrestador } from '../components/cadastros/SeloTermo'
 import { SeloContrato } from '../components/conformidade/ContratosAgenciador'
 import { mensagemErroSalvar } from '../lib/erroSupabase'
+import SoltarCrlv from '../components/cadastros/SoltarCrlv'
 import { achadosVeiculo, veiculoProprioParaGravar } from '../lib/veiculoCadastro'
 
 type Cliente = Database['public']['Tables']['clientes']['Row']
@@ -247,6 +249,7 @@ const VEICULO_INICIAL = {
   seguro_veiculo_apolice_numero: '',
   seguro_veiculo_vencimento: '',
   crlv_exercicio: '',
+  crlv_foto_url: '', // arquivo do CRLV lido em "+ Adicionar veículo"
 }
 
 // Tarefa 10.6: exame toxicológico exigido para CNH C, D ou E.
@@ -290,17 +293,30 @@ function normalizaBusca(texto: string): string {
     .replace(/[̀-ͯ]/g, '')
 }
 
+function MostrarTestes({ ligado, onMudar }: { ligado: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-[color:var(--rbr-muted)]">
+      <input type="checkbox" checked={ligado} onChange={(e) => onMudar(e.target.checked)} />
+      Mostrar testes
+    </label>
+  )
+}
+
 function SearchAndFilterRow({
   busca,
   onBusca,
   mostrarInativos,
   onMostrarInativos,
+  mostrarTestes,
+  onMostrarTestes,
   placeholder,
 }: {
   busca: string
   onBusca: (v: string) => void
   mostrarInativos: boolean
   onMostrarInativos: (v: boolean) => void
+  mostrarTestes: boolean
+  onMostrarTestes: (v: boolean) => void
   placeholder: string
 }) {
   return (
@@ -316,6 +332,7 @@ function SearchAndFilterRow({
         <input type="checkbox" checked={mostrarInativos} onChange={(e) => onMostrarInativos(e.target.checked)} />
         Mostrar inativos
       </label>
+      <MostrarTestes ligado={mostrarTestes} onMudar={onMostrarTestes} />
     </div>
   )
 }
@@ -335,6 +352,7 @@ export default function Cadastros() {
     })
   }, [])
   const tabsVisiveis = ehComercial ? TABS.filter((t) => t.value === 'clientes') : TABS
+  const [mostrarTestes, setMostrarTestes] = useState(false)
   const [qtdPendencias, setQtdPendencias] = useState<number | null>(null)
   const [painelAgenciadorId, setPainelAgenciadorId] = useState<string | null>(null)
   function setTab(t: TabValue) {
@@ -533,6 +551,7 @@ export default function Cadastros() {
   const clientesFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaCliente)
     return (clientes ?? []).filter((c) => {
+      if (escondeTeste(c, mostrarTestes, buscaCliente)) return false
       const comProtesto = selosProtesto[soDigitos(c.cnpj)]?.situacao === 'com'
       if (filtroCliente === 'ativos' && c.status !== 'ativo') return false
       if (filtroCliente === 'inativos' && c.status === 'ativo') return false
@@ -541,47 +560,51 @@ export default function Cadastros() {
       const alvo = normalizaBusca(`${c.razao_social ?? ''} ${c.nome_fantasia ?? ''} ${c.cnpj ?? ''} ${c.cpf ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [clientes, buscaCliente, filtroCliente, selosProtesto])
+  }, [clientes, buscaCliente, filtroCliente, selosProtesto, mostrarTestes])
 
   const motoristasFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaMotorista)
     return (motoristas ?? []).filter((m) => {
+      if (escondeTeste(m, mostrarTestes, buscaMotorista)) return false
       if (!mostrarInativosMotorista && m.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${m.nome} ${m.cpf ?? ''} ${m.cidade ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [motoristas, buscaMotorista, mostrarInativosMotorista])
+  }, [motoristas, buscaMotorista, mostrarInativosMotorista, mostrarTestes])
 
   const agenciadoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaAgenciador)
     return (agenciadores ?? []).filter((a) => {
+      if (escondeTeste(a, mostrarTestes, buscaAgenciador)) return false
       if (!mostrarInativosAgenciador && a.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${a.nome} ${a.cpf ?? ''} ${a.cnpj ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [agenciadores, buscaAgenciador, mostrarInativosAgenciador])
+  }, [agenciadores, buscaAgenciador, mostrarInativosAgenciador, mostrarTestes])
 
   const fornecedoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaFornecedor)
     return (fornecedores ?? []).filter((f) => {
+      if (escondeTeste(f, mostrarTestes, buscaFornecedor)) return false
       if (!mostrarInativosFornecedor && f.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${f.nome ?? ''} ${f.razao_social ?? ''} ${f.cnpj ?? ''} ${f.cpf ?? ''} ${f.tipo_servico_fornecido ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [fornecedores, buscaFornecedor, mostrarInativosFornecedor])
+  }, [fornecedores, buscaFornecedor, mostrarInativosFornecedor, mostrarTestes])
 
   const prestadoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaPrestador)
     return (prestadores ?? []).filter((p) => {
+      if (escondeTeste(p, mostrarTestes, buscaPrestador)) return false
       if (!mostrarInativosPrestador && p.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${p.nome ?? ''} ${p.razao_social ?? ''} ${p.cnpj ?? ''} ${p.cpf ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [prestadores, buscaPrestador, mostrarInativosPrestador])
+  }, [prestadores, buscaPrestador, mostrarInativosPrestador, mostrarTestes])
 
   async function carregarVeiculosDoMotorista(motoristaId: string) {
     const { data } = await supabase.from('veiculos').select('*').eq('titular_id', motoristaId).order('created_at', { ascending: false })
@@ -1121,6 +1144,7 @@ export default function Cadastros() {
       seguro_veiculo_apolice_numero: novoVeiculo.seguro_veiculo_apolice_numero.trim() || null,
       seguro_veiculo_vencimento: novoVeiculo.seguro_veiculo_vencimento || null,
       crlv_exercicio: novoVeiculo.crlv_exercicio ? Number(novoVeiculo.crlv_exercicio) : null,
+      ...(novoVeiculo.crlv_foto_url ? { crlv_foto_url: novoVeiculo.crlv_foto_url } : {}),
     }
   }
 
@@ -1186,6 +1210,7 @@ export default function Cadastros() {
       seguro_veiculo_apolice_numero: v.seguro_veiculo_apolice_numero ?? '',
       seguro_veiculo_vencimento: v.seguro_veiculo_vencimento ?? '',
       crlv_exercicio: String(v.crlv_exercicio ?? ''),
+      crlv_foto_url: '',
     })
     setShowNovoVeiculoId(motoristaId)
   }
@@ -1696,6 +1721,7 @@ export default function Cadastros() {
                 {rotulo}
               </button>
             ))}
+            <MostrarTestes ligado={mostrarTestes} onMudar={setMostrarTestes} />
           </div>
 
           {showNovoCliente && (
@@ -1967,6 +1993,8 @@ export default function Cadastros() {
             onBusca={setBuscaMotorista}
             mostrarInativos={mostrarInativosMotorista}
             onMostrarInativos={setMostrarInativosMotorista}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, CPF ou cidade…"
           />
 
@@ -2257,10 +2285,6 @@ export default function Cadastros() {
                 </select>
               </div>
 
-              <div className="text-[11px] text-[color:var(--rbr-muted)]">
-                Extração automática de CNH/CRLV por IA ainda não está disponível aqui — preencha manualmente.
-              </div>
-
               <button
                 onClick={salvarMotorista}
                 disabled={salvandoMotorista}
@@ -2545,6 +2569,7 @@ export default function Cadastros() {
                         {showNovoVeiculoId === m.id && (
                           <div className="rounded-xl px-3.5 py-3 flex flex-col gap-2.5" style={{ background: 'var(--rbr-muted-bg)' }}>
                             <div className="text-xs font-bold">{editingVeiculoId ? 'Editar veículo' : 'Novo veículo'}</div>
+                            {!editingVeiculoId && <SoltarCrlv cpfMotorista={m.cpf} onLido={(v) => { setErroVeiculo(null); setNovoVeiculo((f) => ({ ...f, ...v.campos, e_reboque: v.eReboque, crlv_foto_url: v.arquivo })) }} />}
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                               <CampoFiscal entidade="veiculos" campo="placa" rotulo="Placa">
                                 <input
@@ -2987,6 +3012,8 @@ export default function Cadastros() {
             onBusca={setBuscaAgenciador}
             mostrarInativos={mostrarInativosAgenciador}
             onMostrarInativos={setMostrarInativosAgenciador}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, CPF ou CNPJ…"
           />
 
@@ -3218,6 +3245,8 @@ export default function Cadastros() {
             onBusca={setBuscaFornecedor}
             mostrarInativos={mostrarInativosFornecedor}
             onMostrarInativos={setMostrarInativosFornecedor}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, razão social, documento ou tipo de serviço…"
           />
 
@@ -3464,6 +3493,8 @@ export default function Cadastros() {
             onBusca={setBuscaPrestador}
             mostrarInativos={mostrarInativosPrestador}
             onMostrarInativos={setMostrarInativosPrestador}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, razão social, CNPJ ou CPF…"
           />
 

@@ -121,3 +121,8 @@ test('operação: documento que a carga dispensa não prende o cartão', () => {
   const docs = [...emitidos, { tipo: 'vpo', status: 'pendente', exigido: false }]
   assert.equal(posicaoOperacao(op({ status: 'aguardando_liberacao_fiscal', docs, ciotVpo: { ...ciotVpoOk, vpo_idvpo: null, vpo_valor: null } }), AGORA)!.coluna, 'liberado')
 })
+
+test('fiscal: toda operação cai em uma fila, então a soma das filas é igual a "Todas"', () => {
+  assert.equal(filaDoFiscal('cancelada', null), 'canceladas')
+  assert.equal(filaDoFiscal('fechada', null), 'concluidas')
+})

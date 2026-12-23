@@ -1,5 +1,6 @@
 import { Obrig } from '@rbr/shared/camposObrigatorios'
 import { useEffect, useState } from 'react'
+import { nomeProvedor } from '../../lib/nomeProvedor'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
 import { consultarCnpj } from '@rbr/shared/consultaCadastro'
@@ -151,7 +152,7 @@ export default function ParametrosFiscaisPanel() {
   return (
     <div className="flex flex-col gap-3">
       <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>
-        Emissor {pf.provedor}, em {pf.ambiente === 'producao' ? 'produção' : pf.ambiente}, {pf.ativo ? 'ligado' : 'desligado'}.
+        Emissor {nomeProvedor(pf.provedor)}, em {pf.ambiente === 'producao' ? 'produção' : pf.ambiente}, {pf.ativo ? 'ligado' : 'desligado'}.
       </div>
 
         <div className="flex flex-col gap-5">

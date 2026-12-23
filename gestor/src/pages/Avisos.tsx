@@ -81,7 +81,7 @@ export default function Avisos() {
       {itens === null ? (
         <Carregando />
       ) : lista.length === 0 ? (
-        <Vazio>{aba === 'pendentes' ? 'Nenhum aviso pendente.' : 'Nada resolvido ainda.'}</Vazio>
+        <Vazio>{aba === 'pendentes' ? <>Nenhum aviso. O que falta fazer nas cargas fica nas <Link to="/" className="font-semibold underline" style={{ color: 'var(--ac-texto)' }}>Pendências do Início</Link>.</> : 'Nada resolvido ainda.'}</Vazio>
       ) : (
         <div className="bg-white border rounded-2xl overflow-hidden" style={{ borderColor: 'var(--rbr-border)' }}>
           {lista.map((i, k) => {

@@ -14,7 +14,8 @@ import { numeroServico } from '../lib/numeroServico'
 import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { assumirOperacao } from '../lib/assumirOperacao'
 import { registrar } from '../lib/prospeccaoTrabDb'
-import { textoRetorno } from '../lib/prospeccaoTrab'
+import { useProspeccaoTrabAcesso } from '../lib/useProspeccaoTrabAcesso'
+import { textoRetorno, visibilidadeTrabalho } from '../lib/prospeccaoTrab'
 import {
   COLUNAS_COMERCIAL,
   COLUNAS_OPERACAO,
@@ -164,6 +165,8 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const { avisar, faixa } = useAviso()
   const [interno, setInterno] = useState(0)
   const [antes, setAntes] = useState<CartaoAntes[]>([])
+  // A coluna Prospecção segue a mesma regra do menu: só aparece para quem o banco deixa usar a Prospecção.
+  const veProspeccao = visibilidadeTrabalho(useProspeccaoTrabAcesso(gestor ? 'gestor_rbr' : 'comercial').acesso).visivel
 
   useEffect(() => {
     let vivo = true
@@ -246,6 +249,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const abertas = visiveis.filter((c) => ['conversa', 'enviada', 'esperando'].includes(c.coluna))
   const paradas = abertas.filter((c) => parado(c.atualizada)).length
   const leads = antes.length
+  const colunas = COLUNAS_COMERCIAL.filter((c) => c.id !== 'prospeccao' || veProspeccao)
   const cartaoCotacao = (c: CartaoCom) => {
     const aberta = c.coluna !== 'ganha' && c.coluna !== 'perdida'
     const f = faixaDaMargem(c.margem)
@@ -280,12 +284,12 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
     <>
       <Faixa itens={[
         { rotulo: 'Em aberto', valor: formatMoney(aberto), nota: `${abertas.length} ${abertas.length === 1 ? 'cotação' : 'cotações'} no preço ou com o cliente` },
-        { rotulo: 'Leads para trabalhar', valor: String(leads), nota: 'Prospecção e Em conversa' },
+        { rotulo: 'Leads para trabalhar', valor: String(leads), nota: veProspeccao ? 'Prospecção e Em conversa' : 'Em conversa' },
         { rotulo: 'Fechamos (30 dias)', valor: decididas ? `${Math.round((ganhas / decididas) * 100)}%` : '—', nota: decididas ? `${ganhas} de ${decididas} decididas` : 'Ainda sem cotação decidida' },
         { rotulo: 'Paradas há 3+ dias', valor: String(paradas), nota: paradas ? 'Vale uma ligação hoje' : 'Nada parado', alerta: paradas > 0 },
       ]} />
       <div className="flex gap-2.5 lg:gap-2 overflow-x-auto pb-2 items-start rbr-sem-barra">
-        {COLUNAS_COMERCIAL.map((col) => {
+        {colunas.map((col) => {
           const doCol = visiveis.filter((c) => c.coluna === col.id)
           if (ETAPAS_ANTES_DA_COTACAO.includes(col.id)) {
             const cartoes = antes.filter((a) => a.coluna === col.id)

@@ -5,6 +5,8 @@ import { type Apoio, type Baixa, type Lancamento, type TipoLanc, FORMA_LABEL, ad
 import CampoMoeda from '../campos/CampoMoeda'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import { BaixaModal, DetalheLancamento } from './LancamentoModais'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { Aviso, Botao, Campo, Card, Carregando, Vazio, inputClass, inputStyle } from './ui'
 
 /**
@@ -43,6 +45,7 @@ export default function CaixaDia({ apoio, versao, onMudou }: { apoio: Apoio; ver
     return () => { vivo = false }
   }, [dia, hoje, versao, apoio.contas])
 
+  const numeroDe = useNumerosOperacoes([...(movs ?? []).map((m) => m.l.operacao_id ?? ''), ...vencem.map((l) => l.operacao_id ?? '')])
   const soma = (t: TipoLanc) => (movs ?? []).filter((m) => m.l.tipo === t).reduce((s, m) => s + Number(m.baixa.valor), 0)
   const entrou = soma('receber')
   const saiu = soma('pagar')
@@ -78,7 +81,7 @@ export default function CaixaDia({ apoio, versao, onMudou }: { apoio: Apoio; ver
             {movs.map(({ baixa: b, l }) => (
               <button key={b.id} type="button" className="flex items-center gap-3 py-2.5 text-left min-h-11" onClick={() => setDetalhe(l.id!)}>
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[13px] font-semibold truncate">{l.descricao}</span>
+                  <span className="block text-[13px] font-semibold truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.descricao}</span>
                   <span className="block text-xs text-[color:var(--rbr-muted)] truncate">{[l.contraparte !== l.descricao ? l.contraparte : null, l.categoria_nome, apoio.contas.find((c) => c.id === b.conta_bancaria_id)?.nome ?? 'sem conta informada'].filter(Boolean).join(' · ')}</span>
                 </span>
                 <span className="text-[13px] font-bold tabular-nums whitespace-nowrap" style={{ color: l.tipo === 'receber' ? 'var(--rbr-positive)' : undefined }}>{l.tipo === 'receber' ? '+' : '−'} {brl(Number(b.valor))}</span>
@@ -94,7 +97,7 @@ export default function CaixaDia({ apoio, versao, onMudou }: { apoio: Apoio; ver
             {vencem.map((l) => (
               <div key={l.id} className="flex items-center gap-3 py-2">
                 <span className="flex-1 min-w-0">
-                  <span className="block text-[13px] font-semibold truncate">{l.contraparte ?? l.descricao}</span>
+                  <span className="block text-[13px] font-semibold truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.contraparte ?? l.descricao}</span>
                   <span className="block text-xs text-[color:var(--rbr-muted)] truncate">{l.descricao}</span>
                 </span>
                 <span className="text-[13px] font-bold tabular-nums">{brl(l.saldo_aberto)}</span>

@@ -6,6 +6,7 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
 import { lerBoleto, formatarLinhaDigitavel } from '@rbr/shared/boleto'
 import { IconCopy } from '../../icons-local'
+import NumeroOp from './NumeroOp'
 import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import {
   type Apoio,
@@ -32,6 +33,7 @@ import {
   whatsappLink,
   abrirArquivo,
 } from '../../lib/financeiro'
+import { nomeDoArquivo } from '../../lib/nomeDoArquivo'
 import { Aviso, Botao, Campo, Modal, Pill, inputClass, inputStyle } from './ui'
 import { OpcoesCategoria } from './CategoriaOpcoes'
 import CampoMoeda from '../campos/CampoMoeda'
@@ -95,6 +97,7 @@ export function BaixaModal({
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
+  const numeroDe = useNumerosOperacoes(lancamentos.map((l) => l.operacao_id ?? ''))
   const precisaAntifraude = lancamentos.some(dadosBancariosRecentes)
   const total = lancamentos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0)
   const principal = unico ? parseValor(valor) - (parseValor(juros) || 0) + (parseValor(desconto) || 0) : total
@@ -166,7 +169,7 @@ export function BaixaModal({
     <Modal titulo={unico ? `${tipo === 'pagar' ? 'Registrar pagamento' : 'Registrar recebimento'}` : `${verbo} ${lancamentos.length} lançamentos`} onFechar={onFechar}>
       {unico ? (
         <div className="rounded-lg p-3 flex flex-col gap-1" style={{ background: 'var(--rbr-muted-bg)' }}>
-          <div className="text-sm font-semibold">{unico.descricao}</div>
+          <div className="text-sm font-semibold"><NumeroOp id={unico.operacao_id} numeroDe={numeroDe} />{unico.descricao}</div>
           <div className="text-xs text-[color:var(--rbr-muted)]">
             {unico.contraparte ?? '—'} · vence {fmtData(unico.data_vencimento)} · em aberto <b>{brl(unico.saldo_aberto)}</b>
           </div>
@@ -200,6 +203,7 @@ export function BaixaModal({
           {lancamentos.map((l) => (
             <div key={l.id} className="flex justify-between gap-3 text-xs">
               <span className="truncate">
+                <NumeroOp id={l.operacao_id} numeroDe={numeroDe} />
                 {l.contraparte ?? '—'} · {l.descricao}
               </span>
               <span className="tabular-nums font-semibold">{brl(l.saldo_aberto)}</span>
@@ -1323,7 +1327,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
                     style={{ borderColor: 'var(--rbr-border)' }}
                     onClick={() => d.documentos_financeiros?.arquivo_path && abrirArquivo(d.documentos_financeiros.arquivo_path).catch((e) => setErro(erroMsg(e)))}
                   >
-                    {d.papel === 'comprovante' ? 'Comprovante' : d.documentos_financeiros.descricao ?? d.documentos_financeiros.arquivo_nome ?? 'Documento'}
+                    {d.papel === 'comprovante' ? 'Comprovante' : nomeDoArquivo(d.documentos_financeiros)}
                   </button>
                 ) : null,
               )}

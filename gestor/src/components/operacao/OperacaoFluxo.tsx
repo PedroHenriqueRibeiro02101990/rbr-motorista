@@ -18,11 +18,7 @@ import {
 import AlocarMotorista from './AlocarMotorista'
 import { ehCavalo, faltasDoCadastro } from '../../lib/alocacao'
 import { avisarMudanca } from '../../lib/aoVivo'
-import CiotOperacao from './CiotOperacao'
 import NfesCliente from './NfesCliente'
-import CiotEfrete from './CiotEfrete'
-import CartaoVpo from './CartaoVpo'
-import { CIOT_EFRETE_HABILITADO } from '../../lib/efreteFlags'
 import RetencaoInss from './RetencaoInss'
 import OrdemColeta from './OrdemColeta'
 import ConformidadeOperacao, { type PedidoConformidade } from './ConformidadeOperacao'
@@ -34,7 +30,6 @@ import OcorrenciaRota from './OcorrenciaRota'
 import LiberarCaminhaoInfo from './LiberarCaminhaoInfo'
 import CargaEmResumo, { DadosMotoristaVeiculo } from './CartoesOperacao'
 import CondutorTitular from './CondutorTitular'
-import EmitirRepom from './EmitirRepom'
 import DivergenciasDocumentos from './DivergenciasDocumentos'
 import AvisoEnderecoNf from './AvisoEnderecoNf'
 import PacoteMotorista from './PacoteMotorista'
@@ -43,10 +38,9 @@ import ContinuarCarga from './ContinuarCarga'
 import type { AcaoContinuar } from '../../lib/continuarCarga'
 import HistoricoOperacao from './HistoricoOperacao'
 import { abaDaEtapa, sinaisDasAbas, type IdAba, type SinalAba } from '../../lib/abasOperacao'
-import BotaoAcao from './BotaoAcao'
 import CartaoGr from './CartaoGr'
 import SeguroCard from './SeguroCard'
-import { dadosMotoristaVeiculo, textoCopia } from '../../lib/copiaOperacao'
+import { podeVerNoMenu } from '../../lib/menuPorPapel'
 import SeloProcessando from '../SeloProcessando'
 import { Modal } from '../financeiro/ui'
 import { useDocumentosAoVivo } from '../../lib/useDocumentosAoVivo'
@@ -334,21 +328,7 @@ export default function OperacaoFluxo({
       case 'ciot':
         return {
           compacto: <CiotCompacto d={d} />,
-          aberto: (
-            <div className="flex flex-col gap-3">
-              <EtapaCiot d={d} salvando={salvando} executar={executar} onMudou={() => void recarregar().then(onChanged)} />
-              <div className="rounded-xl border p-3 flex flex-col gap-2" style={{ borderColor: 'var(--rbr-border)' }}>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full" style={{ background: 'var(--rbr-navy-tint)', color: 'var(--rbr-navy-dark)' }}>
-                    manual
-                  </span>
-                  <span className="text-xs text-[color:var(--rbr-muted)]">Alternativa se a efrete estiver fora do ar</span>
-                </div>
-                <BotaoAcao rotulo="Dados para o CIOT e o VPO" fazer={() => navigator.clipboard.writeText(textoCopia(dadosMotoristaVeiculo(d))).then(() => 'Dados copiados.')} />
-                {docEtapa('ciot').aberto}
-              </div>
-            </div>
-          ),
+          aberto: <EtapaCiot d={d} papel={gestor.papel} />,
         }
       case 'pagamento':
         return { compacto: <PagamentoCompacto d={d} />, aberto: <Pagamento d={d} salvando={salvando} executar={executar} /> }
@@ -372,7 +352,7 @@ export default function OperacaoFluxo({
     return {
       compacto: doc ? <FiscalCompacto operacaoId={o.id} doc={doc} d={d!} gestor={gestor} salvando={salvando} executar={executar} recarregar={recarregar} /> : undefined,
       aberto:
-        <FiscalAberto doc={doc} tipo={tipo} operacaoId={o.id} />,
+        <FiscalAberto operacaoId={o.id} doc={doc} tipo={tipo} papel={gestor.papel} />,
     }
   }
 
@@ -418,9 +398,9 @@ export default function OperacaoFluxo({
             Próximo passo
           </span>
           <b>{passo.texto}</b>
-          {passo.etapa && passo.etapa !== 'liberar' && passo.etapa !== 'viagem' && ['documento', 'mdfe'].includes(passo.etapa) && (
-            <Link to="/fiscal" className="ml-2 text-xs underline font-semibold">
-              Emitir na Fiscal
+          {passo.etapa && passo.etapa !== 'liberar' && passo.etapa !== 'viagem' && ['documento', 'mdfe'].includes(passo.etapa) && podeVerNoMenu(gestor.papel, '/fiscal') && (
+            <Link to={linkFiscal(o.id, passo.etapa === 'mdfe' ? 'mdfe' : 'cte')} className="ml-2 text-xs underline font-semibold">
+              Abrir no Fiscal
             </Link>
           )}
         </div>}
@@ -547,6 +527,7 @@ export default function OperacaoFluxo({
         <>
           <div className="text-xs rounded-xl px-3 py-2.5" style={faltas.length > 0 ? { background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' } : { background: '#E7F5EC', color: '#137A45' }}>
             {faltas.length > 0 ? <><b>O que falta para liberar:</b> {faltas.join('; ')}.</> : <b>Nada falta nos documentos para liberar a coleta.</b>}
+            {podeVerNoMenu(gestor.papel, '/fiscal') && <Link to={`/fiscal?op=${o.id}`} className="ml-2 font-bold underline whitespace-nowrap" style={{ color: 'var(--ac-texto)' }}>Ver esta carga no Fiscal</Link>}
           </div>
           <DivergenciasDocumentos d={d} />
           <ol className="flex flex-col list-none m-0 p-0" aria-label="Documentos fiscais da operação">
@@ -880,7 +861,10 @@ function FiscalCompacto({
   )
 }
 
-function FiscalAberto({ doc, tipo, operacaoId }: { doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse'; operacaoId: string }) {
+// Emitir é do Fiscal (decisão do Pedro, 22/12/2026): a carga mostra a situação e leva para a mesma carga lá, no documento certo.
+const linkFiscal = (operacaoId: string, tipo: 'cte' | 'mdfe' | 'nfse' | 'vpo' | 'ciot') => `/fiscal?op=${operacaoId}${tipo === 'nfse' ? '' : `&doc=${tipo}`}`
+
+function FiscalAberto({ operacaoId, doc, tipo, papel }: { operacaoId: string; doc: Documento | undefined; tipo: 'cte' | 'mdfe' | 'nfse'; papel: string | null | undefined }) {
   const rotulo = tipo === 'cte' ? 'CT-e' : tipo === 'mdfe' ? 'MDF-e' : 'NFS-e'
   return (
     <div className="flex flex-col gap-2 text-xs">
@@ -889,11 +873,11 @@ function FiscalAberto({ doc, tipo, operacaoId }: { doc: Documento | undefined; t
       )}
       <div className="flex items-center gap-2 flex-wrap">
         <span className="text-[color:var(--rbr-muted)]">
-          {documentoProcessando(doc) ? 'Enviado; o status atualiza sozinho.' : `A emissão do ${rotulo} é feita na tela Fiscal.`}
+          {documentoProcessando(doc) ? 'Enviado; o status atualiza sozinho.' : `Quem emite o ${rotulo} é o Fiscal. Assim que sair, aparece aqui.`}
         </span>
-        {!documentoProcessando(doc) && (
-          <Link to="/fiscal" className="font-bold underline" style={{ color: 'var(--rbr-navy)' }}>
-            Emitir na Fiscal
+        {!documentoProcessando(doc) && podeVerNoMenu(papel, '/fiscal') && (
+          <Link to={linkFiscal(operacaoId, tipo)} className="font-bold underline" style={{ color: 'var(--ac-texto)' }}>
+            Abrir esta carga no Fiscal
           </Link>
         )}
       </div>
@@ -920,7 +904,7 @@ function ArquivoManual({
   return <AcoesDocumento d={d} doc={doc} gestor={gestor} salvando={salvando} executar={executar} recarregar={recarregar} soArquivo />
 }
 
-function AcoesDocumento({
+export function AcoesDocumento({
   d,
   doc,
   gestor,
@@ -1138,32 +1122,26 @@ function CiotCompacto({ d }: { d: DetalheOperacao }) {
   )
 }
 
-function EtapaCiot({ d, salvando, executar, onMudou }: { d: DetalheOperacao; salvando: boolean; executar: Executar; onMudou?: () => void }) {
+function EtapaCiot({ d, papel }: { d: DetalheOperacao; papel: string | null | undefined }) {
+  const v = d.ciotVpo
+  const ciotFeito = !!v?.ciot && !['cancelado', 'refazer_troca_veiculo'].includes(v.ciot_status ?? '')
+  const linhas = [
+    // o vale vem antes, como nos cartões do Fiscal: o atalho abre o primeiro que falta
+    vpoAplicavel(d) && { nome: 'Vale-pedágio', doc: 'vpo' as const, feito: !!v?.vpo_idvpo, texto: v?.vpo_idvpo ? `Comprado · ${v.vpo_idvpo}` : 'Ainda não comprado' },
+    ciotAplicavel(d) && { nome: 'CIOT', doc: 'ciot' as const, feito: ciotFeito, texto: ciotFeito ? `Emitido · ${v?.ciot}` : v?.ciot_status === 'refazer_troca_veiculo' ? 'Refazer: o veículo foi trocado' : v?.ciot_status === 'cancelado' ? 'Cancelado, falta emitir outro' : 'Ainda não emitido' },
+  ].filter((x) => !!x)
+  const falta = linhas.find((l) => !l.feito) ?? linhas[0]
   return (
-    <div className="flex flex-col gap-3">
-      {ciotAplicavel(d) && !CIOT_EFRETE_HABILITADO && (
-        <div className="text-xs text-[color:var(--rbr-muted)]">CIOT pela efrete ainda não liberado (conta de produção pendente). Emita o CIOT na Repom e registre o número e o documento abaixo.</div>
-      )}
-      {ciotAplicavel(d) && <CiotEfrete operacaoId={d.operacao.id} ehTeste={d.operacao.eh_teste === true} docs={d.documentos} placa={d.veiculo?.placa} onMudou={onMudou} />}
-      {d.operacao.eh_teste === true && <CartaoVpo operacaoId={d.operacao.id} ehTeste placa={d.veiculo?.placa} />}
-      {ciotAplicavel(d) && <EmitirRepom d={d} onMudou={onMudou} />}
-      {ciotAplicavel(d) && <CiotOperacao d={d} salvando={salvando} executar={executar} />}
-      {vpoAplicavel(d) && (
-        <div className="text-xs">
-          <b>Vale-pedágio:</b>{' '}
-          {d.ciotVpo?.vpo_idvpo ? (
-            `IDVPO ${d.ciotVpo.vpo_idvpo}`
-          ) : (
-            <>
-              falta o IDVPO (rota com pedágio, Lei 10.209/2001). Preencha na conferência do MDF-e,{' '}
-              <Link to="/fiscal" className="underline font-semibold">
-                na tela Fiscal
-              </Link>
-              .
-            </>
-          )}
-        </div>
-      )}
+    <div className="flex flex-col gap-2 text-xs">
+      {linhas.map((l) => <div key={l.nome}><b>{l.nome}:</b> <span style={{ color: l.feito ? '#137A45' : 'var(--rbr-muted)' }}>{l.texto}</span></div>)}
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-[color:var(--rbr-muted)]">Quem emite é o Fiscal. Assim que sair, aparece aqui.</span>
+        {falta && podeVerNoMenu(papel, '/fiscal') && (
+          <Link to={linkFiscal(d.operacao.id, falta.doc)} className="font-bold underline" style={{ color: 'var(--ac-texto)' }}>
+            Abrir esta carga no Fiscal
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

@@ -232,12 +232,12 @@ function InicioGeral({ nome, visao }: { nome?: string; visao: FuncaoInicio }) {
                 </Suspense>
                 {import.meta.env.VITE_DEMO === 'true' && <div className="absolute bottom-3 left-3 right-3 z-[1000] rounded-xl bg-white px-4 py-2.5 text-[13px]" style={{ color: 'var(--tinta)' }}>Na prévia o fundo do mapa não carrega. No sistema ele aparece normalmente.</div>}
               </div>
-            ) : <Viagens viagens={ordenadas} onAbrir={(id) => setSel({ tipo: 'viagem', id })} />}
+            ) : <Viagens viagens={ordenadas} carregando={!carregado} onAbrir={(id) => setSel({ tipo: 'viagem', id })} />}
           </section>
           <aside className="bg-white border rounded-2xl flex flex-col min-h-0 overflow-hidden lg:max-h-[560px]" style={LINHA}>
             {viagemSel ? <div className="p-5 overflow-y-auto"><DetalheViagem c={viagemSel} onFechar={() => setSel(null)} /></div>
               : motoristaSel ? <div className="p-5 overflow-y-auto"><DetalheMotorista m={motoristaSel} onFechar={() => setSel(null)} /></div>
-                : <Agenda cargas={cargas ?? []} />}
+                : <Agenda cargas={cargas} />}
           </aside>
         </div>
       )}

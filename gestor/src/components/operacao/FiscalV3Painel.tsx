@@ -4,6 +4,8 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import NfesCliente, { resumoNfes } from './NfesCliente'
 import { RepomNoFiscal } from './EmitirRepom'
+import CiotNoFiscal from './CiotNoFiscal'
+import type { Pessoa } from '../../lib/operacaoDetalhe'
 import CartaoFiscalManual from './CartaoFiscalManual'
 import SubirPdfManual from './SubirPdfManual'
 import FinalizarViagem from './FinalizarViagem'
@@ -80,6 +82,7 @@ function Tabela({ cab, linhas }: { cab: [string, string, string]; linhas: Linha[
 }
 
 export interface PropsFiscalV3 {
+  gestor: Pessoa
   operacaoId: string
   status: string
   entregueEm: string | null
@@ -98,6 +101,8 @@ export interface PropsFiscalV3 {
   onMudou: () => void
   onDevolvida: () => void
   quem?: string | null
+  /** cartão pedido por quem chamou (atalho da Operação: /fiscal?op=…&doc=mdfe) */
+  foco?: ChaveCartao | null
 }
 
 export default function FiscalV3Painel(p: PropsFiscalV3) {
@@ -107,7 +112,8 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [conferindo, setConferindo] = useState(false)
   const [repom, setRepom] = useState<ItemFalta[] | null>(null)
   const [erro, setErro] = useState(false)
-  const [vista, setVista] = useState<ChaveCartao | null>(null)
+  const [vista, setVista] = useState<ChaveCartao | null>(p.foco ?? null)
+  useEffect(() => { if (p.foco) setVista(p.foco) }, [p.foco])
   const [repomDesligada, setRepomDesligada] = useState(true) // desligada: o lançamento à mão já vem aberto, porque é o caminho do dia
   const [regras, setRegras] = useState(false)
 
@@ -256,7 +262,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
 
       {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
-        {repom && repom.length > 0 && (
+        {repom && repom.length > 0 && !ciot.concluida && (
           <details className="panel" style={{ display: 'block', marginBottom: 12 }}><summary>Cadastro para a Repom: {repom.length === 1 ? 'falta 1 dado' : `faltam ${repom.length} dados`}</summary>
             <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
           </details>
@@ -268,6 +274,9 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
             </div>
           </div>
+        </details>
+        <details className="panel" style={{ display: 'block', marginTop: 12 }}><summary>Prazos, piso do frete e CIOT do parceiro</summary>
+          <div style={{ marginTop: 12 }}><CiotNoFiscal operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
         </details>
       </section>
 
