@@ -16,6 +16,7 @@ const DIR = 'supabase/migrations'
 const ROLLBACK = 'supabase/rollback'
 const REF = process.env.SUPABASE_PROJECT_REF || 'kwscmegsfbtvlnyxougt'
 const TOKEN = process.env.SUPABASE_ACCESS_TOKEN
+const API = process.env.SUPABASE_API_URL || 'https://api.supabase.com' // só os testes mudam isto
 const [, , modo, ...flags] = process.argv
 const ensaioSo = flags.includes('--ensaio')
 
@@ -29,8 +30,8 @@ const baseline = () => {
 }
 
 async function sql(query) {
-  if (!TOKEN) throw new Error('Falta SUPABASE_ACCESS_TOKEN (segredo do ambiente "producao").')
-  const r = await fetch(`https://api.supabase.com/v1/projects/${REF}/database/query`, {
+  if (!TOKEN) throw new Error('Falta SUPABASE_ACCESS_TOKEN (segredo do repositório).')
+  const r = await fetch(`${API}/v1/projects/${REF}/database/query`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ query }),
@@ -124,12 +125,11 @@ async function main() {
       const erros = lint(f, textos.get(f))
       if (erros.length) throw new Error(`${f}: ${erros.join('; ')}`)
     }
-    // 1) ensaio de todas (cada uma desfeita). Se qualquer uma falhar, nada é aplicado.
-    // Obs.: o ensaio não vê o efeito de uma migration sobre a seguinte; se a segunda depende da primeira, ela falha aqui. Aplique uma por vez nesse caso.
-    for (const f of pendentes) {
-      await sql(montar(f, textos.get(f), { ensaio: true }))
-      console.log(`Ensaio ok (desfeito): ${f}`)
-    }
+    // 1) ensaio de todas juntas, na ordem, numa transação só que é desfeita no fim (uma enxerga a anterior).
+    // Se qualquer uma falhar, nada é aplicado.
+    const semTransacao = (t) => t.replace(/^\s*begin\s*;/im, '').replace(/^\s*commit\s*;/im, '')
+    await sql('begin;\n' + pendentes.map((f) => `-- ${f}\n${semTransacao(textos.get(f))}`).join('\n') + '\nrollback;')
+    console.log('Ensaio ok (tudo desfeito): ' + pendentes.join(', '))
     if (ensaioSo) { console.log('Só ensaio: nada foi gravado.'); return }
     // 2) aplicar na ordem; para na primeira que falhar.
     for (const f of pendentes) {

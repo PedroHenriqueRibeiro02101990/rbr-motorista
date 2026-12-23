@@ -1,9 +1,8 @@
-# Mudanças no banco (Supabase "ERP RBR") pelo GitHub, com aprovação do Pedro pelo celular.
-# Passo a passo: docs/BANCO-PELO-GITHUB.md
+# Mudanças no banco (Supabase "ERP RBR") pelo GitHub. Passo a passo: docs/BANCO-PELO-GITHUB.md
 #  - Em todo PR/merge: só CONFERE os arquivos novos (sem banco, sem segredo).
-#  - Depois do merge na main: o job "aplicar" PARA e espera o Pedro aprovar (ambiente "producao").
-#    Só então ensaia (transação desfeita) e aplica. Se qualquer ensaio falhar, nada é gravado.
-#  - Fica desligado até existir a variável MIGRACOES_LIGADO = sim (Settings > Variables).
+#  - Só aplica quando o Pedro dispara à mão (Actions > banco > Run workflow). Esse toque é a aprovação.
+#    Funciona em repositório público ou privado, inclusive no plano grátis (não usa "revisor obrigatório").
+#  - "ensaio" roda tudo numa transação e desfaz. "aplicar" ensaia tudo de novo e só então grava.
 name: banco
 on:
   pull_request:
@@ -14,10 +13,10 @@ on:
   workflow_dispatch:
     inputs:
       acao:
-        description: 'iniciar = cria a tabela de controle (só na 1ª vez). aplicar = aplica o que estiver pendente.'
+        description: 'ensaio = só testa e desfaz. aplicar = grava no banco. iniciar = cria a tabela de controle (só na 1ª vez).'
         type: choice
-        options: [aplicar, iniciar]
-        default: aplicar
+        options: [ensaio, aplicar, iniciar]
+        default: ensaio
 
 permissions:
   contents: read
@@ -32,11 +31,10 @@ jobs:
           node-version: 24
       - run: node scripts/migracoes.mjs conferir
 
-  aplicar:
+  banco:
     needs: conferir
-    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.MIGRACOES_LIGADO == 'sim')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: producao   # aqui o GitHub pede a aprovação do Pedro (revisor obrigatório)
     concurrency:
       group: banco-producao
       cancel-in-progress: false
@@ -45,8 +43,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Iniciar ou aplicar
+      - name: Rodar
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          ACAO: ${{ github.event.inputs.acao || 'aplicar' }}
-        run: node scripts/migracoes.mjs "$ACAO"
+          ACAO: ${{ github.event.inputs.acao }}
+        run: |
+          case "$ACAO" in
+            ensaio) node scripts/migracoes.mjs aplicar --ensaio ;;
+            *) node scripts/migracoes.mjs "$ACAO" ;;
+          esac
