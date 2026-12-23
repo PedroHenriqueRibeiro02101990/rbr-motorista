@@ -1,0 +1,52 @@
+# Mudanças no banco (Supabase "ERP RBR") pelo GitHub, com aprovação do Pedro pelo celular.
+# Passo a passo: docs/BANCO-PELO-GITHUB.md
+#  - Em todo PR/merge: só CONFERE os arquivos novos (sem banco, sem segredo).
+#  - Depois do merge na main: o job "aplicar" PARA e espera o Pedro aprovar (ambiente "producao").
+#    Só então ensaia (transação desfeita) e aplica. Se qualquer ensaio falhar, nada é gravado.
+#  - Fica desligado até existir a variável MIGRACOES_LIGADO = sim (Settings > Variables).
+name: banco
+on:
+  pull_request:
+    paths: ['supabase/migrations/**', 'supabase/rollback/**', 'scripts/migracoes.mjs', '.github/workflows/banco.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**']
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'iniciar = cria a tabela de controle (só na 1ª vez). aplicar = aplica o que estiver pendente.'
+        type: choice
+        options: [aplicar, iniciar]
+        default: aplicar
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/migracoes.mjs conferir
+
+  aplicar:
+    needs: conferir
+    if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || vars.MIGRACOES_LIGADO == 'sim')
+    runs-on: ubuntu-latest
+    environment: producao   # aqui o GitHub pede a aprovação do Pedro (revisor obrigatório)
+    concurrency:
+      group: banco-producao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Iniciar ou aplicar
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ACAO: ${{ github.event.inputs.acao || 'aplicar' }}
+        run: node scripts/migracoes.mjs "$ACAO"
