@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   batimentoAtrasado, duracaoLegivel, efeitoDaChave, estadoDoRobo, fracaoProgresso, loteNovo, maisDe24h, motivoNaoLiga, nivelUso,
-  percentualUso, podeEncerrar, processosDoResumo, projecaoEsgotar, resumoDaLista, semDono, termoBusca, textoProgresso, tipoEmail, verificacaoRotulo,
+  nuvemParada, percentualUso, podeEncerrar, processosDoResumo, projecaoEsgotar, resumoDaLista, semDono, termoBusca, textoProgresso, tipoEmail, verificacaoRotulo,
   type RoboLinha,
 } from '../src/lib/central.ts'
 
@@ -170,4 +170,21 @@ test('ao vivo: passos, fila e log sem segredo', () => {
   assert.equal(l[0], 'ok 1')
   assert.ok(!l.join('\n').includes('abc123') && !l.join('\n').includes('xyz') && !l.join('\n').includes('SEGREDO'))
   assert.equal(linhasAoVivo({ log: Array.from({ length: 100 }, (_, i) => String(i)) }, 40).length, 40)
+})
+
+test('robô da nuvem (validar_emails): avisa só se está ligado, em horário de trabalho, e sem rodada nas últimas 3 horas', () => {
+  const v = (o: Partial<RoboLinha>) => robo({ id: 'validar_emails', onde_roda: 'nuvem', flag_chave: 'CENTRAL_VALIDAR_EMAIL_NUVEM', ...o })
+  const ligadoF = { CENTRAL_VALIDAR_EMAIL_NUVEM: 'sim' }
+  const tarde = new Date('2026-12-23T18:00:00Z')            // 15h em São Paulo
+  assert.equal(nuvemParada(v({ ultimo_fim: '2026-12-23T17:30:00Z' }), ligadoF, tarde), false)   // rodou há 30 min
+  assert.equal(nuvemParada(v({ ultimo_fim: '2026-12-23T13:00:00Z' }), ligadoF, tarde), true)    // 5 h sem rodar
+  assert.equal(nuvemParada(v({ ultimo_fim: null }), ligadoF, tarde), true)                      // nunca rodou
+  assert.equal(nuvemParada(v({ ultimo_fim: null }), { CENTRAL_VALIDAR_EMAIL_NUVEM: 'nao' }, tarde), false) // desligado não avisa
+  assert.equal(nuvemParada(v({ ultimo_fim: null }), ligadoF, new Date('2026-12-23T04:00:00Z')), false)    // 1h da manhã: fora do horário
+  assert.equal(nuvemParada(robo({ id: 'outro', onde_roda: 'nuvem', flag_chave: 'X' }), { X: 'sim' }, tarde), false) // só para quem tem regra
+})
+
+test('efeito de ligar a validação na nuvem avisa para tirar as chaves do PC', () => {
+  assert.match(efeitoDaChave('validar_emails', true).efeito, /chaves\.txt/)
+  assert.equal(efeitoDaChave('validar_emails', true).perigoso, false)
 })

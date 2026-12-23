@@ -126,6 +126,16 @@ export type RoboLinha = {
   id: string; nome: string; onde_roda: 'pc' | 'nuvem'; tipo: string; hora: string | null; ligado: boolean; travado: boolean
   bloqueado_motivo: string | null; flag_chave: string | null; ultimo_inicio: string | null; ultimo_fim: string | null; ultimo_resultado: string | null
 }
+/** Robô da nuvem que deveria rodar de hora em hora (8h-19h de São Paulo) e não deu sinal: a Mesa avisa. */
+export const ROBOS_NUVEM_HORARIO: Record<string, { ateHoras: number }> = { validar_emails: { ateHoras: 3 } }
+export function nuvemParada(r: RoboLinha, flags: Record<string, string>, agora: Date): boolean {
+  const regra = ROBOS_NUVEM_HORARIO[r.id]
+  if (!regra || r.onde_roda !== 'nuvem' || !r.flag_chave || flags[r.flag_chave] !== 'sim') return false
+  const horaSp = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Sao_Paulo', hour: '2-digit', hour12: false }).format(agora))
+  if (horaSp < 11 || horaSp >= 20) return false   // fora do horário do robô (começa 8h, ganha 3 h de folga)
+  const fim = r.ultimo_fim ? Date.parse(r.ultimo_fim) : NaN
+  return !Number.isFinite(fim) || agora.getTime() - fim > regra.ateHoras * 3600 * 1000
+}
 export type EstadoRobo = 'rodando' | 'ligado' | 'desligado' | 'travado'
 export function estadoDoRobo(r: RoboLinha, flags: Record<string, string>): EstadoRobo {
   if (r.travado) return 'travado'
@@ -155,6 +165,10 @@ export function efeitoDaChave(roboId: string, ligar: boolean): Efeito {
       return ligar
         ? { titulo: 'Ligar a aprovação obrigatória?', efeito: 'Todo e-mail só sai depois que você aprovar. É a opção segura.', perigoso: false }
         : { titulo: 'Desligar a aprovação obrigatória?', efeito: 'E-mails poderão sair sem o seu ok, um por um. Só faça isso se tiver certeza.', perigoso: true }
+    case 'validar_emails':
+      return ligar
+        ? { titulo: 'Ligar a validação de e-mails na nuvem?', efeito: 'O Supabase passa a verificar, de hora em hora (das 8h às 19h), o melhor e-mail das empresas da base, dentro da cota grátis do dia (QEV 95 e Verifalia 24). Antes de ligar, as chaves do QEV e da Verifalia precisam sair do arquivo chaves.txt do PC, senão os dois gastam a mesma cota.', perigoso: false }
+        : { titulo: 'Desligar a validação de e-mails na nuvem?', efeito: 'A nuvem para de verificar e-mails. O que já foi verificado continua na base. Se quiser que o PC volte a verificar, ponha as chaves de volta no chaves.txt.', perigoso: false }
     case 'modo_teste':
       return ligar
         ? { titulo: 'Ligar o modo teste?', efeito: 'Os e-mails só saem para endereços de teste, nunca para empresas de verdade.', perigoso: false }
