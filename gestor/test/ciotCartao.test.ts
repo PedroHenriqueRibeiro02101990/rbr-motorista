@@ -88,3 +88,11 @@ test('CIOT emitido: aviso discreto quando o vale de hoje difere do pedágio decl
   assert.equal(avisoPedagioEmitido(140.64, 140.64), null)
   assert.equal(avisoPedagioEmitido(null, 140.64), null)
 })
+
+test('piso sem pedido montado: mostra só o piso, não "R$ 0,00 contra piso"', () => {
+  const l = montarConferencia({ ok: true, pedido: null, bloqueios: ['Transportador sem chave Pix (o pagamento do CIOT vai por Pix).'], piso: { ok: true, piso: 4870, tabela: 'A', tipoCarga: 'Carga Geral', eixos: 6, distanciaKm: 188 } })
+  const piso = l.find((x) => x.id === 'piso')!
+  assert.equal(piso.ok, true)
+  assert.doesNotMatch(piso.detalhe, /0,00 contra/)
+  assert.match(piso.detalhe, /Piso mínimo da ANTT/)
+})
