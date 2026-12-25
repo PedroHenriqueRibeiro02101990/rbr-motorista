@@ -8,7 +8,7 @@
 // Entrada: { cidade_origem, uf_origem, cidade_destino, uf_destino, ibge_origem?, ibge_destino?, tipo_carga, eixos,
 //            tabela? (A), incluir_volta? (false), eixos_suspensos_ida?, eixos_suspensos_volta?, data_consulta? }
 // Rota para a Repom: sempre por código IBGE (tabela municipios_coordenadas); cidade sem IBGE = pedágio manual, sem chamar a Repom.
-// Segurança: só gestor_rbr ou agenciador logados; CORS restrito (repomHttp.ts); trava REPOM_ROTEIRIZACAO_LIBERADA = 'sim'
+// Segurança: só gestor_rbr, agenciador ou a conta do link da Calculadora (calculadora@rbrcargo.com.br) logados; CORS restrito (repomHttp.ts); trava REPOM_ROTEIRIZACAO_LIBERADA = 'sim'
 // (ausente = 503 curto, sem chamar nada); limite diário REPOM_LIMITE_DIARIO só para quem vai à Repom (cache não conta);
 // limite por usuário por minuto. Ambiente por REPOM_AMBIENTE (padrão qa). No QA usa SOMENTE as credenciais REPOM_QA_VPR_ROTEIRIZACAO_*
 // (sem fallback para as de produção); credenciais de produção só quando REPOM_AMBIENTE = prd (troca feita pelo Pedro).
@@ -35,7 +35,7 @@ const segredo = async (nome: string): Promise<string | null> => {
   if (error) throw new Error("Não consegui ler a configuração da Repom.");
   return (data as string | null) ?? null;
 };
-const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase();
+const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 async function resolverCidade(c: PontoCidade): Promise<CidadeResolvida | null> {
   const uf = c.uf.toUpperCase();
@@ -87,6 +87,8 @@ const repo: Repositorio = {
   },
 };
 
+const CONTA_LINK_CALCULADORA = "calculadora@rbrcargo.com.br";
+
 Deno.serve(async (req) => {
   CORS = corsPara(req.headers.get("origin"), Deno.env.get("REPOM_CORS_ORIGENS"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -96,7 +98,9 @@ Deno.serve(async (req) => {
     const { data: u } = await comoUsuario.auth.getUser();
     if (!u?.user) return json({ ok: false, erro: "Não autenticado." }, 401);
     const { data: p } = await admin.from("pessoas").select("papel").eq("auth_user_id", u.user.id).maybeSingle();
-    if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador") return json({ ok: false, erro: "Só gestor ou agenciador calcula a rota." }, 403);
+    // A conta do link privado da Calculadora (sem linha em pessoas, de propósito) também calcula; só aqui, em nenhuma outra função.
+    const contaDoLink = (u.user.email ?? "").toLowerCase() === CONTA_LINK_CALCULADORA;
+    if (p?.papel !== "gestor_rbr" && p?.papel !== "agenciador" && !contaDoLink) return json({ ok: false, erro: "Só gestor ou agenciador calcula a rota." }, 403);
 
     // 2) trava de custo da Repom. Desligada (ou ausente), NÃO bloqueia o resto: km (OSRM) e piso ANTT saem normalmente e o
     //    pedágio volta como "informe à mão", sem chamar a Repom. Assim a Calculadora funciona mesmo com a Repom desligada.
