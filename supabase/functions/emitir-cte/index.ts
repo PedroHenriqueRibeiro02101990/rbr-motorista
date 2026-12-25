@@ -46,6 +46,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { bloqueioTestador, podeEmitir } from "../_shared/testador.ts";
 import { montarCte, normalizarCidade } from "./cte.ts";
 
 const CORS_HEADERS = {
@@ -91,7 +92,7 @@ Deno.serve(async (req: Request) => {
       .select("papel")
       .eq("auth_user_id", userData.user.id)
       .maybeSingle();
-    if (!pessoaAtor || pessoaAtor.papel !== "gestor_rbr") {
+    if (!pessoaAtor || !podeEmitir(pessoaAtor.papel)) {
       return jsonResponse({ sucesso: false, erro: "Só um gestor RBR pode emitir CT-e." }, 403);
     }
 
@@ -103,6 +104,12 @@ Deno.serve(async (req: Request) => {
 
     if (opError || !op) {
       return jsonResponse({ sucesso: false, erro: "Operação não encontrada." }, 404);
+    }
+
+    {
+      // Login de teste (Muse): só opera registro de TESTE em homologação. Gestor passa direto.
+      const motivoTestador = await bloqueioTestador(supabaseAdmin, pessoaAtor.papel, operacao_id, op.ambiente_fiscal);
+      if (motivoTestador) return jsonResponse({ sucesso: false, erro: motivoTestador }, 403);
     }
 
     const { data: pf } = await supabaseAdmin

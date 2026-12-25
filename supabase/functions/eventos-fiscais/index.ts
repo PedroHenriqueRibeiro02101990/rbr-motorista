@@ -13,6 +13,7 @@
 
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
+import { bloqueioTestador, podeEmitir } from "../_shared/testador.ts";
 import { mdfeAceitaCondutor, validarCondutor } from "./condutor.ts";
 
 const CORS_HEADERS = {
@@ -57,6 +58,7 @@ Deno.serve(async (req: Request) => {
     // --- Autenticação ---
     let origem: "manual" | "automatico" = "manual";
     let atorId: string | null = null;
+    let papelAtor: string | null = null;
 
     const segredoRecebido = req.headers.get("x-rbr-segredo");
     if (segredoRecebido) {
@@ -74,10 +76,11 @@ Deno.serve(async (req: Request) => {
         .select("id, papel")
         .eq("auth_user_id", userData.user.id)
         .maybeSingle();
-      if (!pessoaAtor || pessoaAtor.papel !== "gestor_rbr") {
+      if (!pessoaAtor || !podeEmitir(pessoaAtor.papel)) {
         return jsonResponse({ sucesso: false, erro: "Só um gestor RBR pode executar eventos fiscais." }, 403);
       }
       atorId = pessoaAtor.id;
+      papelAtor = pessoaAtor.papel;
     }
 
     // --- Dados da operação e documentos ---
@@ -87,6 +90,12 @@ Deno.serve(async (req: Request) => {
       .eq("operacao_id", operacao_id)
       .maybeSingle();
     if (!op) return jsonResponse({ sucesso: false, erro: "Operação não encontrada." }, 404);
+
+    // Login de teste (Muse): só opera registro de TESTE em homologação. Gestor e a chamada interna passam direto.
+    {
+      const motivoTestador = await bloqueioTestador(supabaseAdmin, papelAtor, operacao_id, op.ambiente_fiscal);
+      if (motivoTestador) return jsonResponse({ sucesso: false, erro: motivoTestador }, 403);
+    }
 
     const { data: opRow } = await supabaseAdmin.from("operacoes").select("entregue_em").eq("id", operacao_id).maybeSingle();
 
