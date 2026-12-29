@@ -93,7 +93,7 @@ jobs:
           [ -f supabase/config.toml ] || printf 'project_id = "rbr"\n' > supabase/config.toml
           FLAG=""
           [ "${{ steps.estado.outputs.verify_jwt }}" = "false" ] && FLAG="--no-verify-jwt"
-          supabase functions deploy "$FUNCAO" --project-ref kwscmegsfbtvlnyxougt --use-api $FLAG
+          supabase functions deploy "$FUNCAO" --remote kwscmegsfbtvlnyxougt --use-api --yes $FLAG
       - name: Conferir depois
         if: github.event.inputs.acao == 'publicar'
         env:
