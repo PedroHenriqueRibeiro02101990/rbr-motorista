@@ -13,13 +13,14 @@ Programa pequeno no Muse (`MUSE-FREELLM/ponte_muse.py`, repositorio `rbr-robos`)
 - Pega atomica (`pendente` -> `lendo`): PC e Muse nao atendem o mesmo pedido em dobro; pedido preso 180 s volta para a fila.
 - Teste: `node --test supabase/functions/_shared/prospeccaoSugestao.test.ts`.
 
-## Para colocar no ar (pelo GitHub, sem computador; cada passo precisa do ok do Pedro)
-Atualizado 29/12/2026 (fluxo `docs/BANCO-PELO-GITHUB.md`). O PR 151 (papel `testador`) cria outro valor de papel e outras tabelas; nao toca em `agente_muse` nem em `prospeccao-sugestao`, entao nao se atrapalham.
-1. Merge deste PR (so o papel `agente_muse` + a trava na funcao + testes). Depois: Actions > banco > `ensaio` e `aplicar` (entra o `20261223-0100-agente-muse-papel.sql`).
-2. Publicar a edge function `prospeccao-sugestao` (Actions de funcoes / Claude do CMD). Sem isso o Muse recebe 403 e nada muda para ninguem.
-3. Pedro cria o usuario em Supabase > Authentication > Add user: e-mail `muse.freellm@rbrcargo.com.br`, "Auto Confirm User", senha so no cofre de senhas do Muse.
-4. Claude copia `docs/FREELLM-NO-MUSE-pessoa.sql` para `supabase/migrations` (PR curto) e o Pedro faz merge + `ensaio` + `aplicar`. (Separado do passo 1 porque o valor novo do enum so pode ser usado depois de gravado.)
-5. Muse instala `ponte_muse.py` (rbr-robos, pasta MUSE-FREELLM) com a chave publica do Supabase, o login do passo 3 e as chaves das IAs gratis (cofre de senhas do Muse). Nota da tarefa no cofre muda de `rascunho` para `nova`.
-6. Conferir o log do Muse e a ficha da Prospeccao.
+## Para colocar no ar (pelo celular, sem computador; cada toque do Pedro e a aprovacao)
+Atualizado 29/12/2026 sobre a main com os PRs 157-163. A migration agora e `20261230-1300-agente-muse-papel.sql` (so cria o valor do papel). O trigger novo `trg_pessoas_vinculo_login` (20261230-1200) so barra gravacao direta pela tela/API; a acao abaixo roda como dono do banco, entao passa. `agente_muse` nao aparece em nenhuma regra de `prospeccao_liberados` nem de caixa por pessoa: sem pessoa de gestor/comercial, ele nao tem caixa nem tela.
+1. Merge deste PR no app do GitHub.
+2. Actions > `banco` > `aplicar` (grava o valor do papel; qualquer outra migration pendente entra junto, na ordem).
+3. Actions > `funcoes` > funcao `prospeccao-sugestao`, commit = o do merge, `ensaio` e depois `publicar` (versao_no_ar = a que o ensaio mostrou).
+4. Supabase > Authentication > Add user: `muse.freellm@rbrcargo.com.br`, "Auto Confirm User", senha forte so no cofre de senhas do Muse.
+5. Actions > `ligar-muse` > `ligar` (cria a linha em `pessoas` com papel `agente_muse` e liga ao login; `ver` mostra o estado; `desligar` tira). Separado do passo 2 porque o valor novo do enum so pode ser usado depois de gravado.
+6. Muse instala `ponte_muse.py` (rbr-robos, pasta MUSE-FREELLM) com a chave publica do Supabase, o login do passo 4 e as chaves das IAs gratis (cofre de senhas do Muse). Nota da tarefa no cofre: de `rascunho` para `nova`.
+7. Conferir o log do Muse e a ficha da Prospeccao.
 
 Nao entra: leitura de fotos (CNH/CRLV), caixa de e-mail, conversa de prospeccao. Foto so depois de analise e ok do Pedro.
