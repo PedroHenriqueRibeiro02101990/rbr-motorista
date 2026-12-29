@@ -14,7 +14,7 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
   const db = new PGlite!();
   await db.exec(`
     create schema auth; create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
-    create function public.current_papel() returns text language sql as $$ select null::text $$;
+    create type public.papel_pessoa as enum ('gestor_rbr','operacao'); create function public.current_papel() returns public.papel_pessoa language sql as $$ select null::public.papel_pessoa $$;
     create table public.prospeccao_base (cnpj text primary key, razao_social text, nome_fantasia text, segmento_rbr text, cnae_principal text, municipio text, uf text, site_encontrado text, telefone1 text,
       veiculo_provavel text, site_confianca text, site_cita_empresa boolean, site_no_ar boolean, pontuacao int, classe text, gigante boolean default false, melhor_email text, melhor_email_mx boolean, email_verificado text, email_receita text, email_contador boolean, restricao text, dominio_email text);
     create table public.prospeccao_empresas (id uuid primary key default gen_random_uuid(), razao_social text, nome_fantasia text, cnpj text unique, cnae text, segmento text, cidade text, uf text, site text, telefone text, veiculo_provavel text, criterios jsonb, pontuacao int, classe text, penalidade_risco boolean, status text, origem_contato text);
