@@ -1,0 +1,5 @@
+slug: calcular-cotacao-rota
+versao no Supabase: 3
+verify_jwt: True
+ezbr_sha256: f9aa9fa6d7f1ffde147fe11170d1da4b91430d69d84239f9e06545211551ed68
+baixado em: 2026-12-09

@@ -10,3 +10,15 @@ jobs:
         with:
           node-version: 24
       - run: node --test gestor/test/*.test.ts supabase/functions/_shared/*.test.ts supabase/functions/emitir-mdfe/*.test.ts shared/*.test.ts agenciador/src/lib/*.test.ts
+  # Verificador de tipos do Deno nas funcoes do robo de e-mail: pega chamada a metodo que o cliente IMAP novo nao tem (29/12/2026: a leitura ainda usava a biblioteca antiga).
+  tipos-robo-email:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: |
+          for f in prospeccao-ler prospeccao-enviar prospeccao-enviar-ficha prospeccao-diagnostico-caixa; do
+            deno check supabase/functions/$f/index.ts
+          done

@@ -7,18 +7,19 @@
 // Desligado por padrao: sem PROSPECCAO_LEITURA_LIBERADA = "sim" e sem a senha de alguma caixa, so registra "desligado" e sai.
 import { Buffer } from "node:buffer";
 import { simpleParser } from "npm:mailparser@3.7.1";
-import type { ImapFlow } from "npm:imapflow@1.0.171";
 import {
-  abrirImap, acharConversa, admin, alertarInterno, auditar, autorizado, avaliarParada, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, PAINEL,
+  abrirImap, acharConversa, admin, alertarInterno, auditar, autorizadoAgendador, avaliarParada, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, PAINEL,
   segredo, senhaDaCaixa, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags, type Smtp,
 } from "../_shared/prospeccaoEdge.ts";
 import {
-  avisoDeAbuso, bloqueiosParaEmail, classificarPorRegras, classificarRelevancia, classeQuente, dentroDaJanelaEnvio, dentroDaJanelaLeitura, decidirClassificacao,
+  assinarPelaCaixa, avisoDeAbuso, bloqueiosParaEmail, classificarPorRegras, classificarRelevancia, classeQuente, dentroDaJanelaEnvio, dentroDaJanelaLeitura, decidirClassificacao,
   emailDeIndicacao, horasUteisEntre, modeloPendente, partesSP, preencherModelo, respostaAutomaticaPodeSair, textoNovo, type CabecalhoMsg, type Classe,
 } from "../_shared/prospeccaoRegras.ts";
 import { avaliarExperimentos } from "../_shared/prospeccaoIaEdge.ts";
 import { cabecalhosCaixa, descobrirPastas, ehDsn, lerPastaIncremental, parseDsn, uidGlobal, type EstadoPasta, type ImapLike, type MsgCab } from "../_shared/prospeccaoCaixa.ts";
 
+import { classificarFalha } from "../_shared/prospeccaoConexao.ts";
+import { decodificarCabecalho, decodificarNomes, ErroImap, type ImapSimples } from "../_shared/prospeccaoImap.ts";
 import { caminhoRecebido, guardaAnexo, MAX_ANEXOS_RECEBIDOS, MAX_MENSAGEM_BYTES, tipoParaAbrir } from "../_shared/prospeccaoAnexos.ts";
 
 /** Mensagem baixada: os bytes (os anexos precisam deles), o texto para procurar, e se foi cortada por ser grande demais. */
@@ -33,7 +34,7 @@ const CAMPOS_CABECALHO = ["from", "to", "delivered-to", "x-original-to", "subjec
 function parseCabecalhos(buf: Uint8Array | undefined): CabExt {
   const txt = new TextDecoder().decode(buf ?? new Uint8Array()).replace(/\r?\n[ \t]+/g, " ");
   const get = (n: string) => txt.split(/\r?\n/).find((l) => l.toLowerCase().startsWith(`${n}:`))?.slice(n.length + 1).trim() ?? "";
-  return { from: get("from"), to: `${get("to")} ${get("delivered-to")} ${get("x-original-to")}`.trim(), subject: get("subject"), inReplyTo: get("in-reply-to"), references: get("references"), contentType: get("content-type"), messageId: get("message-id"), data: get("date") };
+  return { from: decodificarNomes(get("from")), to: `${decodificarNomes(get("to"))} ${get("delivered-to")} ${get("x-original-to")}`.trim(), subject: decodificarCabecalho(get("subject")), inReplyTo: get("in-reply-to"), references: get("references"), contentType: get("content-type"), messageId: get("message-id"), data: get("date") };
 }
 const enderecoDe = (s: string) => (s.match(/[a-z0-9._%+-]+@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/i)?.[0] ?? "").toLowerCase();
 
@@ -74,13 +75,13 @@ async function responder(smtp: Smtp | null, f: Flags, tipo: string, para: string
   if (!m || modeloPendente(m as { corpo: string; ativo: boolean })) { await logarSemRepetir("ler", `modelo_inativo_${tipo}`, "resposta nao enviada: modelo inativo/A DEFINIR"); return false; }
   const mm = m as { assunto: string; corpo: string };
   try {
-    await enviarEmail(smtp, { para: [para], assunto: preencherModelo(mm.assunto, vars), texto: preencherModelo(mm.corpo, vars), inReplyTo: citado, references: citado, headers: cabecalhosCaixa({ messageId: "<x@x>" }).headers }, f.modoTeste);
+    await enviarEmail(smtp, { para: [para], assunto: preencherModelo(mm.assunto, vars), texto: assinarPelaCaixa(preencherModelo(mm.corpo, vars), smtp.nome), inReplyTo: citado, references: citado, headers: cabecalhosCaixa({ messageId: "<x@x>" }).headers }, f.modoTeste);
     return true;
   } catch (e) { await logar("ler", "resposta_falhou", { erro: e instanceof Error ? e.message : String(e) }); return false; }
 }
 
 Deno.serve(async (req) => {
-  if (!autorizado(req)) return json({ ok: false, erro: "Nao autorizado." }, 401);
+  if (!(await autorizadoAgendador(req))) return json({ ok: false, erro: "Nao autorizado." }, 401);
   const agora = new Date();
   try {
     const f = await lerFlags();
@@ -124,27 +125,18 @@ Deno.serve(async (req) => {
 
 interface Ctx { f: Flags; smtp: Smtp | null; iaChave: string | null; nossas: Map<string, Orig>; nossosIds: Set<string>; hojeYmd: string; agora: Date; ordemCaixa: number }
 
-/** Adaptador do ImapFlow para a interface simulavel (precisa estar com a pasta travada em somente-leitura). */
-function adaptador(client: ImapFlow): ImapLike {
+/** Adaptador do cliente IMAP para a interface simulavel. Abre em somente leitura (EXAMINE). */
+function adaptador(client: ImapSimples): ImapLike {
   return {
-    abrirPasta: async () => { const mb = client.mailbox as { uidValidity: bigint | number; uidNext: number }; return { uidValidity: Number(mb.uidValidity), uidNext: mb.uidNext }; },
-    buscarCabecalhos: async (de) => {
-      const out: MsgCab[] = [];
-      // so CABECALHOS; o corpo nao e pedido para e-mails que nao interessam
-      for await (const msg of client.fetch(`${de}:*`, { uid: true, headers: CAMPOS_CABECALHO }, { uid: true })) out.push({ uid: msg.uid, cab: parseCabecalhos(msg.headers as Uint8Array | undefined) });
-      return out;
-    },
+    abrirPasta: (path) => client.abrirPasta(path),
+    // so CABECALHOS; o corpo nao e pedido para e-mails que nao interessam
+    buscarCabecalhos: async (de) => (await client.cabecalhos(`${de}:*`, CAMPOS_CABECALHO)).map((m): MsgCab => ({ uid: m.uid, cab: parseCabecalhos(m.cabecalhos) })),
   };
 }
 
-async function baixar(client: ImapFlow, uid: number): Promise<Bruto> {
-  const { content } = await client.download(String(uid), undefined, { uid: true });
-  const partes: Uint8Array[] = [];
-  let total = 0, cortado = false;
-  for await (const p of content) { const u = p as Uint8Array; total += u.length; if (total > MAX_MENSAGEM_BYTES) { cortado = true; break; } partes.push(u); }
-  const buf = new Uint8Array(partes.reduce((s, p) => s + p.length, 0));
-  let o = 0; for (const p of partes) { buf.set(p, o); o += p.length; }
-  return { bytes: buf, texto: new TextDecoder().decode(buf.subarray(0, 400_000)), cortado };
+async function baixar(client: ImapSimples, uid: number): Promise<Bruto> {
+  const { bytes, cortado } = await client.baixar(uid, MAX_MENSAGEM_BYTES);
+  return { bytes, texto: new TextDecoder().decode(bytes.subarray(0, 400_000)), cortado };
 }
 
 /** Lista dos anexos da mensagem. Mensagem cortada não leva o conteúdo: o arquivo abriria estragado. */
@@ -167,10 +159,10 @@ async function guardarAnexos(caixaId: string, chaveMsg: string, anexos: AnexoLid
 async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ processadas: number; ignoradas: number } | null> {
   const client = abrirImap({ host: caixa.imap_host, porta: caixa.imap_porta, usuario: caixa.endereco, senha });
   try {
-    await client.connect();
+    await client.conectar();
   } catch (e) {
-    const auth = (e as { authenticationFailed?: boolean }).authenticationFailed || /(authenticationfailed|invalid credentials|login failed|auth)/i.test(e instanceof Error ? e.message : "");
-    if (auth) {
+    // so para a caixa quando o servidor RECUSOU a senha; conexao que caiu tenta de novo no proximo ciclo
+    if ((e instanceof ErroImap ? e.falha : classificarFalha(e)) === "senha") {
       const motivo = "erro de autenticacao na leitura (IMAP): a Hostinger recusou usuario/senha da caixa. Confira a senha no painel e rode Testar caixa.";
       await admin.from("prospeccao_caixas").update({ parada_motivo: motivo, parada_em: c.agora.toISOString(), atualizado_em: c.agora.toISOString() }).eq("id", caixa.id);
       await logar("ler", "caixa_parada_autenticacao", { caixa_id: caixa.id, resultado: caixa.endereco });
@@ -182,8 +174,7 @@ async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ proce
     // pastas: descobre por LIST/atributo especial e guarda; nunca assume nomes fixos
     let { pasta_enviados, pasta_spam, pasta_lixo } = caixa;
     if (!pasta_enviados || !pasta_spam || !pasta_lixo) {
-      const lista = await client.list();
-      const d = descobrirPastas(lista.map((l) => ({ path: l.path, specialUse: (l as { specialUse?: string }).specialUse ?? null, flags: [...((l as { flags?: Set<string> }).flags ?? [])] })));
+      const d = descobrirPastas(await client.listar());
       pasta_enviados = pasta_enviados ?? d.enviados; pasta_spam = pasta_spam ?? d.spam; pasta_lixo = pasta_lixo ?? d.lixo;
       await admin.from("prospeccao_caixas").update({ pasta_enviados, pasta_spam, pasta_lixo, atualizado_em: c.agora.toISOString() }).eq("id", caixa.id);
     }
@@ -192,9 +183,9 @@ async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ proce
     // Escopo global da leitura (R7): "prospeccao" (padrao) = so conversas nossas; "tudo" = caixa inteira.
     const escopoTudo = (await lerEscopo()) === "tudo";
     for (const pasta of pastas) {
-      let lock;
-      try { lock = await client.getMailboxLock(pasta.path, { readOnly: true }); } catch { await logarSemRepetir("ler", `pasta_indisponivel_${pasta.path}`, `nao consegui abrir a pasta ${pasta.path} da caixa ${caixa.endereco}`); continue; }
-      try {
+      // pasta que nao abre (apagada, renomeada) nao impede as outras; se a conexao caiu, a proxima chamada falha e a caixa fica para o proximo ciclo
+      try { await client.abrirPasta(pasta.path); } catch { await logarSemRepetir("ler", `pasta_indisponivel_${pasta.path}`, `nao consegui abrir a pasta ${pasta.path} da caixa ${caixa.endereco}`); continue; }
+      {
         const leitura = await lerPastaIncremental(adaptador(client), pasta.path, estado[pasta.path]);
         if (leitura.pontoDePartida) await logar("ler", "ponto_de_partida", { caixa_id: caixa.id, resultado: `${pasta.path}: uid ${leitura.estado.ultimo_uid}` });
         for (const n of leitura.novos) {
@@ -219,10 +210,10 @@ async function lerCaixa(caixa: CaixaRow, senha: string, c: Ctx): Promise<{ proce
           processadas++;
         }
         estado[pasta.path] = leitura.estado;
-      } finally { lock.release(); }
+      }
     }
     await admin.from("prospeccao_caixas").update({ imap_estado: estado, ultima_leitura_em: c.agora.toISOString(), atualizado_em: c.agora.toISOString() }).eq("id", caixa.id);
-  } finally { try { await client.logout(); } catch { /* ignora */ } }
+  } finally { await client.sair(); }
   return { processadas, ignoradas };
 }
 
