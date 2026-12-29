@@ -4,8 +4,8 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
-import { ImapFlow } from "npm:imapflow@1.0.171";
-import { avisoDeAbuso, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
+import { ImapSimples } from "./prospeccaoImap.ts";
+import { avisoDeAbuso, chamadaAutorizada, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
 import { enviarComCopia, type CaixaCfg, type ResultadoCopia } from "./prospeccaoCaixa.ts";
 
 export const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -14,6 +14,14 @@ export const PAINEL = "https://gestor.rbrcargo.com.br/prospeccao";
 export function autorizado(req: Request): boolean {
   const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   return !!chave && (req.headers.get("Authorization") ?? "") === `Bearer ${chave}`;
+}
+/** Agendador do banco (pg_cron): manda o segredo interno em x-sync-secret (mesmo esquema do validar-emails) e a chave anon so para passar o portao (verify_jwt ligado). Aceita tambem a chave service_role. */
+export async function autorizadoAgendador(req: Request): Promise<boolean> {
+  if (autorizado(req)) return true;
+  const segredo = req.headers.get("x-sync-secret") ?? "";
+  if (!segredo) return false;
+  const { data } = await admin.rpc("validar_sync_secret", { p_secret: segredo });
+  return chamadaAutorizada(req.headers.get("Authorization"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", segredo, data === true);
 }
 export const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status, headers: { "Content-Type": "application/json" } });
 
@@ -150,13 +158,15 @@ function anexadorImap(smtp: Smtp) {
   return {
     async anexar(pasta: string, raw: Uint8Array) {
       const c = abrirImap({ host: smtp.copia!.imapHost, porta: smtp.copia!.imapPorta, usuario: smtp.usuario, senha: smtp.senha });
-      await c.connect();
-      try { await c.append(pasta, raw as unknown as Buffer, ["\\Seen"]); } finally { try { await c.logout(); } catch { /* ignora */ } }
+      await c.conectar();
+      try { await c.anexar(pasta, raw, ["\\Seen"]); } finally { await c.sair(); }
     },
   };
 }
-export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string }): ImapFlow {
-  return new ImapFlow({ host: o.host, port: o.porta, secure: o.porta === 993, auth: { user: o.usuario, pass: o.senha }, logger: false, socketTimeout: 40_000 });
+/** Unico jeito de abrir uma caixa por IMAP (ler, diagnostico e copia em Enviados). So com TLS desde o inicio (993): a senha nunca sai em texto aberto. */
+export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string }): ImapSimples {
+  if (o.porta !== 993) throw new Error("A leitura so funciona na porta 993 (conexao segura).");
+  return new ImapSimples({ abrir: () => Deno.connectTls({ hostname: o.host, port: o.porta }), usuario: o.usuario, senha: o.senha });
 }
 
 /** Pessoas da equipe pelo nome (gestor_rbr). "Jos% Carlos" cobre com e sem acento. */

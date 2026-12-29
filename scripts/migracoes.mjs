@@ -48,7 +48,11 @@ function lint(nome, texto) {
   const erros = []
   if (!/^\d{8}-\d{4}-[a-z0-9-]+\.sql$/.test(nome)) erros.push('nome fora do padrão AAAAMMDD-HHMM-assunto.sql')
   if (!existsSync(join(ROLLBACK, `rollback-${nome}`))) erros.push(`falta o rollback supabase/rollback/rollback-${nome}`)
-  if (/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}/.test(texto) || /sb_secret_[A-Za-z0-9]/.test(texto)) erros.push('parece ter chave/segredo dentro do SQL')
+  // JWT dentro do SQL só passa se for a chave ANON (pública por desenho: role "anon", a mesma que vai no site); service_role e qualquer outro continuam barrados.
+  const jwtSecreto = (texto.match(/eyJ[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]+)?/g) || []).some((j) => {
+    try { return JSON.parse(Buffer.from(j.split('.')[1], 'base64url').toString('utf8')).role !== 'anon' } catch { return true }
+  })
+  if (jwtSecreto || /sb_secret_[A-Za-z0-9]/.test(texto)) erros.push('parece ter chave/segredo dentro do SQL')
   if (commits(texto) > 1) erros.push('mais de um commit; o ensaio não consegue desfazer. Use um begin/commit só')
   if (temBegin(texto) !== (commits(texto) === 1)) erros.push('begin e commit têm que vir juntos (ou nenhum dos dois)')
   return erros

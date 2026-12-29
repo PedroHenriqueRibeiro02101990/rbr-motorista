@@ -364,3 +364,53 @@ test("classificacao: regiao, veiculos e seguro por palavras-chave; cotacao e pre
   assert.equal(classificarPorRegras("Isso é spam, vou denunciar. Tem seguro?"), "reclamacao");
   assert.equal(classificarPorRegras("Bom dia, obrigado"), "outro");
 });
+
+import { leituraEmDia } from "./prospeccaoRegras.ts";
+import { validarTextoSaida, garantirRodape, preencherNome, camposDaAssinatura } from "./prospeccaoAgente.ts";
+
+test("envio real so com a leitura de respostas ligada e recente", () => {
+  const agora = new Date("2026-12-30T13:00:00Z");
+  assert.match(leituraEmDia(false, agora.toISOString(), agora)!, /desligada/);
+  assert.match(leituraEmDia(true, null, agora)!, /ainda nao rodou/);
+  assert.match(leituraEmDia(true, "2026-12-30T12:00:00Z", agora)!, /atrasada/);
+  assert.equal(leituraEmDia(true, "2026-12-30T12:50:00Z", agora), null);
+});
+
+import { saudacaoDoHorario, blocoAssinatura } from "./prospeccaoRegras.ts";
+test("saudacao pelo horario de Sao Paulo: bom dia ate 11h59, boa tarde depois", () => {
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T10:00:00Z")), "bom dia");   // 07h SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T14:59:00Z")), "bom dia");   // 11h59 SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T15:00:00Z")), "boa tarde"); // 12h SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T20:30:00Z")), "boa tarde"); // 17h30 SP
+});
+test("textos fechados dos toques 1 a 4: saudacao + assinatura em 3 linhas, passam no validador, toque 1 sai como o Pedro aprovou", () => {
+  const c = { ...camposDaAssinatura("Pedro | RBR Cargo"), whatsapp: "(11) 95397-7966" };
+  const T1 = "Olá, {saudacao}! Tudo bem?\n\n{apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nHoje vocês trabalham com transportadoras parceiras nas entregas? Se não for com você, pode me indicar quem cuida dessa parte?\n\n{assinatura}";
+  const modelos = [
+    T1,
+    "Olá, {saudacao}!\n\nVocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.\n\n{assinatura}",
+    "Olá, {saudacao}!\n\nSe aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.\n\n{assinatura}",
+    "Olá, {saudacao}!\n\nVou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.\n\n{assinatura}",
+  ];
+  const valores: Record<string, string> = { ...c, saudacao: "bom dia", assinatura: blocoAssinatura(c.assinante, c.whatsapp) };
+  const preencher = (m: string) => garantirRodape(preencherNome(m, "")).replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) => (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? valores[k].charAt(0).toUpperCase() + valores[k].slice(1) : valores[k]));
+  for (const m of modelos) {
+    const final = preencher(m);
+    const r = validarTextoSaida(final, { exigeRodape: true, permiteWhatsappRbr: true });
+    assert.equal(r.ok, true, r.motivos.join("; "));
+    assert.doesNotMatch(final, /\{|,\s*\n|^,/);
+  }
+  assert.equal(preencher(T1), 'Olá, bom dia! Tudo bem?\n\nSou o Pedro, da RBR Cargo. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nHoje vocês trabalham com transportadoras parceiras nas entregas? Se não for com você, pode me indicar quem cuida dessa parte?\n\nPedro\nRBR Cargo\nWhatsApp (11) 95397-7966\n\nSe preferir não receber mais mensagens, responda "sair".');
+  assert.equal(blocoAssinatura("RBR Cargo", "(11) 95397-7966"), "RBR Cargo\nWhatsApp (11) 95397-7966");
+});
+
+import { chamadaAutorizada } from "./prospeccaoRegras.ts";
+test("robos de envio/leitura: so service_role ou segredo interno; a chave anon sozinha e recusada", () => {
+  const ANON = "Bearer eyJ-anon-publica", SERVICO = "chave-servico";
+  assert.equal(chamadaAutorizada(ANON, SERVICO, null, false), false);              // so anon: recusada
+  assert.equal(chamadaAutorizada(ANON, SERVICO, "segredo-errado", false), false);   // anon + segredo errado: recusada
+  assert.equal(chamadaAutorizada(ANON, SERVICO, "segredo-certo", true), true);      // o job: anon + segredo certo
+  assert.equal(chamadaAutorizada(`Bearer ${SERVICO}`, SERVICO, null, false), true); // service_role
+  assert.equal(chamadaAutorizada(null, "", null, false), false);                    // sem chave configurada e sem nada
+  assert.equal(chamadaAutorizada("Bearer ", "", null, false), false);
+});

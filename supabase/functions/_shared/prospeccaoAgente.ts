@@ -4,7 +4,20 @@ import { validarModelo } from "./prospeccaoRegras.ts";
 
 export const WHATSAPP_RBR = "(11) 95397-7966";
 // numeros da RBR que podem aparecer (WhatsApp e o fixo que ja consta no toque 1)
-const FONES_RBR = new Set(["11953977966", "1153977966"]);
+// Numeros autorizados nos e-mails: RBR (padrao), Pedro e Jose Carlos (pessoais, autorizados na assinatura). Qualquer outro e barrado.
+export const WHATSAPP_PEDRO = "(11) 95101-2846";
+export const WHATSAPP_JOSE_CARLOS = "(11) 98869-7787";
+const FONES_RBR = new Set(["11953977966", "1153977966", "11951012846", "11988697787"]);
+
+export type CamposAssinatura = { whatsapp: string; assinante: string; apresentacao: string };
+/** Campos do modelo que dependem de QUEM ASSINA (campo assinatura da caixa): Pedro -> 95101-2846; Jose Carlos -> 98869-7787;
+ * qualquer outra assinatura, vazia ou sem nome de pessoa -> RBR (95397-7966). So o nome ANTES de "|" conta. */
+export function camposDaAssinatura(assinatura: string | null | undefined): CamposAssinatura {
+  const nomeAssin = String(assinatura ?? "").split(/[|\n]/)[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  if (/^pedro$/.test(nomeAssin)) return { whatsapp: WHATSAPP_PEDRO, assinante: "Pedro", apresentacao: "sou o Pedro, da RBR Cargo" };
+  if (/^jose\s+carlos$/.test(nomeAssin)) return { whatsapp: WHATSAPP_JOSE_CARLOS, assinante: "José Carlos", apresentacao: "sou o José Carlos, da RBR Cargo" };
+  return { whatsapp: WHATSAPP_RBR, assinante: "RBR Cargo", apresentacao: "somos da RBR Cargo" };
+}
 export const SEGMENTOS_VALIDOS = ["alimentos", "bebidas", "plasticos", "metalurgia", "maquinas"] as const;
 
 // ---- categorias e acoes --------------------------------------------------------------------------------

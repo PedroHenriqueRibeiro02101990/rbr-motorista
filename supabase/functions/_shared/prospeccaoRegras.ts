@@ -271,7 +271,17 @@ export function decidirClassificacao(regra: Classe, ia: { classe: Classe; confia
 }
 
 // ---- modelos editaveis ---------------------------------------------------------------------------------
-export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo"] as const;
+export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo", "whatsapp", "assinante", "apresentacao", "saudacao", "assinatura"] as const;
+
+/** Saudacao do horario de Sao Paulo no momento do ENVIO: "bom dia" ate 11h59, "boa tarde" depois (a janela de envio vai ate 18h). */
+export function saudacaoDoHorario(agora: Date): string {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(agora));
+  return h < 12 ? "bom dia" : "boa tarde";
+}
+/** Assinatura em linhas: Pedro / RBR Cargo / WhatsApp (11) 95397-7966. Quando quem assina e a propria "RBR Cargo", nao repete a linha. */
+export function blocoAssinatura(assinante: string, whatsapp: string): string {
+  return [assinante, ...(assinante === "RBR Cargo" ? [] : ["RBR Cargo"]), `WhatsApp ${whatsapp}`].join("\n");
+}
 export function validarModelo(assunto: string, corpo: string): string | null {
   for (const txt of [assunto, corpo]) {
     if (/<\/?[a-z][\s\S]*?>/i.test(txt)) return "O texto nao pode conter HTML.";
@@ -318,4 +328,21 @@ export function statusPorMx(r: ResultadoMx): "mx_ok" | "invalido" | null {
   if (r.ok) return r.registros > 0 ? "mx_ok" : "invalido";
   if (r.nome === "NotFound" || /\b(nxdomain|nodata|enotfound|enodata|no (such )?(domain|records?)|not ?found)\b/i.test(r.mensagem)) return "invalido";
   return null;
+}
+
+// ---- leitura de respostas em dia (trava do envio real) ---------------------------------------------------
+export const LEITURA_MAXIMA_ATRASO_MIN = 30;
+/** Fora do modo teste o robo so envia com a leitura ligada e recente: sem ela nao ve "sair", devolucao nem reclamacao. Devolve o motivo de recusa ou null. */
+export function leituraEmDia(leituraLiberada: boolean, ultimaLeituraEm: string | null, agora: Date): string | null {
+  if (!leituraLiberada) return "leitura de respostas desligada (PROSPECCAO_LEITURA_LIBERADA): sem ela o robo nao enxerga sair, devolucao nem reclamacao";
+  if (!ultimaLeituraEm) return "a leitura de respostas ainda nao rodou nesta caixa";
+  const min = (agora.getTime() - new Date(ultimaLeituraEm).getTime()) / 60_000;
+  return !(min >= 0) || min > LEITURA_MAXIMA_ATRASO_MIN ? `a leitura de respostas esta atrasada (${Math.round(min)} min)` : null;
+}
+
+// ---- quem pode chamar os robos (envio/leitura) ---------------------------------------------------------
+/** Autoriza so a chave service_role OU o segredo interno do agendador (x-sync-secret, ja validado no banco). A chave anon (publica) sozinha NUNCA basta. */
+export function chamadaAutorizada(authorization: string | null, chaveServico: string, segredoRecebido: string | null, segredoValido: boolean): boolean {
+  if (chaveServico && authorization === `Bearer ${chaveServico}`) return true;
+  return !!segredoRecebido && segredoValido === true;
 }

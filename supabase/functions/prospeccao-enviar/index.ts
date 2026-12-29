@@ -5,30 +5,46 @@
 // Defesas por causa do que a Hostinger NAO publica: 1 conexao SMTP por envio, intervalo minimo por caixa, recuo exponencial em 4xx/rate,
 // parada da caixa em erro de autenticacao, message_id reservado antes do SMTP (nunca reenvia), copia em Enviados descoberta por LIST.
 import {
-  admin, alertarInterno, autorizado, avaliarParada, bloquearSoEmail, caixasComCredencial, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, auditar,
+  admin, alertarInterno, autorizado, autorizadoAgendador, avaliarParada, bloquearSoEmail, caixasComCredencial, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, auditar,
   pararAutomaticamente, registrarSaida, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags,
 } from "../_shared/prospeccaoEdge.ts";
 import {
-  cabecalhosEnvio, certezaDeNaoEnviado, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  blocoAssinatura, cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
+  partesSP, preencherModelo, proximoToque, saudacaoDoHorario, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
 } from "../_shared/prospeccaoCaixa.ts";
-import { grupoVariantePorEmpresa, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
+import { WHATSAPP_RBR, camposDaAssinatura, garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
 import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdge.ts";
 
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
-type Emp = { id: string; razao_social: string; nome_fantasia: string | null; classe: "A" | "B" | "C"; segmento: string; cidade: string | null; site: string | null; status: string; repouso_ate: string | null; veiculo_provavel: string | null };
+type Emp = { id: string; cnpj: string; razao_social: string; nome_fantasia: string | null; classe: "A" | "B" | "C"; segmento: string; cidade: string | null; site: string | null; status: string; repouso_ate: string | null; veiculo_provavel: string | null };
 type Con = { id: string; empresa_id: string; nome: string | null; email: string; tipo_email: "generico" | "pessoal"; validacao_status: string };
 type EmailSaidaRow = { id: string; conversa_id: string; caixa_id: string; para: string; cc: string | null; assunto: string; corpo_texto: string | null; in_reply_to: string | null; referencias: string | null; motivo_ia: string | null };
 
 const SEG_LEGIVEL: Record<string, string> = { alimentos: "alimentos", bebidas: "bebidas", plasticos: "plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
 const SEG_FRASE: Record<string, string> = { alimentos: "distribuição de alimentos", bebidas: "distribuição de bebidas", plasticos: "produtos plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
+/** Contato sem nome: tira "{nome}, " (sem deixar virgula solta) e poe a 1a letra em maiuscula. */
+const abrirTexto = (txt: string, nome: string | null): string => { const s = preencherNome(txt, nome); return s.charAt(0).toUpperCase() + s.slice(1); };
 const variaveis = (e: Emp, c: Con) => ({
   segmento_legivel: SEG_LEGIVEL[e.segmento] ?? e.segmento, segmento_frase: SEG_FRASE[e.segmento] ?? e.segmento, cidade: e.cidade ?? "sua região",
   nome: c.nome ?? "", empresa: e.nome_fantasia ?? e.razao_social, veiculo: e.veiculo_provavel ?? "",
 });
+/** A mesma empresa nao pode ser abordada pelo robo e pela prospeccao manual (ficha/vendedor). Devolve o motivo ou null. */
+async function abordadaPorOutroCaminho(cnpj: string, email: string): Promise<string | null> {
+  const em = email.trim().toLowerCase();
+  const [{ data: nc }, { count: tr }, { count: tq }] = await Promise.all([
+    admin.from("prospeccao_nao_contatar").select("tipo, valor, motivo").or(`and(tipo.eq.cnpj,valor.eq.${cnpj}),and(tipo.eq.email,valor.eq.${em})`),
+    admin.from("prospeccao_trabalho").select("cnpj", { count: "exact", head: true }).eq("cnpj", cnpj),
+    admin.from("prospeccao_toques").select("id", { count: "exact", head: true }).eq("cnpj", cnpj).neq("canal", "nota").neq("resultado", "anotacao"),
+  ]);
+  // a marca "robo_email" e a do proprio robo (so serve para a fila do vendedor nao pegar a empresa no meio da sequencia); o resto e pedido real de nao contatar
+  if ((nc ?? []).some((n: { motivo: string | null }) => n.motivo !== "robo_email")) return "empresa ou e-mail na lista nao contatar da prospeccao";
+  if (tr) return "empresa ja esta na prospeccao manual (vendedor)";
+  if (tq) return "empresa ja foi contatada pela prospeccao manual";
+  return null;
+}
 const dominioDe = (email: string) => email.split("@")[1]?.toLowerCase() ?? "";
 const dominioDoSite = (site: string | null) => (site ?? "").toLowerCase().replace(/^https?:\/\//, "").replace(/^www\./, "").split("/")[0];
 const enderecos = (s: string | null) => (s ?? "").split(/[,;\s]+/).map((x) => x.trim().toLowerCase()).filter((x) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(x));
@@ -67,6 +83,8 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
     const passo = jornada.find((j) => j.toque === toque);
     const m = passo ? modelos.get(passo.modelo_tipo) : undefined;
     if (!m || modeloPendente(m)) { await logarSemRepetir("enviar", `modelo_inativo_toque${toque}`, "jornada aguardando modelo ativo"); return false; }
+    const manual = await abordadaPorOutroCaminho(e.cnpj, c.email);
+    if (manual) { await logarSemRepetir("enviar", `pulada_manual_${e.id}`, manual); return false; }
     const v = variaveis(e, c);
     let assunto = m.assunto, corpo = m.corpo, experimentoId: string | null = expForcado?.id ?? null;
     for (const x of exps.filter((y) => (y.tipo === "texto" || y.tipo === "assunto") && y.alvo === passo!.modelo_tipo)) {
@@ -76,9 +94,11 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
       experimentoId = x.id;
     }
     if (!experimentoId && expCadencia && toque >= 2 && jornadaDe(e.id).exp) experimentoId = expCadencia.id;
-    const assuntoFinal = preencherModelo(assunto, v), corpoFinal = preencherModelo(corpo, v);
+    // {whatsapp}/{assinante}/{apresentacao} dependem da caixa que vai enviar (escolhida so no envio): ficam no texto aprovado e sao preenchidos la.
+    // O rodape de descadastro e garantido AQUI (aparece na tela de aprovacao); a validacao usa os campos da RBR so como amostra.
+    const assuntoFinal = preencherModelo(assunto, v), corpoFinal = garantirRodape(preencherModelo(abrirTexto(corpo, c.nome), v));
     // regras fixas do texto (sem valor de frete, sem prazo de coleta, sem "time comercial"/"agenciador", sem telefone inventado, com rodape de sair)
-    const val = validarTextoSaida(`${assuntoFinal}\n${corpoFinal}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+    const val = validarTextoSaida(preencherModelo(`${assuntoFinal}\n${corpoFinal}`, camposDaAssinatura(null)), { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
     if (!val.ok) { await logarSemRepetir("enviar", `validador_reprovou_toque${toque}`, val.motivos.join("; ")); return false; }
     const { error } = await admin.from("prospeccao_mensagens").insert({
       empresa_id: e.id, contato_id: c.id, toque, assunto: assuntoFinal, corpo: corpoFinal, status: statusNovo,
@@ -90,7 +110,7 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
   };
 
   // (1) seguimentos: ultima mensagem enviada de cada empresa em contato (ou saindo de repouso curto, p.ex. fora do escritorio)
-  const { data: emps } = await admin.from("prospeccao_empresas").select("id, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("status", ["em_contato", "repouso"]).limit(500);
+  const { data: emps } = await admin.from("prospeccao_empresas").select("id, cnpj, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("status", ["em_contato", "repouso"]).limit(500);
   for (const e of (emps ?? []) as Emp[]) {
     if (e.status === "repouso") {
       if (!e.repouso_ate || e.repouso_ate > hojeYmd) continue;
@@ -115,7 +135,7 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
   }
 
   // (2) 1os toques: empresas A/B novas com contato sem nenhuma mensagem (inclui contato indicado, que nasce em empresa "qualificado")
-  const { data: novas } = await admin.from("prospeccao_empresas").select("id, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("status", ["novo", "qualificado"]).in("classe", ["A", "B"]).order("pontuacao", { ascending: false }).limit(60);
+  const { data: novas } = await admin.from("prospeccao_empresas").select("id, cnpj, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("status", ["novo", "qualificado"]).in("classe", ["A", "B"]).order("pontuacao", { ascending: false }).limit(60);
   let criadas = 0;
   const segPrior = (expSegmento?.variante as { segmento?: string } | undefined)?.segmento;
   const ordenadas = (novas ?? []) as Emp[];
@@ -208,7 +228,7 @@ async function enviarManuais(f: Flags, caixas: CaixaRow[], comCred: Set<string>,
 }
 
 Deno.serve(async (req) => {
-  if (!autorizado(req)) return json({ ok: false, erro: "Nao autorizado." }, 401);
+  if (!(await autorizadoAgendador(req))) return json({ ok: false, erro: "Nao autorizado." }, 401);
   const agora = new Date();
   try {
     const f = await lerFlags();
@@ -246,11 +266,18 @@ Deno.serve(async (req) => {
     const limiteTotal = Math.min(TETO_ABSOLUTO_DIA, f.limiteDiario != null && Number.isFinite(f.limiteDiario) && f.limiteDiario >= 0 ? Math.floor(f.limiteDiario) : 10);
     if (totalHoje >= limiteTotal) { await logarSemRepetir("enviar", "limite_do_dia", `${totalHoje}/${limiteTotal}`); return json({ ok: true, enviado: false, motivo: "limite do dia" }); }
     const rampaGlobal = (rampa ?? []) as { dia_inicio: number; limite: number }[];
-    const escolha = escolherCaixa(caixas, porCaixa, comCred, rampaGlobal, hojeYmd, agora);
+    // por decisao do Pedro so a caixa configurada (padrao pedro@) envia prospeccao fria; as outras so leem e respondem
+    const { data: pc } = await admin.from("parametros_sistema").select("valor").eq("chave", "PROSPECCAO_ROBO_CAIXA").maybeSingle();
+    const enderecoRobo = String((pc as { valor: unknown } | null)?.valor ?? "pedro@rbrcargo.com.br").toLowerCase();
+    const escolha = escolherCaixa(caixas.filter((c) => c.endereco.toLowerCase() === enderecoRobo), porCaixa, comCred, rampaGlobal, hojeYmd, agora);
     if (!escolha.caixa) { await logarSemRepetir("enviar", "sem_caixa_disponivel", escolha.motivo ?? ""); return json({ ok: true, enviado: false, motivo: escolha.motivo ?? "sem caixa disponivel" }); }
     const caixa = escolha.caixa as CaixaRow;
     const smtp = await smtpDaCaixa(caixa);
     if (!smtp) return json({ ok: true, enviado: false, motivo: "caixa sem credencial" });
+    if (!f.modoTeste) {
+      const semLeitura = leituraEmDia(f.leitura, caixa.ultima_leitura_em, agora);
+      if (semLeitura) { await logarSemRepetir("enviar", "leitura_nao_esta_em_dia", semLeitura); return json({ ok: true, enviado: false, motivo: semLeitura }); }
+    }
     const limiteCaixa = limiteDaCaixa(caixa, rampaGlobal, hojeYmd);
     const enviadosCaixa = porCaixa[caixa.id] ?? 0;
     const proximoApos = caixa.proximo_envio_apos ? new Date(caixa.proximo_envio_apos) : null;
@@ -264,7 +291,7 @@ Deno.serve(async (req) => {
     const msgs = (msgsRaw ?? []) as Msg[];
     if (msgs.length === 0) return json({ ok: true, enviado: false, motivo: "nada para enviar" });
     const [{ data: empsRaw }, { data: consRaw }] = await Promise.all([
-      admin.from("prospeccao_empresas").select("id, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("id", [...new Set(msgs.map((m) => m.empresa_id))]),
+      admin.from("prospeccao_empresas").select("id, cnpj, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("id", [...new Set(msgs.map((m) => m.empresa_id))]),
       admin.from("prospeccao_contatos").select("*").in("id", [...new Set(msgs.map((m) => m.contato_id))]),
     ]);
     const emps = new Map<string, Emp>((empsRaw ?? []).map((e: Emp) => [e.id, e]));
@@ -295,10 +322,25 @@ Deno.serve(async (req) => {
         empresaStatus: e.status === "em_aprovacao" ? "em_contato" : e.status, empresaRepousoAte: e.repouso_ate, hojeYmd, jaRespondeuOuDevolveu: (respostas ?? 0) > 0,
         enviadosHoje: enviadosCaixa, limiteHoje: limiteCaixa, agora, feriados: fer, bloqueios: bloq, paradaAtiva: false, proximoEnvioApos: proximoApos, modoTeste: f.modoTeste,
       });
-      if (motivo) {
+      const manualAgora = motivo ? null : await abordadaPorOutroCaminho(e.cnpj, c.email);
+      if (motivo || manualAgora) {
         // problema desta mensagem (nao do momento): descarta e tenta a proxima
-        await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: motivo }).eq("id", m.id);
-        await logar("enviar", "descartada_na_reconferencia", { empresa_id: e.id, resultado: motivo, caixa_id: caixa.id });
+        await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: motivo ?? manualAgora }).eq("id", m.id);
+        await logar("enviar", "descartada_na_reconferencia", { empresa_id: e.id, resultado: motivo ?? manualAgora ?? "", caixa_id: caixa.id });
+        continue;
+      }
+
+      // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
+      // no robo de prospeccao o WhatsApp e sempre o oficial da RBR (decisao 29/12); nome e apresentacao seguem a assinatura da caixa
+      const base = { ...camposDaAssinatura(caixa.assinatura), whatsapp: WHATSAPP_RBR };
+      const campos: Record<string, string> = { ...base, saudacao: saudacaoDoHorario(agora), assinatura: blocoAssinatura(base.assinante, base.whatsapp) };
+      // maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro..."); a saudacao ("Ola, bom dia!") fica minuscula
+      const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) => (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
+      m.assunto = preencherCampos(m.assunto); m.corpo = preencherCampos(m.corpo);
+      const valFinal = validarTextoSaida(`${m.assunto}\n${m.corpo}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+      if (!valFinal.ok) {
+        await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: `validador no envio: ${valFinal.motivos.join("; ")}` }).eq("id", m.id);
+        await logar("enviar", "descartada_validador_no_envio", { empresa_id: e.id, resultado: valFinal.motivos.join("; "), caixa_id: caixa.id });
         continue;
       }
 
