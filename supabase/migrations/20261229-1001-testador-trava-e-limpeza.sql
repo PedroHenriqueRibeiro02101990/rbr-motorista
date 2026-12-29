@@ -266,7 +266,7 @@ create or replace function public.testador_limpeza_arquivos_chamar() returns big
   select net.http_post(
     url := 'https://kwscmegsfbtvlnyxougt.supabase.co/functions/v1/limpar-arquivos-teste',
     headers := jsonb_build_object('Content-Type', 'application/json', 'x-sync-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_documentos_secret')),
-    body := '{}'::jsonb, timeout_milliseconds := 120000);
+    body := '{"apagar": true}'::jsonb, timeout_milliseconds := 120000);
 $$;
 revoke all on function public.testador_limpeza_arquivos_chamar() from public, anon, authenticated;
 grant execute on function public.testador_limpeza_arquivos_chamar() to service_role;
