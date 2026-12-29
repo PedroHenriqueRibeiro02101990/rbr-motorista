@@ -286,7 +286,8 @@ Deno.serve(async (req) => {
     const status = f.aprovacaoObrigatoria ? ["aprovado"] : ["aprovado", "rascunho"];
     let q = admin.from("prospeccao_mensagens").select("id, empresa_id, contato_id, toque, assunto, corpo, status, tentativas, teste_enviado_em").in("status", status).order("toque", { ascending: false }).order("criado_em").limit(60);
     // Modo real: so mensagens SEM message_id. Mensagem com message_id e status ainda "aprovado" e "envio incerto" (a Saude do envio mostra) e nunca e reenviada sozinha.
-    q = f.modoTeste ? q.is("teste_enviado_em", null) : q.is("message_id", null);
+    // TRAVA: mensagem que ja foi mandada como TESTE nunca sai de verdade se o modo teste for desligado antes da limpeza (teste_enviado_em preenchido = aprovada so para teste).
+    q = f.modoTeste ? q.is("teste_enviado_em", null) : q.is("message_id", null).is("teste_enviado_em", null);
     const { data: msgsRaw } = await q;
     const msgs = (msgsRaw ?? []) as Msg[];
     if (msgs.length === 0) return json({ ok: true, enviado: false, motivo: "nada para enviar" });
