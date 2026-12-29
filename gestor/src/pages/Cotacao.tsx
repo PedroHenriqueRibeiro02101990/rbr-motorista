@@ -2626,6 +2626,10 @@ export default function Cotacao() {
               linhas={[
                 { rotulo: 'Frete do motorista', valor: composicao?.frete ?? null },
                 { rotulo: 'Pedágio', dica: 'histórico da rota', valor: composicao?.pedagio ?? null },
+                // As linhas abaixo só aparecem quando têm valor, para a soma do cartão fechar com o preço.
+                ...((composicao?.seguroTag ?? 0) > 0 ? [{ rotulo: 'Seguro (TAG)', valor: composicao?.seguroTag ?? null }] : []),
+                ...((composicao?.adicionais ?? 0) !== 0 ? [{ rotulo: 'Custos adicionais', valor: composicao?.adicionais ?? null }] : []),
+                ...((composicao?.custoFinanceiro ?? 0) > 0 ? [{ rotulo: 'Custo financeiro do giro', valor: composicao?.custoFinanceiro ?? null }] : []),
                 { rotulo: `Imposto (${((composicao?.aliquota ?? 0) * 100).toFixed(0)}% sobre o valor final)`, valor: composicao?.imposto ?? null },
                 { rotulo: 'Lucro da RBR', valor: composicao?.lucro ?? null, verde: true },
               ]}
