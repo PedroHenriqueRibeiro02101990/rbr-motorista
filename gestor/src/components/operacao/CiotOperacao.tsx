@@ -62,10 +62,13 @@ export default function CiotOperacao({
   salvando,
   executar,
   extra,
+  semNumero,
 }: {
   d: DetalheOperacao
   salvando: boolean
   executar: Executar
+  /** O número do CIOT já tem onde ser digitado na mesma tela ("Lançar o CIOT à mão"): esconde o campo, menos no CIOT do parceiro. */
+  semNumero?: boolean
   extra?: (c: { ciot: CiotRow | null; recarregar: () => Promise<void> }) => React.ReactNode
 }) {
   const versao = `${d.operacao.updated_at}|${d.operacao.veiculo_id ?? ''}`
@@ -158,10 +161,10 @@ export default function CiotOperacao({
             {origem === 'efrete' && <option value="efrete">{ORIGEM_LABEL.efrete}</option>}
           </select>
         </div>
-        <div>
+        {(!semNumero || origem === 'parceiro') && <div>
           <label className={labelClass}>{origem === 'parceiro' ? 'CIOT do parceiro (12 dígitos)' : 'Número do CIOT'}</label>
           <input inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} className={inputClass} style={inputStyle} />
-        </div>
+        </div>}
         <div>
           <label className={labelClass}>Início previsto</label>
           <input type="datetime-local" value={inicio} onChange={(e) => setInicio(e.target.value)} className={inputClass} style={inputStyle} />

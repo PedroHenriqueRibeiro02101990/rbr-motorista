@@ -41,15 +41,15 @@ export function TabelaDados({ linhas }: { linhas: LinhaDado[] }) {
         <tr className="text-left text-[11px] uppercase tracking-wide text-[color:var(--rbr-muted)]">
           <th className="py-1 pr-3 font-bold">Dado enviado</th>
           <th className="py-1 pr-3 font-bold">Valor nesta operação</th>
-          <th className="py-1 font-bold text-right whitespace-nowrap">De onde vem</th>
+          <th className="py-1 font-bold text-right whitespace-nowrap hidden md:table-cell">De onde vem</th>
         </tr>
       </thead>
       <tbody>
         {linhas.map((l) => (
           <tr key={l.dado} className="border-t align-top" style={borda}>
-            <td className="py-1.5 pr-3 font-semibold whitespace-nowrap">{l.dado}</td>
-            <td className="py-1.5 pr-3 break-words min-w-0" style={l.valor === 'não informado' ? { color: 'var(--rbr-muted)', fontStyle: 'italic' } : undefined}>{l.valor}</td>
-            <td className="py-1.5 text-right whitespace-nowrap"><Etiqueta>{l.origem}</Etiqueta></td>
+            <td className="py-1.5 pr-3 font-semibold md:whitespace-nowrap">{l.dado}</td>
+            <td className="py-1.5 pr-3 break-words min-w-0" style={l.valor === 'não informado' ? { color: 'var(--rbr-muted)', fontStyle: 'italic' } : undefined}>{l.valor}<span className="block mt-1 md:hidden"><Etiqueta>{l.origem}</Etiqueta></span></td>
+            <td className="py-1.5 text-right whitespace-nowrap hidden md:table-cell"><Etiqueta>{l.origem}</Etiqueta></td>
           </tr>
         ))}
       </tbody>

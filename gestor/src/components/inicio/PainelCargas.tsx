@@ -39,7 +39,8 @@ const Caminhao = () => (
 )
 
 /** Cada viagem é uma linha da coleta à entrega, com o caminhão no ponto em que ele está. */
-export function Viagens({ viagens, onAbrir }: { viagens: CargaMapa[]; onAbrir: (id: string) => void }) {
+export function Viagens({ viagens, carregando, onAbrir }: { viagens: CargaMapa[]; carregando: boolean; onAbrir: (id: string) => void }) {
+  if (!viagens.length && carregando) return <div role="status" className="flex-1 grid place-items-center px-6 py-14 text-[14px]" style={{ color: 'var(--mudo)' }}>Carregando as viagens…</div>
   if (!viagens.length) return (
     <div className="flex-1 grid place-items-center text-center px-6 py-14">
       <div>
@@ -77,12 +78,12 @@ export function Viagens({ viagens, onAbrir }: { viagens: CargaMapa[]; onAbrir: (
 }
 
 /** Coletas e entregas de hoje em diante, na ordem do relógio. */
-export function Agenda({ cargas }: { cargas: CargaDia[] }) {
-  const agora = Date.now(), itens = agendaCargas(cargas, agora), dias = [...new Set(itens.map((i) => diaAgenda(i.em, agora)))]
+export function Agenda({ cargas }: { cargas: CargaDia[] | null }) {
+  const agora = Date.now(), itens = agendaCargas(cargas ?? [], agora), dias = [...new Set(itens.map((i) => diaAgenda(i.em, agora)))]
   return (
     <>
       <h2 className="text-[16px] font-bold px-5 pt-4 pb-1" style={{ color: 'var(--tinta)' }}>Coletas e entregas</h2>
-      {!itens.length && <div className="text-[13px] px-5 py-6" style={{ color: 'var(--mudo)' }}>Nada marcado para os próximos 3 dias.</div>}
+      {!itens.length && <div className="text-[13px] px-5 py-6" style={{ color: 'var(--mudo)' }}>{cargas ? 'Nada marcado para os próximos 3 dias.' : 'Carregando a agenda…'}</div>}
       <div className="flex-1 min-h-0 overflow-y-auto pb-3">
         {dias.map((d) => (
           <section key={d}>

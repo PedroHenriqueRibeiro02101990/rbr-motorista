@@ -225,10 +225,10 @@ export function faltaParaFiscal(o: { pessoa_alocada_id?: string | null; veiculo_
   return f
 }
 
-export type FilaFiscal = 'operacao' | 'prontas' | 'emissao' | 'erro' | 'devolvidas' | 'baixa' | 'concluidas'
+export type FilaFiscal = 'operacao' | 'prontas' | 'emissao' | 'erro' | 'devolvidas' | 'baixa' | 'concluidas' | 'canceladas'
 /** Fila do Fiscal pela MESMA posição do Quadro da Operação: as duas telas nunca discordam sobre com quem está a carga. */
-export function filaDoFiscal(status: string, pos: PosicaoOperacao | null): FilaFiscal | null {
-  if (status === 'cancelada') return null
+export function filaDoFiscal(status: string, pos: PosicaoOperacao | null): FilaFiscal {
+  if (status === 'cancelada') return 'canceladas'
   if (!pos) return 'concluidas'
   if (status === 'devolvida_pelo_fiscal') return 'devolvidas'
   switch (pos.coluna) {

@@ -10,6 +10,7 @@ import { comPendencia } from '../../lib/cargasDoDiaDb'
 import { lerConvites, type Convite } from '../../lib/conviteCadastro'
 import { separarEntrada } from '../../lib/comercialCaixa'
 import { listar } from '../../lib/comercialCaixaDb'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import { mensagemClara } from '../../lib/mensagemClara'
 import { plural } from '../../lib/plural'
 import { textoRetorno } from '../../lib/prospeccaoTrab'
@@ -31,12 +32,12 @@ function Grupo({ titulo, children }: { titulo: string; children: React.ReactNode
     </section>
   )
 }
-function Item({ titulo, sub, falta, perigo, acoes, children }: { titulo: string; sub: string; falta: string; perigo?: boolean; acoes: React.ReactNode; children?: React.ReactNode }) {
+function Item({ numero, titulo, sub, falta, perigo, acoes, children }: { numero?: string; titulo: string; sub: string; falta: string; perigo?: boolean; acoes: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="px-5 py-3 border-t first-of-type:border-t-0" style={LINHA}>
       <div className="flex items-center gap-x-5 gap-y-2 flex-wrap">
         <div className="min-w-0 flex-1 basis-[180px]">
-          <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--tinta)' }}>{titulo}</div>
+          <div className="text-[14px] font-semibold truncate" style={{ color: 'var(--tinta)' }}>{numero && <span className="font-mono text-[13px] font-bold mr-2" style={{ color: 'var(--ac-texto)' }}>{numero}</span>}{titulo}</div>
           <div className="text-[13px] truncate" style={{ color: 'var(--mudo)' }}>{sub}</div>
         </div>
         <div className="text-[13px] flex-1 basis-[200px]" style={{ color: perigo ? '#b42318' : 'var(--tinta)' }}>{falta}</div>
@@ -106,6 +107,7 @@ export default function PendenciasInicio({ cargas, semSinal, comercial, erro }: 
   const agora = new Date()
   const ligar = (retornos ?? []).flatMap((i) => { const t = textoRetorno(i, agora); return t && t.tom !== 'futuro' ? [{ i, t }] : [] })
   const outros = avisosSemRepetir(avisos ?? [], new Set(lista.map((c) => c.id)))
+  const numeroDe = useNumerosOperacoes([...lista.map((c) => c.id), ...semSinal.map((c) => c.id), ...outros.flatMap((a) => (a.referencia_id ? [a.referencia_id] : []))])
   const lido = cargas !== null && retornos !== null && conversas !== null && avisos !== null
   const total = lista.length + ligar.length + (conversas ?? 0) + semSinal.length + cadastros.length + outros.length
   const partes = [
@@ -114,7 +116,7 @@ export default function PendenciasInicio({ cargas, semSinal, comercial, erro }: 
   ].filter(Boolean).join(' · ')
 
   if (erro) return <div className="bg-white border rounded-2xl px-5 py-4 text-[14px]" style={LINHA}>Não consegui conferir as pendências agora. <Link to="/operacoes" className="font-semibold underline" style={{ color: 'var(--ac-texto)' }}>Ver as operações</Link></div>
-  if (!lido) return null
+  if (!lido) return <div role="status" className="bg-white border rounded-2xl px-5 py-4 text-[14px]" style={{ ...LINHA, color: 'var(--mudo)' }}>Conferindo as pendências…</div>
   if (total === 0) return (
     <div className="bg-white border rounded-2xl px-5 py-4 flex items-center gap-3 text-[14px]" style={LINHA}>
       <span className="w-7 h-7 rounded-full grid place-items-center text-[13px] font-bold" style={{ background: '#e7f5ec', color: 'var(--rbr-positive)' }} aria-hidden>✓</span>
@@ -143,7 +145,7 @@ export default function PendenciasInicio({ cargas, semSinal, comercial, erro }: 
         <div className="border-t divide-y" style={LINHA}>
           {semSinal.length > 0 && (
             <Grupo titulo="Viagens sem sinal">
-              {semSinal.map((c) => <Item key={c.id} titulo={c.motorista ?? 'Motorista'} sub={`${c.origem} → ${c.destino}`} falta={c.ultima ? `Última posição ${haQuanto(c.ultima.em)}` : 'Sem posição'} perigo acoes={ir(`/operacoes?op=${c.id}`, 'Abrir viagem', true)} />)}
+              {semSinal.map((c) => <Item key={c.id} numero={numeroDe(c.id)} titulo={c.motorista ?? 'Motorista'} sub={`${c.origem} → ${c.destino}`} falta={c.ultima ? `Última posição ${haQuanto(c.ultima.em)}` : 'Sem posição'} perigo acoes={ir(`/operacoes?op=${c.id}`, 'Abrir viagem', true)} />)}
             </Grupo>
           )}
           {lista.length > 0 && (
@@ -151,7 +153,7 @@ export default function PendenciasInicio({ cargas, semSinal, comercial, erro }: 
               {lista.map((c) => {
                 const p = c.pendencia!, podeAqui = resolveAqui(c)
                 return (
-                  <Item key={c.id} titulo={c.cliente} sub={`${c.origem} → ${c.destino}`} falta={p.texto} perigo={p.peso === 0} acoes={<>{podeAqui && aqui(c.id)}{ir(`/${p.onde}?op=${c.id}`, p.onde === 'fiscal' ? 'Ir para o Fiscal' : c.pos?.coluna === 'sem_motorista' ? 'Escolher motorista' : 'Abrir carga', !podeAqui)}</>}>
+                  <Item key={c.id} numero={numeroDe(c.id)} titulo={c.cliente} sub={`${c.origem} → ${c.destino}`} falta={p.texto} perigo={p.peso === 0} acoes={<>{podeAqui && aqui(c.id)}{ir(`/${p.onde}?op=${c.id}`, p.onde === 'fiscal' ? 'Ir para o Fiscal' : c.pos?.coluna === 'sem_motorista' ? 'Escolher motorista' : 'Abrir carga', !podeAqui)}</>}>
                     {resolvendo === c.id && (c.pos?.coluna === 'para_assumir' ? <AssumirOperacao operacaoId={c.id} onMudou={depois} /> : <ContinuarCarga operacaoId={c.id} onMudou={avisarMudanca} />)}
                   </Item>
                 )
@@ -180,7 +182,7 @@ export default function PendenciasInicio({ cargas, semSinal, comercial, erro }: 
           {outros.length > 0 && (
             <Grupo titulo="Avisos">
               {outros.map((a) => (
-                <Item key={a.id} titulo={a.conteudo ?? 'Aviso'} sub={haQuanto(a.criado_em)} falta="" acoes={<>{a.referencia_id && ir(`/operacoes?op=${a.referencia_id}`, 'Abrir carga')}<button type="button" onClick={() => void resolverAviso(a.id).then(depois, () => mostrarToast('Não consegui marcar agora. Tente de novo.'))} className={LEVE} style={{ ...LINHA, color: 'var(--ac-texto)' }}>Já resolvi</button></>} />
+                <Item key={a.id} numero={a.referencia_id ? numeroDe(a.referencia_id) : undefined} titulo={a.conteudo ?? 'Aviso'} sub={haQuanto(a.criado_em)} falta="" acoes={<>{a.referencia_id && ir(`/operacoes?op=${a.referencia_id}`, 'Abrir carga')}<button type="button" onClick={() => void resolverAviso(a.id).then(depois, () => mostrarToast('Não consegui marcar agora. Tente de novo.'))} className={LEVE} style={{ ...LINHA, color: 'var(--ac-texto)' }}>Já resolvi</button></>} />
               ))}
             </Grupo>
           )}

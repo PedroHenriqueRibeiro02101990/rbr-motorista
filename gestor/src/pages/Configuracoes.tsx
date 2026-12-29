@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useProspeccaoTrabAcesso } from '../lib/useProspeccaoTrabAcesso'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
 import CatalogoCustos from '../components/CatalogoCustos'
@@ -45,11 +46,12 @@ function TabelaDeCustos() {
 }
 
 export default function Configuracoes() {
+  const { acesso } = useProspeccaoTrabAcesso('gestor_rbr')
   return (
     <div className="flex flex-col gap-4">
       <Cabecalho titulo="Configurações" sub="Só o gestor vê esta tela." />
       <Grupo nome="Comercial">
-        <Ir icone="🎯" titulo="Prospecção · Controle" desc="Radar, robôs, respostas, textos e ajustes numa tela só" to="/controle" />
+        {acesso?.papel === 'gestor' && <Ir icone="🎯" titulo="Prospecção · Controle" desc="Radar, robôs, respostas, textos e ajustes numa tela só" to="/controle" />}
         <Abrir icone="💲" titulo="Tabela de custos da cotação" desc="Preço padrão de ajudante, escolta, diária e outros adicionais"><TabelaDeCustos /></Abrir>
       </Grupo>
       <Grupo nome="Fiscal e seguro">

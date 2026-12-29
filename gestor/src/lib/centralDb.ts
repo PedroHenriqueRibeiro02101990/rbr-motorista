@@ -4,7 +4,7 @@ import { db } from './prospeccaoDb'
 import { termoBusca, tipoEmail, valorDaFlag, PREFIXOS_SETOR, type RoboLinha } from './central'
 
 export const CHAVES_FLAGS = [
-  'CENTRAL_UI_LIBERADA', 'CENTRAL_IMPORTAR_AUTO', 'CENTRAL_SDR_CORTE_NOTA', 'CENTRAL_SDR_MAX_DIA',
+  'CENTRAL_UI_LIBERADA', 'CENTRAL_IMPORTAR_AUTO', 'CENTRAL_VALIDAR_EMAIL_NUVEM', 'CENTRAL_SDR_CORTE_NOTA', 'CENTRAL_SDR_MAX_DIA',
   'CENTRAL_PREFIXOS_SETOR', 'CENTRAL_PREVOO_MARCAS', 'CENTRAL_METAS',
   'PROSPECCAO_ENVIO_LIBERADO', 'PROSPECCAO_LEITURA_LIBERADA', 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA', 'PROSPECCAO_APROVACAO_OBRIGATORIA', 'PROSPECCAO_MODO_TESTE',
 ]
@@ -40,6 +40,11 @@ export type SugestaoLinha = { id: string; titulo: string; motivo: string; criado
 export type RelatorioLinha = { semana_inicio: string; semana_fim: string; resumo: string }
 export type RegistroLinha = { id: string; quando: string; quem: string; o_que: string; antes: Record<string, unknown> | null; depois: Record<string, unknown> | null; desfazivel: boolean; desfeito_em: string | null }
 
+// O PC informa "usado"; a nuvem informa "usado_nuvem" (coluna nova). O que vale para a cota do dia é a soma.
+export function somarUsoDaNuvem(linhas: (UsoLinha & { usado_nuvem?: number | string | null })[]): UsoLinha[] {
+  return linhas.map(({ usado_nuvem, ...u }) => ({ ...u, usado: Number(u.usado) + (Number(usado_nuvem) || 0) }))
+}
+
 export async function carregarPainel() {
   const [robos, bat, uso, cmd, reg, sug, sdr, rel] = await Promise.all([
     db.from('central_robos').select('*').order('nome'),
@@ -55,7 +60,7 @@ export async function carregarPainel() {
   return {
     robos: (robos.data ?? []) as RoboLinha[],
     batimentos: (bat.data ?? []) as Batimento[],
-    uso: (uso.data ?? []) as UsoLinha[],
+    uso: somarUsoDaNuvem((uso.data ?? []) as (UsoLinha & { usado_nuvem?: number | string | null })[]),
     comandos: (cmd.data ?? []) as Comando[],
     registro: (reg.data ?? []) as RegistroLinha[],
     sugestoes: (sug.data ?? []) as SugestaoLinha[],

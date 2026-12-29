@@ -44,6 +44,7 @@ import { PrecoCard, PassosCotacao, ValidadeCard, HistoricoCard, ProntoParaEnviar
 import { avisoRemetenteDiferente, enderecoDoCliente, erroOrigemManual, origemAoTrocarCliente, origemDaCotacao, origemEfetiva, patchOrigem } from '../lib/origemCotacao'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
 import { mostrarToast } from '../lib/toast'
+import { escondeTeste } from '../lib/registroTeste'
 import { mensagemClara } from '../lib/mensagemClara'
 
 type Cotacao = Database['public']['Tables']['cotacoes']['Row']
@@ -1048,6 +1049,7 @@ export default function Cotacao() {
     const selecionado = form?.cliente_id ?? ''
     return clientes.filter((c) => {
       if (c.status !== 'ativo' && c.id !== selecionado) return false
+      if (c.id !== selecionado && escondeTeste(c, editingTeste || mostrarTestes, clienteFiltro)) return false
       if (!termo) return true
       const digitos = termo.replace(/\D/g, '')
       return (
@@ -1057,7 +1059,7 @@ export default function Cotacao() {
         (digitos !== '' && (c.cpf ?? '').replace(/\D/g, '').includes(digitos))
       )
     })
-  }, [clientes, clienteFiltro, form?.cliente_id]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [clientes, clienteFiltro, form?.cliente_id, editingTeste, mostrarTestes]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Sugestão do tomador: compara o documento do cliente com o do remetente/destinatário da NF.
   const tomadorSugerido = useMemo<'' | 'remetente' | 'destinatario' | 'terceiro'>(() => {

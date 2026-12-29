@@ -29,6 +29,7 @@ export default function Financeiro() {
   const [params, setParams] = useSearchParams()
   const aba = (ABAS.some((a) => a.id === params.get('aba')) ? params.get('aba') : 'geral') as Aba
   const filtro = params.get('filtro') ?? undefined
+  const busca = params.get('busca') ?? undefined // vindo da Busca geral: já abre filtrado
   const [apoio, setApoio] = useState<Apoio | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [versao, setVersao] = useState(0)
@@ -103,8 +104,8 @@ export default function Financeiro() {
         <Suspense fallback={<Carregando />}>
           {aba === 'geral' && <VisaoGeral versao={versao} apoio={apoio} ir={ir} onMudou={mudou} />}
           {aba === 'caixa' && <CaixaDia versao={versao} apoio={apoio} onMudou={mudou} />}
-          {aba === 'receber' && <Lancamentos key="receber" versao={versao} tipo="receber" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
-          {aba === 'pagar' && <Lancamentos key="pagar" versao={versao} tipo="pagar" apoio={apoio} filtroInicial={filtro} onMudou={mudou} ir={ir} />}
+          {aba === 'receber' && <Lancamentos key={`receber-${busca ?? ''}`} versao={versao} tipo="receber" apoio={apoio} filtroInicial={filtro} buscaInicial={busca} onMudou={mudou} ir={ir} />}
+          {aba === 'pagar' && <Lancamentos key={`pagar-${busca ?? ''}`} versao={versao} tipo="pagar" apoio={apoio} filtroInicial={filtro} buscaInicial={busca} onMudou={mudou} ir={ir} />}
           {aba === 'faturas' && <Faturas versao={versao} apoio={apoio} onMudou={mudou} />}
           {aba === 'documentos' && <Documentos versao={versao} apoio={apoio} onMudou={mudou} filtroInicial={filtro} />}
           {aba === 'conciliacao' && <Conciliacao versao={versao} apoio={apoio} onMudou={mudou} />}

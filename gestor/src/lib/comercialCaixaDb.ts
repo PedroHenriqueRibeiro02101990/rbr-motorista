@@ -40,6 +40,7 @@ export async function subirAnexo(pessoaId: string, f: File): Promise<AnexoCaixa>
   return { nome: f.name, tamanho: f.size, tipo: f.type || 'application/octet-stream', caminho }
 }
 export async function abrirAnexo(caminho: string): Promise<string> {
+  if (import.meta.env.VITE_DEMO === 'true') throw new Error('Na prévia não há arquivo de verdade. No sistema ele abre em outra aba.')
   const { data, error } = await supabase.storage.from('prospeccao-anexos').createSignedUrl(caminho, 300)
   if (error) throw new Error('Não consegui abrir este anexo.')
   return data.signedUrl

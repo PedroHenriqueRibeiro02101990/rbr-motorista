@@ -305,7 +305,7 @@ export default function AjudaFlutuante({ app, tela, discreto = false }: { app: A
         onClick={() => setAberto((a) => !a)}
         aria-label="Precisa de ajuda?"
         // z-40: janelas de confirmação (z-50) ficam por cima do botão, que não cobre os botões delas.
-        className={`fixed z-40 rounded-full flex items-center justify-center font-bold ${discreto ? 'text-sm right-3 bottom-[calc(var(--faixa,0px)+12px)]' : 'text-lg right-4 bottom-24'}`}
+        className={`ajuda-flutuante fixed z-40 rounded-full flex items-center justify-center font-bold ${discreto ? 'text-sm right-3 bottom-[calc(var(--faixa,0px)+12px)]' : 'text-lg right-4 bottom-24'}`}
         title="Precisa de ajuda?"
         style={
           discreto

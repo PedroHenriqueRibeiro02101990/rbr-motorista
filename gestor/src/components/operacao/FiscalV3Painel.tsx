@@ -4,6 +4,8 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import NfesCliente, { resumoNfes } from './NfesCliente'
 import { RepomNoFiscal } from './EmitirRepom'
+import CiotNoFiscal from './CiotNoFiscal'
+import type { Pessoa } from '../../lib/operacaoDetalhe'
 import CartaoFiscalManual from './CartaoFiscalManual'
 import SubirPdfManual from './SubirPdfManual'
 import FinalizarViagem from './FinalizarViagem'
@@ -16,6 +18,7 @@ import { Modal } from '../financeiro/ui'
 import { carregarDadosFiscais, carregarPreVoo, type DadosFiscais } from '../../lib/fiscalV3Dados'
 import { Link } from 'react-router-dom'
 import { contarBloqueios, destinoDoItem, linhasConferenciaMdfe, linhasDoQueEnviamos, modeloFiscal, rotuloFaltam, type ChaveCartao, type EstadoFiscal } from '../../lib/fiscalV3Modelo'
+import ErroFiscalExplicado from './ErroFiscalExplicado'
 import { etapaCiot, etapaVpo } from '../../../../supabase/functions/_shared/lancamentoManual.ts'
 import { faltaParaRepom, type ItemFalta } from '../../../../supabase/functions/_shared/repomPreVoo.ts'
 
@@ -79,6 +82,7 @@ function Tabela({ cab, linhas }: { cab: [string, string, string]; linhas: Linha[
 }
 
 export interface PropsFiscalV3 {
+  gestor: Pessoa
   operacaoId: string
   status: string
   entregueEm: string | null
@@ -97,6 +101,8 @@ export interface PropsFiscalV3 {
   onMudou: () => void
   onDevolvida: () => void
   quem?: string | null
+  /** cartão pedido por quem chamou (atalho da Operação: /fiscal?op=…&doc=mdfe) */
+  foco?: ChaveCartao | null
 }
 
 export default function FiscalV3Painel(p: PropsFiscalV3) {
@@ -106,7 +112,8 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [conferindo, setConferindo] = useState(false)
   const [repom, setRepom] = useState<ItemFalta[] | null>(null)
   const [erro, setErro] = useState(false)
-  const [vista, setVista] = useState<ChaveCartao | null>(null)
+  const [vista, setVista] = useState<ChaveCartao | null>(p.foco ?? null)
+  useEffect(() => { if (p.foco) setVista(p.foco) }, [p.foco])
   const [repomDesligada, setRepomDesligada] = useState(true) // desligada: o lançamento à mão já vem aberto, porque é o caminho do dia
   const [regras, setRegras] = useState(false)
 
@@ -206,7 +213,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <h3>Ações</h3>
             <button className="btn p" type="button" style={{ width: '100%' }} disabled={!m.botoes.emitirCte || p.ocupado(`${p.operacaoId}:cte`)} onClick={() => p.onEmitir('cte')}>{p.ocupado(`${p.operacaoId}:cte`) ? 'Enviando…' : 'Emitir CT-e'}</button>
             {cte?.status === 'emitido' && <div className="res okk"><b>CT-e emitido.</b> Nº {cte.numero_documento} · {dh(cte.emitido_em)}</div>}
-            {cte && (cte.status === 'erro' || cte.status === 'bloqueado') && cte.mensagem_erro && <div className="res bad">{cte.mensagem_erro}</div>}
+            {cte && (cte.status === 'erro' || cte.status === 'bloqueado') && cte.mensagem_erro && <ErroFiscalExplicado mensagem={cte.mensagem_erro} operacaoId={p.operacaoId} rotuloDoc="CT-e" />}
             <div className="acts">
               <button className="btn sm" disabled={!m.botoes.baixarCte} onClick={() => void baixar('cte', 'pdf', cte?.chave_acesso ?? null)}>Baixar PDF</button>
               <button className="btn sm" disabled={!m.botoes.baixarXmlCte} onClick={() => void baixar('cte', 'xml', cte?.chave_acesso ?? null)}>Baixar XML</button>
@@ -255,7 +262,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
 
       {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
-        {repom && repom.length > 0 && (
+        {repom && repom.length > 0 && !ciot.concluida && (
           <details className="panel" style={{ display: 'block', marginBottom: 12 }}><summary>Cadastro para a Repom: {repom.length === 1 ? 'falta 1 dado' : `faltam ${repom.length} dados`}</summary>
             <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
           </details>
@@ -267,6 +274,9 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
             </div>
           </div>
+        </details>
+        <details className="panel" style={{ display: 'block', marginTop: 12 }}><summary>Prazos, piso do frete e CIOT do parceiro</summary>
+          <div style={{ marginTop: 12 }}><CiotNoFiscal semNumero operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
         </details>
       </section>
 
@@ -301,7 +311,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             <h3>Ações</h3>
             <button className="btn p" type="button" style={{ width: '100%' }} disabled={!m.botoes.emitirMdfe || p.ocupado(`${p.operacaoId}:mdfe`)} onClick={() => p.onEmitir('mdfe')}>{p.ocupado(`${p.operacaoId}:mdfe`) ? 'Enviando…' : m.mdfeLiberado || mdfe?.status === 'emitido' || contarBloqueios(preVoo) === 0 ? 'Emitir MDF-e' : `Emitir MDF-e (${rotuloFaltam(contarBloqueios(preVoo))})`}</button>
             <div className={`res ${mdfe?.status === 'emitido' ? 'okk' : m.motivoMdfe ? 'bad' : ''}`}>{mdfe?.status === 'emitido' ? <><b>MDF-e emitido.</b> Nº {mdfe.numero_documento} · {dh(mdfe.emitido_em)}</> : m.motivoMdfe || 'Ainda não emitido. O protocolo é gravado antes de ler a resposta; clicar de novo não gera outro MDF-e.'}</div>
-            {mdfe && (mdfe.status === 'erro' || mdfe.status === 'bloqueado') && mdfe.mensagem_erro && <div className="res bad">{mdfe.mensagem_erro}</div>}
+            {mdfe && (mdfe.status === 'erro' || mdfe.status === 'bloqueado') && mdfe.mensagem_erro && <ErroFiscalExplicado mensagem={mdfe.mensagem_erro} operacaoId={p.operacaoId} rotuloDoc="MDF-e" />}
             {mdfe?.status === 'emitido' && (
               <div>
                 <div className="acts" style={{ marginTop: 8 }}>

@@ -3,7 +3,7 @@
 // Quem decide se pode (papel, reserva da empresa, chave PROSPECCAO_ENVIO_FICHA_LIBERADO, nao contatar, limite do dia, repetido) e o banco,
 // na RPC prospeccao_trab_email_preparar, chamada com o login da pessoa. Ela tambem reserva o message_id ANTES do SMTP: nunca sai duas vezes.
 // Modo teste (PROSPECCAO_MODO_TESTE): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
-//   ficha: { cnpj, para, assunto, corpo } -> { ok, teste?, de?, erro? }
+//   ficha: { cnpj, para, assunto, corpo, anexos? } -> { ok, teste?, de?, erro? }
 //   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo, anexos? } (RPC comercial_caixa_email_preparar; mesmas travas)
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, enviarEmail, lerCaixas, lerFlags, logar, smtpDaCaixa } from "../_shared/prospeccaoEdge.ts";
@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
     const idOuNulo = (v: unknown) => (typeof v === "string" && v ? v : null);
     const { data, error } = daCaixa
       ? await usuario.rpc("comercial_caixa_email_preparar", { p_responder_a: idOuNulo(b.responder_a), p_rascunho: idOuNulo(b.rascunho), p_para: String(b.para ?? ""), p_cc: String(b.cc ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId, p_anexos: Array.isArray(b.anexos) ? b.anexos : [] })
-      : await usuario.rpc("prospeccao_trab_email_preparar", { p_cnpj: cnpj, p_para: String(b.para ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId });
+      : await usuario.rpc("prospeccao_trab_email_preparar", { p_cnpj: cnpj, p_para: String(b.para ?? ""), p_assunto: String(b.assunto ?? ""), p_corpo: String(b.corpo ?? ""), p_message_id: messageId, ...(Array.isArray(b.anexos) && b.anexos.length ? { p_anexos: b.anexos } : {}) });
     if (error) return resp({ ok: false, erro: error.message });
     const p = data as Preparado;
 

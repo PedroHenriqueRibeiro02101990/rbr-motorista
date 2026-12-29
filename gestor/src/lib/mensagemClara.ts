@@ -29,6 +29,9 @@ function textoDe(e: unknown): string {
   return ''
 }
 
+/** Resposta crua de servidor no meio do texto (ex.: `financeiro-ia 400: {"error":{"code":...}}`). Isso nunca vai para a tela. */
+export const temJsonCru = (t: string): boolean => /^\s*[{[]|[{[]\s*"[^"]{1,40}"\s*:|<(!doctype|html)\b/i.test(t)
+
 export function mensagemClara(e: unknown, padrao = PADRAO): string {
   const bruto = textoDe(e)
     // Prefixos do robô da efrete que não ajudam o gestor.
@@ -37,5 +40,5 @@ export function mensagemClara(e: unknown, padrao = PADRAO): string {
     .trim()
   if (!bruto || /^(undefined|null|\[object object\]|erro desconhecido)\.?$/i.test(bruto)) return padrao
   for (const [re, texto] of REGRAS) if (re.test(bruto)) return texto
-  return bruto
+  return temJsonCru(bruto) ? 'O servidor devolveu um erro. Tente de novo em instantes; se repetir, avise o suporte.' : bruto
 }

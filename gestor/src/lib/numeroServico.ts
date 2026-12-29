@@ -1,3 +1,5 @@
+import { codigoCurto } from './painelOperacao.ts'
+
 // Número único do serviço: o mesmo da cotação à operação (S-0412). Uma cotação que vira lote ganha sufixo por viagem (S-0412-1, S-0412-2).
 // O número vem de cotacoes.numero_servico (migration 20261219-1000); a operação herda o da cotação de origem.
 export function numeroServico(n: number | null | undefined): string {
@@ -16,6 +18,11 @@ export function numeroOperacao(n: number | null | undefined, posicao: number | n
 export function posicoesDoLote<T extends { id: string; sequencia?: number | null; created_at: string }>(ops: T[]): Map<string, number> {
   const ordenadas = [...ops].sort((a, b) => (a.sequencia ?? Infinity) - (b.sequencia ?? Infinity) || a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id))
   return new Map(ordenadas.map((o, i) => [o.id, i + 1]))
+}
+
+// O que a tela mostra enquanto o número não chega: "…" (nunca o código OP antigo piscando). Só depois da leitura, sem cotação, cai no código curto.
+export function numeroNaTela(id: string, guardados: Map<string, string>, terminou: boolean): string {
+  return guardados.get(id) ?? (terminou ? codigoCurto(id) : '…')
 }
 
 // Termo digitado na busca que é um número de serviço: "S-0412", "s0412", "0412", "412" ou "S-0412-2" (o sufixo é ignorado: acha a cotação).
