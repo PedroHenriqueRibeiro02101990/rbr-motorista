@@ -27,7 +27,7 @@ export const ABAS = [
   { id: 'curso', titulo: 'Mini curso', curto: 'Curso', sub: 'Aprenda a usar o Radar em 15 minutos' },
 ] as const
 
-const FLAGS_CHAVES = ['PROSPECCAO_UI_LIBERADA', 'PROSPECCAO_ENVIO_LIBERADO', 'PROSPECCAO_LEITURA_LIBERADA', 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA', 'PROSPECCAO_APROVACAO_OBRIGATORIA', 'PROSPECCAO_MODO_TESTE']
+const FLAGS_CHAVES = ['PROSPECCAO_UI_LIBERADA', 'PROSPECCAO_ENVIO_FICHA_LIBERADO', 'PROSPECCAO_ENVIO_LIBERADO', 'PROSPECCAO_LEITURA_LIBERADA', 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA', 'PROSPECCAO_APROVACAO_OBRIGATORIA', 'PROSPECCAO_MODO_TESTE']
 
 // `embutido`: id da aba, quando vem do Prospecção · Controle (sem menu lateral nem cabeçalho próprios).
 export default function RadarApp({ papel, pessoaId, embutido }: { papel: string; pessoaId: string; embutido?: string }) {

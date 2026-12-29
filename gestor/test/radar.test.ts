@@ -168,6 +168,11 @@ test('visibilidade: com a flag em nao so o Pedro ve; com sim, todo gestor', () =
 })
 test('ajustes: so o Pedro altera; ligar envio/leitura/resposta exige LIGAR', () => {
   assert.match(podeAlterarChave({ ehPedro: false, chave: 'PROSPECCAO_MODO_TESTE', novoValor: 'nao' }) ?? '', /Pedro/)
+  // envio por pessoa: só o Pedro, pede LIGAR para ligar e desliga direto
+  assert.match(podeAlterarChave({ ehPedro: false, chave: 'PROSPECCAO_ENVIO_FICHA_LIBERADO', novoValor: 'sim', digitado: 'LIGAR' }) ?? '', /Pedro/)
+  assert.match(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_FICHA_LIBERADO', novoValor: 'sim' }) ?? '', /LIGAR/)
+  assert.equal(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_FICHA_LIBERADO', novoValor: 'sim', digitado: 'LIGAR' }), null)
+  assert.equal(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_FICHA_LIBERADO', novoValor: 'nao' }), null)
   assert.match(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_LIBERADO', novoValor: 'sim' }) ?? '', /LIGAR/)
   assert.match(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_LIBERADO', novoValor: 'sim', digitado: 'ligar' }) ?? '', /LIGAR/)
   assert.equal(podeAlterarChave({ ehPedro: true, chave: 'PROSPECCAO_ENVIO_LIBERADO', novoValor: 'sim', digitado: 'LIGAR' }), null)

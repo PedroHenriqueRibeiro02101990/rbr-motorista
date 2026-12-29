@@ -248,7 +248,8 @@ export function caminhoCurva(a: { x: number; y: number }, b: { x: number; y: num
 // ---- Ajustes (R10) -------------------------------------------------------------------------------------
 export const CHAVES_AJUSTES: readonly { chave: string; rotulo: string; exigeLigar: boolean }[] = [
   { chave: 'PROSPECCAO_UI_LIBERADA', rotulo: 'Interface liberada', exigeLigar: false },
-  { chave: 'PROSPECCAO_ENVIO_LIBERADO', rotulo: 'Envio liberado', exigeLigar: true },
+  { chave: 'PROSPECCAO_ENVIO_FICHA_LIBERADO', rotulo: 'E-mail enviado por pessoa (ficha e Conversas)', exigeLigar: true },
+  { chave: 'PROSPECCAO_ENVIO_LIBERADO', rotulo: 'Envio automático do robô', exigeLigar: true },
   { chave: 'PROSPECCAO_LEITURA_LIBERADA', rotulo: 'Leitura de respostas', exigeLigar: true },
   { chave: 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA', rotulo: 'Resposta automática', exigeLigar: true },
   { chave: 'PROSPECCAO_APROVACAO_OBRIGATORIA', rotulo: 'Aprovação obrigatória', exigeLigar: false },
