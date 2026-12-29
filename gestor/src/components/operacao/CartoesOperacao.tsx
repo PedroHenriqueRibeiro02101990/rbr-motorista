@@ -53,7 +53,7 @@ export default function CargaEmResumo({ d, onAba, onMudou }: { d: DetalheOperaca
         ? <DatasPrevistas operacaoId={o.id} coleta={o.coleta_prevista} entrega={o.entrega_prevista} km={d.cotacao?.distancia_km} onFechar={() => setMudando(false)} onSalvo={() => { setMudando(false); onMudou() }} />
         : <div className="flex gap-4 flex-wrap" style={{ color: 'var(--ac-texto)' }}>
             {d.motorista && <button type="button" className={LINK} onClick={() => onAba?.('motorista')}>Ver motorista e veículo</button>}
-            {d.motorista && !o.entregue_em && !['fechada', 'cancelada'].includes(o.status) && <button type="button" className={LINK} onClick={() => setMudando(true)}>{semDatas ? 'Preencher as datas' : 'Mudar as datas'}</button>}
+            {d.motorista && !o.entregue_em && !['fechada', 'finalizada', 'cancelada'].includes(o.status) && <button type="button" className={LINK} onClick={() => setMudando(true)}>{semDatas ? 'Preencher as datas' : 'Mudar as datas'}</button>}
           </div>}
     </section>
   )

@@ -219,7 +219,7 @@ export default function OperacaoFluxo({
         d.motorista?.updated_at,
       ].join('|')
     : ''
-  const operacaoAberta = !!d && !['cancelada', 'fechada'].includes(d.operacao.status as string)
+  const operacaoAberta = !!d && !['cancelada', 'fechada', 'finalizada'].includes(d.operacao.status as string)
   useDocumentosAoVivo(operacaoId, operacaoAberta, recarregarAoVivo, 15000)
 
   async function executar(fn: () => Promise<void>, sucesso?: string) {
@@ -416,7 +416,7 @@ export default function OperacaoFluxo({
         )}
         <MaisAcoes
           agenciador={agenciador}
-          podeCancelar={!!onCancelar && o.status !== 'cancelada' && o.status !== 'fechada'}
+          podeCancelar={!!onCancelar && o.status !== 'cancelada' && o.status !== 'fechada' && o.status !== 'finalizada'}
           onAcao={(a) => {
             if (a === 'ficha') setFichaAberta(true)
             else if (a === 'ordem') setOrdemAberta(true)

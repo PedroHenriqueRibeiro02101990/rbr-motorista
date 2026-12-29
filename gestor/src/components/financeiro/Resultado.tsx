@@ -232,7 +232,7 @@ export default function Resultado({ versao, ir }: { versao: number; ir: (aba: st
                 : 'Caixa: só o que efetivamente entrou e saiu das contas, no mês do pagamento.'}
             </div>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-              <Resumo label="Receita" valor={brl(receitaTotal)} />
+              <Resumo label="Receita" valor={brl(receitaTotal)} sub={regime === 'caixa' ? 'recebido no período (caixa)' : 'por competência do lançamento'} />
               <Resumo label="Margem de contribuição" valor={brl(margemContrib)} sub={pct(margemContrib, receitaTotal)} />
               <Resumo label="Lucro líquido" valor={brl(lucroLiq)} sub={pct(lucroLiq, receitaTotal)} ruim={lucroLiq < 0} />
               <Resumo label="Retiradas e investimentos" valor={brl(saidasFora)} sub="fora do resultado" />
@@ -380,7 +380,7 @@ export default function Resultado({ versao, ir }: { versao: number; ir: (aba: st
                 <thead>
                   <tr className="text-left text-[10.5px] uppercase tracking-wide text-[color:var(--rbr-muted)] border-b" style={{ borderColor: 'var(--rbr-border)' }}>
                     <th className="p-2.5">Operação</th>
-                    <th className="p-2.5 text-right">Receita</th>
+                    <th className="p-2.5 text-right" title="Soma das cargas criadas no período. Pode diferir da Receita do DRE, que conta pela competência do lançamento.">Receita da carga</th>
                     <th className="p-2.5 text-right">Custos</th>
                     <th className="p-2.5 text-right">Lucro prev.</th>
                     <th className="p-2.5 text-right">Lucro real</th>
@@ -431,7 +431,7 @@ export default function Resultado({ versao, ir }: { versao: number; ir: (aba: st
                   <tr className="text-left text-[10.5px] uppercase tracking-wide text-[color:var(--rbr-muted)] border-b" style={{ borderColor: 'var(--rbr-border)' }}>
                     <th className="p-2.5">Cliente</th>
                     <th className="p-2.5 text-right">Operações</th>
-                    <th className="p-2.5 text-right">Receita</th>
+                    <th className="p-2.5 text-right" title="Soma das cargas criadas no período. Pode diferir da Receita do DRE, que conta pela competência do lançamento.">Receita da carga</th>
                     <th className="p-2.5 text-right">% da receita</th>
                     <th className="p-2.5 text-right">Lucro real</th>
                     <th className="p-2.5 text-right">Margem</th>

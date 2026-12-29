@@ -24,7 +24,7 @@ export type DadosFila = {
   docsComProblema: number
 }
 
-const ENCERRADAS = ['cancelada', 'fechada', 'entregue']
+const ENCERRADAS = ['cancelada', 'fechada', 'finalizada', 'entregue']
 
 export function filasDe(d: DadosFila): FilaId[] {
   if (ENCERRADAS.includes(d.status)) return []

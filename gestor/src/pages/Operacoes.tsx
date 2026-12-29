@@ -765,7 +765,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
       <AvisoCargasAguardando
         // Mesma regra das filas: sem "Mostrar testes", cargas de teste e cargas já encerradas não entram na contagem do aviso (Muse 29/12: aviso 2 × fila 0).
-        cargas={cargasAguardando.filter((c) => { const d = dadosFila.get(c.operacao_id); return !d || ((!ocultarTestes || !d.ehTeste) && !['cancelada', 'fechada', 'entregue'].includes(d.status)) })}
+        cargas={cargasAguardando.filter((c) => { const d = dadosFila.get(c.operacao_id); return !d || ((!ocultarTestes || !d.ehTeste) && !['cancelada', 'fechada', 'finalizada', 'entregue'].includes(d.status)) })}
         rotulo={(c) => operacoes?.find((o) => o.id === c.operacao_id)?.clienteNome}
         onAbrir={(id) => {
           const alvo = operacoes?.find((o) => o.id === id)
