@@ -1,3 +1,4 @@
+import { ativarMascaraTeste } from '@rbr/shared/mascaraTeste'
 import { BrowserRouter, MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '@rbr/shared/useAuth'
 import AppShell from './components/AppShell'
@@ -88,6 +89,8 @@ export default function App() {
   // (current_papel() devolve gestor_rbr para ler; gatilho recusa qualquer gravação) e as Edge Functions
   // (emissão, CIOT, VPO, e-mail exigem pessoas.papel = 'gestor_rbr'). Aqui é só a tela.
   const somenteLeitura = (auth.pessoa?.papel as string | undefined) === 'auditor'
+  // CPF, telefone e chave de NF-e do login de teste saem cortados (shared/mascaraTeste.ts). Equipe: sem mudança.
+  ativarMascaraTeste(somenteLeitura)
   const pessoa = auth.pessoa && somenteLeitura ? { ...auth.pessoa, papel: 'gestor_rbr' as typeof auth.pessoa.papel } : auth.pessoa
 
   // Papéis que entram no painel: o gestor (acesso total) e as funções da equipe. O que cada função enxerga quem decide é o banco (RLS).
