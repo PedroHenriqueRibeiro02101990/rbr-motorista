@@ -4,6 +4,9 @@ import { formatMoney } from '@rbr/shared/format'
 import { whatsappLink } from '../lib/financeiro'
 import { Aviso, Botao, Campo, Card, Carregando, Modal, Vazio, inputClass, inputStyle } from '../components/financeiro/ui'
 import { useConfirmacao } from '../components/Confirmacao'
+import CampoMoeda from '../components/campos/CampoMoeda'
+import { plural } from '../lib/plural'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 
 // Tarefa 4: frete pago aos parceiros sem NFS-e, por mês. A falta de nota NUNCA bloqueia o pagamento.
 
@@ -23,14 +26,9 @@ type OpInfo = { id: string; rota: string }
 type NotaFeita = { id: string; numero: string; valor: number; competencia: string; data_emissao: string; parceiro_id: string; criado_em: string }
 
 const mesAno = (d: string) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
-const curto = (id: string) => `#${id.slice(0, 8)}`
-const numero = (s: string) => {
-  const v = Number(s.replace(/\./g, '').replace(',', '.'))
-  return s.trim() === '' || !Number.isFinite(v) ? null : v
-}
 
-export function textoCobranca(p: Pendencia, fretes: FretePago[], ops: Map<string, OpInfo>): string {
-  const linhas = fretes.map((f) => `• ${curto(f.operacao_id)} ${ops.get(f.operacao_id)?.rota ?? ''} — frete ${formatMoney(f.frete)}`)
+export function textoCobranca(p: Pendencia, fretes: FretePago[], ops: Map<string, OpInfo>, numeroDe: (id: string) => string): string {
+  const linhas = fretes.map((f) => `• ${numeroDe(f.operacao_id)} ${ops.get(f.operacao_id)?.rota ?? ''} — frete ${formatMoney(f.frete)}`)
   return [
     `Olá, ${p.parceiro_nome.split(' ')[0]}! Aqui é da RBR Cargo.`,
     '',
@@ -52,6 +50,7 @@ export default function NotasParceiros() {
   const [erro, setErro] = useState<string | null>(null)
   const [anexando, setAnexando] = useState<Pendencia | null>(null)
   const { confirmacao, mostrar } = useConfirmacao()
+  const numeroDe = useNumerosOperacoes([...ops.keys()])
 
   const carregar = useCallback(async () => {
     const [p, f, n] = await Promise.all([
@@ -94,8 +93,7 @@ export default function NotasParceiros() {
   return (
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="rbr-display font-bold text-2xl md:text-3xl text-[color:var(--rbr-navy-dark)]">Notas dos parceiros</h1>
-        <div className="text-xs text-[color:var(--rbr-muted)] mt-1">
+        <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>
           Frete pago sem NFS-e de serviço, por parceiro e mês. A soma é só do frete (sem VPO). O pagamento nunca fica travado pela falta de nota.
         </div>
       </div>
@@ -116,13 +114,13 @@ export default function NotasParceiros() {
                   <div className="flex items-center justify-between gap-3 flex-wrap">
                     <div>
                       <div className="text-sm font-bold">{p.parceiro_nome}</div>
-                      <div className="text-xs text-[color:var(--rbr-muted)] capitalize">
-                        {mesAno(p.competencia)} · {p.operacoes} operação(ões) · <b className="tabular-nums">{formatMoney(p.frete_total)}</b>
+                      <div className="text-xs text-[color:var(--rbr-muted)] first-letter:uppercase">
+                        {mesAno(p.competencia)} · {plural(p.operacoes, 'operação', 'operações')} · <b className="tabular-nums">{formatMoney(p.frete_total)}</b>
                       </div>
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       <a
-                        href={whatsappLink(p.parceiro_celular, textoCobranca(p, fs, ops))}
+                        href={whatsappLink(p.parceiro_celular, textoCobranca(p, fs, ops, numeroDe))}
                         target="_blank"
                         rel="noreferrer"
                         className="text-xs font-bold px-3 py-2 rounded-lg border"
@@ -136,7 +134,7 @@ export default function NotasParceiros() {
                   <ul className="text-xs text-[color:var(--rbr-muted)] flex flex-col gap-0.5">
                     {fs.map((f) => (
                       <li key={f.operacao_id}>
-                        {curto(f.operacao_id)} {ops.get(f.operacao_id)?.rota} · frete <span className="tabular-nums">{formatMoney(f.frete)}</span>
+                        {numeroDe(f.operacao_id)} {ops.get(f.operacao_id)?.rota} · frete <span className="tabular-nums">{formatMoney(f.frete)}</span>
                       </li>
                     ))}
                   </ul>
@@ -155,7 +153,7 @@ export default function NotasParceiros() {
             {notas.map((n) => (
               <li key={n.id} className="flex justify-between gap-2 flex-wrap">
                 <span>
-                  NFS-e {n.numero} · {nomePorParceiro.get(n.parceiro_id) ?? 'parceiro'} · <span className="capitalize">{mesAno(n.competencia)}</span>
+                  NFS-e {n.numero} · {nomePorParceiro.get(n.parceiro_id) ?? 'parceiro'} · {mesAno(n.competencia)}
                 </span>
                 <span className="tabular-nums font-semibold">{formatMoney(n.valor)}</span>
               </li>
@@ -169,6 +167,7 @@ export default function NotasParceiros() {
           p={anexando}
           fretes={fretes.get(`${anexando.parceiro_id}|${anexando.competencia}`) ?? []}
           ops={ops}
+          numeroDe={numeroDe}
           onFechar={() => setAnexando(null)}
           onFeito={(msg) => {
             setAnexando(null)
@@ -185,24 +184,26 @@ function AnexarNota({
   p,
   fretes,
   ops,
+  numeroDe,
   onFechar,
   onFeito,
 }: {
   p: Pendencia
   fretes: FretePago[]
   ops: Map<string, OpInfo>
+  numeroDe: (id: string) => string
   onFechar: () => void
   onFeito: (msg: string) => void
 }) {
   const [num, setNum] = useState('')
-  const [valor, setValor] = useState(String(p.frete_total).replace('.', ','))
+  const [valor, setValor] = useState(String(p.frete_total))
   const [data, setData] = useState(new Date().toLocaleDateString('sv-SE'))
   const [arquivo, setArquivo] = useState<File | null>(null)
   const [marcadas, setMarcadas] = useState<Set<string>>(new Set(fretes.map((f) => f.operacao_id)))
   const { confirmacao, rodar, ocupado } = useConfirmacao()
 
   const soma = fretes.filter((f) => marcadas.has(f.operacao_id)).reduce((s, f) => s + Number(f.frete), 0)
-  const v = numero(valor)
+  const v = valor.trim() === '' ? null : Number(valor)
   const diferenca = v != null ? Math.round((v - soma) * 100) / 100 : null
 
   return (
@@ -213,7 +214,7 @@ function AnexarNota({
             <input value={num} onChange={(e) => setNum(e.target.value)} className={inputClass} style={inputStyle} />
           </Campo>
           <Campo label="Valor (R$)">
-            <input value={valor} onChange={(e) => setValor(e.target.value)} inputMode="decimal" className={inputClass} style={inputStyle} />
+            <CampoMoeda value={valor} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
           </Campo>
           <Campo label="Data de emissão">
             <input type="date" value={data} onChange={(e) => setData(e.target.value)} className={inputClass} style={inputStyle} />
@@ -238,7 +239,7 @@ function AnexarNota({
                   })
                 }
               />
-              {curto(f.operacao_id)} {ops.get(f.operacao_id)?.rota} · {formatMoney(f.frete)}
+              {numeroDe(f.operacao_id)} {ops.get(f.operacao_id)?.rota} · {formatMoney(f.frete)}
             </label>
           ))}
         </div>
@@ -279,7 +280,7 @@ function AnexarNota({
                   throw error
                 }
                 const dif = Number((r as { diferenca?: number } | null)?.diferenca ?? 0)
-                onFeito(`NFS-e ${num.trim()} anexada: ${marcadas.size} operação(ões) baixada(s).${dif !== 0 ? ` Diferença de ${formatMoney(dif)} registrada como aviso.` : ''}`)
+                onFeito(`NFS-e ${num.trim()} anexada: ${plural(marcadas.size, 'operação baixada', 'operações baixadas')}.${dif !== 0 ? ` Diferença de ${formatMoney(dif)} registrada como aviso.` : ''}`)
               })
             }
           >

@@ -22,3 +22,9 @@ test('vazio ou sem sentido cai no texto padrão (ou no informado)', () => {
   assert.match(mensagemClara('[object Object]'), /Tente de novo/)
   assert.equal(mensagemClara(null, 'Não consegui emitir.'), 'Não consegui emitir.')
 })
+
+test('JSON do servidor no meio da frase nunca vai para a tela', () => {
+  const t = mensagemClara('gemini 400: {"error":{"code":400,"message":"Invalid argument"}}')
+  assert.ok(!/[{}]/.test(t)); assert.match(t, /devolveu um erro/)
+  assert.equal(mensagemClara('Motorista sem CPF.'), 'Motorista sem CPF.')
+})

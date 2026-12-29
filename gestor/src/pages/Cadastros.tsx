@@ -1,6 +1,11 @@
+import { mensagemClara } from '../lib/mensagemClara'
+import { escondeTeste } from '../lib/registroTeste'
+import { mostrarToast } from '../lib/toast'
 import { CampoFiscal } from '@rbr/shared/camposObrigatorios'
 import CampoPeso from '../components/campos/CampoPeso'
-import CadastroPorDocumentosAcesso from '../components/cadastros/CadastroPorDocumentosAcesso'
+import LinksCadastro from '../components/cadastros/LinksCadastro'
+import SoltarDocumentoEmpresa from '../components/cadastros/SoltarDocumentoEmpresa'
+import VeiculosParaCorrigir from '../components/cadastros/VeiculosParaCorrigir'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
@@ -8,7 +13,7 @@ import { formatDate } from '@rbr/shared/format'
 import { IconChevronRight } from '@rbr/shared/icons'
 import { useSearchParams } from 'react-router-dom'
 import { BadgeAprovacao } from '@rbr/shared/cadastro'
-import { formatarDoc } from '@rbr/shared/documento'
+import { formatarDoc, docEmLista } from '@rbr/shared/documento'
 import { preencherVazios, soDigitos, type DadosCep, type DadosCnpj } from '@rbr/shared/consultaCadastro'
 import { buscarCep, buscarCnpj } from '../lib/consultaReceita'
 import Pendencias from '../components/cadastros/Pendencias'
@@ -24,6 +29,7 @@ import { CamposParceiro, SeloClassificacao } from '../components/cadastros/Parce
 import { SeloTermo, useAceitesPrestador } from '../components/cadastros/SeloTermo'
 import { SeloContrato } from '../components/conformidade/ContratosAgenciador'
 import { mensagemErroSalvar } from '../lib/erroSupabase'
+import SoltarCrlv from '../components/cadastros/SoltarCrlv'
 import { achadosVeiculo, veiculoProprioParaGravar } from '../lib/veiculoCadastro'
 
 type Cliente = Database['public']['Tables']['clientes']['Row']
@@ -243,6 +249,7 @@ const VEICULO_INICIAL = {
   seguro_veiculo_apolice_numero: '',
   seguro_veiculo_vencimento: '',
   crlv_exercicio: '',
+  crlv_foto_url: '', // arquivo do CRLV lido em "+ Adicionar veículo"
 }
 
 // Tarefa 10.6: exame toxicológico exigido para CNH C, D ou E.
@@ -286,17 +293,30 @@ function normalizaBusca(texto: string): string {
     .replace(/[̀-ͯ]/g, '')
 }
 
+function MostrarTestes({ ligado, onMudar }: { ligado: boolean; onMudar: (v: boolean) => void }) {
+  return (
+    <label className="flex items-center gap-1.5 text-xs text-[color:var(--rbr-muted)]">
+      <input type="checkbox" checked={ligado} onChange={(e) => onMudar(e.target.checked)} />
+      Mostrar testes
+    </label>
+  )
+}
+
 function SearchAndFilterRow({
   busca,
   onBusca,
   mostrarInativos,
   onMostrarInativos,
+  mostrarTestes,
+  onMostrarTestes,
   placeholder,
 }: {
   busca: string
   onBusca: (v: string) => void
   mostrarInativos: boolean
   onMostrarInativos: (v: boolean) => void
+  mostrarTestes: boolean
+  onMostrarTestes: (v: boolean) => void
   placeholder: string
 }) {
   return (
@@ -312,6 +332,7 @@ function SearchAndFilterRow({
         <input type="checkbox" checked={mostrarInativos} onChange={(e) => onMostrarInativos(e.target.checked)} />
         Mostrar inativos
       </label>
+      <MostrarTestes ligado={mostrarTestes} onMudar={onMostrarTestes} />
     </div>
   )
 }
@@ -331,6 +352,7 @@ export default function Cadastros() {
     })
   }, [])
   const tabsVisiveis = ehComercial ? TABS.filter((t) => t.value === 'clientes') : TABS
+  const [mostrarTestes, setMostrarTestes] = useState(false)
   const [qtdPendencias, setQtdPendencias] = useState<number | null>(null)
   const [painelAgenciadorId, setPainelAgenciadorId] = useState<string | null>(null)
   function setTab(t: TabValue) {
@@ -371,6 +393,7 @@ export default function Cadastros() {
   const [motoristas, setMotoristas] = useState<Pessoa[] | null>(null)
   const [loadingMotoristas, setLoadingMotoristas] = useState(true)
   const [showNovoMotorista, setShowNovoMotorista] = useState(false)
+  const [versaoVeiculos, setVersaoVeiculos] = useState(0)
   const [novoMotorista, setNovoMotorista] = useState(MOTORISTA_INICIAL)
   const [salvandoMotorista, setSalvandoMotorista] = useState(false)
   const [erroMotorista, setErroMotorista] = useState<string | null>(null)
@@ -528,6 +551,7 @@ export default function Cadastros() {
   const clientesFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaCliente)
     return (clientes ?? []).filter((c) => {
+      if (escondeTeste(c, mostrarTestes, buscaCliente)) return false
       const comProtesto = selosProtesto[soDigitos(c.cnpj)]?.situacao === 'com'
       if (filtroCliente === 'ativos' && c.status !== 'ativo') return false
       if (filtroCliente === 'inativos' && c.status === 'ativo') return false
@@ -536,47 +560,51 @@ export default function Cadastros() {
       const alvo = normalizaBusca(`${c.razao_social ?? ''} ${c.nome_fantasia ?? ''} ${c.cnpj ?? ''} ${c.cpf ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [clientes, buscaCliente, filtroCliente, selosProtesto])
+  }, [clientes, buscaCliente, filtroCliente, selosProtesto, mostrarTestes])
 
   const motoristasFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaMotorista)
     return (motoristas ?? []).filter((m) => {
+      if (escondeTeste(m, mostrarTestes, buscaMotorista)) return false
       if (!mostrarInativosMotorista && m.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${m.nome} ${m.cpf ?? ''} ${m.cidade ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [motoristas, buscaMotorista, mostrarInativosMotorista])
+  }, [motoristas, buscaMotorista, mostrarInativosMotorista, mostrarTestes])
 
   const agenciadoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaAgenciador)
     return (agenciadores ?? []).filter((a) => {
+      if (escondeTeste(a, mostrarTestes, buscaAgenciador)) return false
       if (!mostrarInativosAgenciador && a.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${a.nome} ${a.cpf ?? ''} ${a.cnpj ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [agenciadores, buscaAgenciador, mostrarInativosAgenciador])
+  }, [agenciadores, buscaAgenciador, mostrarInativosAgenciador, mostrarTestes])
 
   const fornecedoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaFornecedor)
     return (fornecedores ?? []).filter((f) => {
+      if (escondeTeste(f, mostrarTestes, buscaFornecedor)) return false
       if (!mostrarInativosFornecedor && f.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${f.nome ?? ''} ${f.razao_social ?? ''} ${f.cnpj ?? ''} ${f.cpf ?? ''} ${f.tipo_servico_fornecido ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [fornecedores, buscaFornecedor, mostrarInativosFornecedor])
+  }, [fornecedores, buscaFornecedor, mostrarInativosFornecedor, mostrarTestes])
 
   const prestadoresFiltrados = useMemo(() => {
     const termo = normalizaBusca(buscaPrestador)
     return (prestadores ?? []).filter((p) => {
+      if (escondeTeste(p, mostrarTestes, buscaPrestador)) return false
       if (!mostrarInativosPrestador && p.status !== 'ativo') return false
       if (!termo) return true
       const alvo = normalizaBusca(`${p.nome ?? ''} ${p.razao_social ?? ''} ${p.cnpj ?? ''} ${p.cpf ?? ''}`)
       return alvo.includes(termo)
     })
-  }, [prestadores, buscaPrestador, mostrarInativosPrestador])
+  }, [prestadores, buscaPrestador, mostrarInativosPrestador, mostrarTestes])
 
   async function carregarVeiculosDoMotorista(motoristaId: string) {
     const { data } = await supabase.from('veiculos').select('*').eq('titular_id', motoristaId).order('created_at', { ascending: false })
@@ -771,6 +799,10 @@ export default function Cadastros() {
     setIeSemConsulta((m) => ({ ...m, [alvo]: false }))
   }
 
+  const doCnpjCliente = (d: DadosCnpj) => ({ razao_social: d.razao_social, nome_fantasia: d.nome_fantasia, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular_whatsapp: d.telefone, cnae: d.cnae, cep: d.cep, logradouro: d.logradouro, numero_endereco: d.numero_endereco, complemento: d.complemento, bairro: d.bairro, cidade: d.cidade, uf: d.uf })
+  const doCnpjAgenciador = (d: DadosCnpj) => ({ nome: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone, cep: d.cep, logradouro: d.logradouro, numero_endereco: d.numero_endereco, complemento: d.complemento, bairro: d.bairro, cidade: d.cidade, uf: d.uf })
+  const doCnpjFornecedor = (d: DadosCnpj) => ({ nome: d.nome_fantasia || d.razao_social, razao_social: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone })
+  const doCnpjPrestador = (d: DadosCnpj) => ({ nome: d.nome_fantasia || d.razao_social, razao_social: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone })
   // Campo CNPJ + botão "Buscar CNPJ". É uma função que devolve JSX (não um componente), para o
   // campo não perder o foco a cada letra digitada.
   function campoCnpj(
@@ -905,10 +937,11 @@ export default function Cadastros() {
         ? await supabase.from('clientes').update(payload).eq('id', editingClienteId)
         : await supabase.from('clientes').insert(payload)
       if (error) throw error
+      mostrarToast(editingClienteId ? 'Alterações salvas.' : 'Cliente cadastrado.')
       fecharFormCliente()
       await loadClientes()
     } catch (e) {
-      setErroCliente(e instanceof Error ? e.message : 'Erro ao salvar cliente.')
+      setErroCliente(mensagemClara(e, 'Erro ao salvar cliente.'))
     } finally {
       setSalvandoCliente(false)
     }
@@ -950,7 +983,9 @@ export default function Cadastros() {
   async function alternarStatusCliente(c: Cliente) {
     const novoStatus: StatusCicloVida = c.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('clientes').update({ status: novoStatus }).eq('id', c.id)
-    if (!error) await loadClientes()
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await loadClientes()
   }
 
   // ---------- Motoristas ----------
@@ -1011,6 +1046,7 @@ export default function Cadastros() {
         ? await supabase.from('pessoas').update(payload).eq('id', editingMotoristaId)
         : await supabase.from('pessoas').insert({ ...payload, papel: 'titular_motorista', tipo_pessoa_doc: 'PF' })
       if (error) throw error
+      mostrarToast(editingMotoristaId ? 'Alterações salvas.' : 'Motorista cadastrado.')
       fecharFormMotorista()
       await loadMotoristas()
     } catch (e) {
@@ -1071,7 +1107,9 @@ export default function Cadastros() {
   async function alternarStatusMotorista(m: Pessoa) {
     const novoStatus: StatusCicloVida = m.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('pessoas').update({ status: novoStatus }).eq('id', m.id)
-    if (!error) await loadMotoristas()
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await loadMotoristas()
   }
 
   // ---------- Veículos ----------
@@ -1106,6 +1144,7 @@ export default function Cadastros() {
       seguro_veiculo_apolice_numero: novoVeiculo.seguro_veiculo_apolice_numero.trim() || null,
       seguro_veiculo_vencimento: novoVeiculo.seguro_veiculo_vencimento || null,
       crlv_exercicio: novoVeiculo.crlv_exercicio ? Number(novoVeiculo.crlv_exercicio) : null,
+      ...(novoVeiculo.crlv_foto_url ? { crlv_foto_url: novoVeiculo.crlv_foto_url } : {}),
     }
   }
 
@@ -1129,10 +1168,11 @@ export default function Cadastros() {
         ? await supabase.from('veiculos').update(payload).eq('id', editingVeiculoId)
         : await supabase.from('veiculos').insert({ ...payload, titular_id: motoristaId })
       if (error) throw error
+      mostrarToast(editingVeiculoId ? 'Alterações salvas.' : 'Veículo cadastrado.')
       fecharFormVeiculo()
       await carregarVeiculosDoMotorista(motoristaId)
     } catch (e) {
-      setErroVeiculo(e instanceof Error ? e.message : 'Erro ao salvar veículo.')
+      setErroVeiculo(mensagemClara(e, 'Erro ao salvar veículo.'))
     } finally {
       setSalvandoVeiculo(false)
     }
@@ -1170,6 +1210,7 @@ export default function Cadastros() {
       seguro_veiculo_apolice_numero: v.seguro_veiculo_apolice_numero ?? '',
       seguro_veiculo_vencimento: v.seguro_veiculo_vencimento ?? '',
       crlv_exercicio: String(v.crlv_exercicio ?? ''),
+      crlv_foto_url: '',
     })
     setShowNovoVeiculoId(motoristaId)
   }
@@ -1182,7 +1223,9 @@ export default function Cadastros() {
 
   async function alternarAtivoVeiculo(motoristaId: string, v: Veiculo) {
     const { error } = await supabase.from('veiculos').update({ ativo: !v.ativo }).eq('id', v.id)
-    if (!error) await carregarVeiculosDoMotorista(motoristaId)
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(v.ativo ? 'Veículo desativado.' : 'Veículo reativado.')
+    await carregarVeiculosDoMotorista(motoristaId)
   }
 
   // ---------- Condutores (funcionários que dirigem veículos do titular) ----------
@@ -1216,10 +1259,11 @@ export default function Cadastros() {
         ? await supabase.from('pessoas').update(payload).eq('id', editingCondutorId)
         : await supabase.from('pessoas').insert({ ...payload, papel: 'condutor', tipo_pessoa_doc: 'PF', titular_id: titularId })
       if (error) throw error
+      mostrarToast(editingCondutorId ? 'Alterações salvas.' : 'Condutor cadastrado.')
       fecharFormCondutor()
       await carregarCondutoresDoMotorista(titularId)
     } catch (e) {
-      setErroCondutor(e instanceof Error ? e.message : 'Erro ao salvar condutor.')
+      setErroCondutor(mensagemClara(e, 'Erro ao salvar condutor.'))
     } finally {
       setSalvandoCondutor(false)
     }
@@ -1249,7 +1293,9 @@ export default function Cadastros() {
   async function alternarStatusCondutor(titularId: string, c: Pessoa) {
     const novoStatus: StatusCicloVida = c.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('pessoas').update({ status: novoStatus }).eq('id', c.id)
-    if (!error) await carregarCondutoresDoMotorista(titularId)
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await carregarCondutoresDoMotorista(titularId)
   }
 
   // ---------- Pontuação / contestações ----------
@@ -1313,7 +1359,7 @@ export default function Cadastros() {
       }
       await carregarPontuacao(motoristaId)
     } catch (e) {
-      setErroContestacao(e instanceof Error ? e.message : 'Erro ao decidir contestação.')
+      setErroContestacao(mensagemClara(e, 'Erro ao decidir contestação.'))
     } finally {
       setDecidindoContestacaoId(null)
     }
@@ -1361,10 +1407,11 @@ export default function Cadastros() {
         ? await supabase.from('pessoas').update(payload).eq('id', editingAgenciadorId)
         : await supabase.from('pessoas').insert({ ...payload, papel: 'agenciador' })
       if (error) throw error
+      mostrarToast(editingAgenciadorId ? 'Alterações salvas.' : 'Agenciador cadastrado.')
       fecharFormAgenciador()
       await loadAgenciadores()
     } catch (e) {
-      setErroAgenciador(e instanceof Error ? e.message : 'Erro ao salvar agenciador.')
+      setErroAgenciador(mensagemClara(e, 'Erro ao salvar agenciador.'))
     } finally {
       setSalvandoAgenciador(false)
     }
@@ -1403,7 +1450,9 @@ export default function Cadastros() {
   async function alternarStatusAgenciador(a: Pessoa) {
     const novoStatus: StatusCicloVida = a.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('pessoas').update({ status: novoStatus }).eq('id', a.id)
-    if (!error) await loadAgenciadores()
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await loadAgenciadores()
   }
 
   // ---------- Fornecedores ----------
@@ -1451,10 +1500,11 @@ export default function Cadastros() {
         ? await supabase.from('fornecedores').update(payload).eq('id', editingFornecedorId)
         : await supabase.from('fornecedores').insert(payload)
       if (error) throw error
+      mostrarToast(editingFornecedorId ? 'Alterações salvas.' : 'Fornecedor cadastrado.')
       fecharFormFornecedor()
       await loadFornecedores()
     } catch (e) {
-      setErroFornecedor(e instanceof Error ? e.message : 'Erro ao salvar fornecedor.')
+      setErroFornecedor(mensagemClara(e, 'Erro ao salvar fornecedor.'))
     } finally {
       setSalvandoFornecedor(false)
     }
@@ -1495,7 +1545,9 @@ export default function Cadastros() {
   async function alternarStatusFornecedor(f: Fornecedor) {
     const novoStatus: StatusCicloVida = f.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('fornecedores').update({ status: novoStatus }).eq('id', f.id)
-    if (!error) await loadFornecedores()
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await loadFornecedores()
   }
 
   // ---------- Prestadores parceiros ----------
@@ -1540,10 +1592,11 @@ export default function Cadastros() {
         ? await supabase.from('prestadores_parceiros').update(payload).eq('id', editingPrestadorId)
         : await supabase.from('prestadores_parceiros').insert(payload)
       if (error) throw error
+      mostrarToast(editingPrestadorId ? 'Alterações salvas.' : 'Transportadora parceira cadastrada.')
       fecharFormPrestador()
       await loadPrestadores()
     } catch (e) {
-      setErroPrestador(e instanceof Error ? e.message : 'Erro ao salvar prestador parceiro.')
+      setErroPrestador(mensagemClara(e, 'Erro ao salvar prestador parceiro.'))
     } finally {
       setSalvandoPrestador(false)
     }
@@ -1581,34 +1634,35 @@ export default function Cadastros() {
   async function alternarStatusPrestador(p: PrestadorParceiro) {
     const novoStatus: StatusCicloVida = p.status === 'ativo' ? 'inativo' : 'ativo'
     const { error } = await supabase.from('prestadores_parceiros').update({ status: novoStatus }).eq('id', p.id)
-    if (!error) await loadPrestadores()
+    if (error) return mostrarToast(`Não consegui mudar. ${mensagemClara(error, '')}`.trim(), 'erro')
+    mostrarToast(novoStatus === 'ativo' ? 'Cadastro reativado.' : 'Cadastro desativado.')
+    await loadPrestadores()
   }
 
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Cadastros</h1>
-        {!ehComercial && <CadastroPorDocumentosAcesso />}
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Cadastros</h1>
       </div>
 
       {!ehComercial && <PainelPendencias modulo="cadastros" />}
 
-      <div className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }}>
+      <div className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#eceef2' }}>
         {tabsVisiveis.map((t) => (
           <button
             key={t.value}
             onClick={() => setTab(t.value)}
             className="text-[13px] font-bold px-4 py-2 rounded-lg"
             style={{
-              background: tab === t.value ? '#1c2559' : 'transparent',
-              color: tab === t.value ? '#fff' : '#4a5275',
+              background: tab === t.value ? '#fff' : 'transparent',
+              color: tab === t.value ? 'var(--ac-texto)' : 'var(--mudo)',
             }}
           >
             {t.label}
             {t.value === 'pendencias' && !!qtdPendencias && (
               <span
                 className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                style={{ background: tab === t.value ? '#fff' : 'var(--rbr-danger)', color: tab === t.value ? 'var(--rbr-navy)' : '#fff' }}
+                style={{ background: 'var(--rbr-danger)', color: '#fff' }}
               >
                 {qtdPendencias}
               </span>
@@ -1660,13 +1714,14 @@ export default function Cadastros() {
                 className="text-xs font-semibold px-3 py-1.5 rounded-full border"
                 style={
                   filtroCliente === valor
-                    ? { background: 'var(--rbr-navy)', color: '#fff', borderColor: 'var(--rbr-navy)' }
+                    ? { background: 'var(--ac-suave)', color: 'var(--ac-texto)', borderColor: 'var(--ac)' }
                     : { borderColor: 'var(--rbr-border)', color: 'var(--rbr-navy)' }
                 }
               >
                 {rotulo}
               </button>
             ))}
+            <MostrarTestes ligado={mostrarTestes} onMudar={setMostrarTestes} />
           </div>
 
           {showNovoCliente && (
@@ -1674,6 +1729,7 @@ export default function Cadastros() {
               <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">
                 {editingClienteId ? 'Editar cliente' : 'Novo cliente'}
               </div>
+              {!editingClienteId && <SoltarDocumentoEmpresa onCnpj={(cnpj) => { const base = { ...novoCliente, cnpj, tipo_pessoa_doc: 'PJ' as const }; setNovoCliente(base); void autoCnpj('cliente', cnpj, base, setNovoCliente, doCnpjCliente, true) }} />}
               <AvisoConsulta alvo="cliente" />
               {erroCliente && (
                 <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
@@ -1713,7 +1769,7 @@ export default function Cadastros() {
                     'cliente',
                     novoCliente.cnpj,
                     (v) => setNovoCliente((f) => ({ ...f, cnpj: v })),
-                    (v, forcar) => autoCnpj('cliente', v, novoCliente, setNovoCliente, (d) => ({ razao_social: d.razao_social, nome_fantasia: d.nome_fantasia, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular_whatsapp: d.telefone, cnae: d.cnae, cep: d.cep, logradouro: d.logradouro, numero_endereco: d.numero_endereco, complemento: d.complemento, bairro: d.bairro, cidade: d.cidade, uf: d.uf }), forcar),
+                    (v, forcar) => autoCnpj('cliente', v, novoCliente, setNovoCliente, doCnpjCliente, forcar),
                     'col-span-2 md:col-span-1',
                   )
                 ) : (
@@ -1927,22 +1983,18 @@ export default function Cadastros() {
 
       {tab === 'motoristas' && (
         <div className="flex flex-col gap-3">
-          <div className="flex items-center justify-between flex-wrap gap-3">
-            <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">Motoristas</div>
-            <button
-              onClick={() => (showNovoMotorista ? fecharFormMotorista() : setShowNovoMotorista(true))}
-              className="text-sm font-bold px-4 py-2 rounded-xl"
-              style={{ background: 'var(--rbr-navy)', color: '#fff' }}
-            >
-              {showNovoMotorista ? 'Cancelar' : '+ Novo'}
-            </button>
-          </div>
+          {showNovoMotorista
+            ? <button type="button" onClick={fecharFormMotorista} className="self-start text-[13px] font-semibold min-h-10" style={{ color: 'var(--ac-texto)' }}>Voltar para a lista</button>
+            : <LinksCadastro onDigitar={() => setShowNovoMotorista(true)} onCadastrou={() => { void loadMotoristas(); setVersaoVeiculos((v) => v + 1) }} />}
+          <VeiculosParaCorrigir versao={versaoVeiculos} />
 
           <SearchAndFilterRow
             busca={buscaMotorista}
             onBusca={setBuscaMotorista}
             mostrarInativos={mostrarInativosMotorista}
             onMostrarInativos={setMostrarInativosMotorista}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, CPF ou cidade…"
           />
 
@@ -2233,10 +2285,6 @@ export default function Cadastros() {
                 </select>
               </div>
 
-              <div className="text-[11px] text-[color:var(--rbr-muted)]">
-                Extração automática de CNH/CRLV por IA ainda não está disponível aqui — preencha manualmente.
-              </div>
-
               <button
                 onClick={salvarMotorista}
                 disabled={salvandoMotorista}
@@ -2271,6 +2319,12 @@ export default function Cadastros() {
                           <div className="text-sm font-bold">{m.nome}</div>
                           <StatusBadge status={m.status} />
                           <BadgeAprovacao status={m.aprovacao_status} />
+                          {/* Achado 45 do Muse: "aprovado" com CNH faltando ou vencida precisa aparecer na lista. */}
+                          {m.aprovacao_status === 'aprovado' && (!m.cnh_foto_url || vencida) && (
+                            <span className="text-[10px] font-bold uppercase rounded-full px-2 py-0.5" style={{ background: '#FDF1DC', color: '#8A5A00' }}>
+                              {!m.cnh_foto_url ? 'falta foto da CNH' : 'CNH vencida ou sem validade'}
+                            </span>
+                          )}
                           <SeloClassificacao c={m.classificacao_ciot} />
                           <SeloTermo pessoaId={m.id} a={aceitesPrestador} />
                         </div>
@@ -2286,7 +2340,7 @@ export default function Cadastros() {
                         />
                       </div>
                       <div className="text-xs text-[color:var(--rbr-muted)] mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-                        <span>{m.tipo_pessoa_doc === 'PJ' ? `CNPJ: ${formatarDoc(m.cnpj)}` : `CPF: ${formatarDoc(m.cpf) || '—'}`}</span>
+                        <span>{m.tipo_pessoa_doc === 'PJ' ? `CNPJ: ${formatarDoc(m.cnpj)}` : `CPF: ${docEmLista(m.cpf) || '—'}`}</span>
                         <span>
                           {m.cidade ?? '—'}
                           {m.uf ? `/${m.uf}` : ''}
@@ -2515,6 +2569,7 @@ export default function Cadastros() {
                         {showNovoVeiculoId === m.id && (
                           <div className="rounded-xl px-3.5 py-3 flex flex-col gap-2.5" style={{ background: 'var(--rbr-muted-bg)' }}>
                             <div className="text-xs font-bold">{editingVeiculoId ? 'Editar veículo' : 'Novo veículo'}</div>
+                            {!editingVeiculoId && <SoltarCrlv cpfMotorista={m.cpf} onLido={(v) => { setErroVeiculo(null); setNovoVeiculo((f) => ({ ...f, ...v.campos, e_reboque: v.eReboque, crlv_foto_url: v.arquivo })) }} />}
                             <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                               <CampoFiscal entidade="veiculos" campo="placa" rotulo="Placa">
                                 <input
@@ -2957,6 +3012,8 @@ export default function Cadastros() {
             onBusca={setBuscaAgenciador}
             mostrarInativos={mostrarInativosAgenciador}
             onMostrarInativos={setMostrarInativosAgenciador}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, CPF ou CNPJ…"
           />
 
@@ -2965,6 +3022,7 @@ export default function Cadastros() {
               <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">
                 {editingAgenciadorId ? 'Editar agenciador' : 'Novo agenciador'}
               </div>
+              {!editingAgenciadorId && <SoltarDocumentoEmpresa onCnpj={(cnpj) => { const base = { ...novoAgenciador, cnpj }; setNovoAgenciador(base); void autoCnpj('agenciador', cnpj, base, setNovoAgenciador, doCnpjAgenciador, true) }} />}
               <AvisoConsulta alvo="agenciador" />
               {erroAgenciador && (
                 <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
@@ -3003,7 +3061,7 @@ export default function Cadastros() {
                     'agenciador',
                     novoAgenciador.cnpj,
                     (v) => setNovoAgenciador((f) => ({ ...f, cnpj: v })),
-                    (v, forcar) => autoCnpj('agenciador', v, novoAgenciador, setNovoAgenciador, (d) => ({ nome: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone, cep: d.cep, logradouro: d.logradouro, numero_endereco: d.numero_endereco, complemento: d.complemento, bairro: d.bairro, cidade: d.cidade, uf: d.uf }), forcar),
+                    (v, forcar) => autoCnpj('agenciador', v, novoAgenciador, setNovoAgenciador, doCnpjAgenciador, forcar),
                   )
                 )}
                 {novoAgenciador.tipo_pessoa_doc === 'PJ' && (
@@ -3146,7 +3204,7 @@ export default function Cadastros() {
                     </div>
                   </div>
                   <div className="text-xs text-[color:var(--rbr-muted)] mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-                    <span>{formatarDoc(a.cpf ?? a.cnpj) || 'Documento não informado'}</span>
+                    <span>{docEmLista(a.cpf ?? a.cnpj) || 'Documento não informado'}</span>
                     <span>
                       {a.cidade ?? '—'}
                       {a.uf ? `/${a.uf}` : ''}
@@ -3187,6 +3245,8 @@ export default function Cadastros() {
             onBusca={setBuscaFornecedor}
             mostrarInativos={mostrarInativosFornecedor}
             onMostrarInativos={setMostrarInativosFornecedor}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, razão social, documento ou tipo de serviço…"
           />
 
@@ -3195,6 +3255,7 @@ export default function Cadastros() {
               <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">
                 {editingFornecedorId ? 'Editar fornecedor' : 'Novo fornecedor'}
               </div>
+              {!editingFornecedorId && <SoltarDocumentoEmpresa onCnpj={(cnpj) => { const base = { ...novoFornecedor, cnpj }; setNovoFornecedor(base); void autoCnpj('fornecedor', cnpj, base, setNovoFornecedor, doCnpjFornecedor, true) }} />}
               <AvisoConsulta alvo="fornecedor" />
               {erroFornecedor && (
                 <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
@@ -3229,7 +3290,7 @@ export default function Cadastros() {
                     'fornecedor',
                     novoFornecedor.cnpj,
                     (v) => setNovoFornecedor((f) => ({ ...f, cnpj: v })),
-                    (v, forcar) => autoCnpj('fornecedor', v, novoFornecedor, setNovoFornecedor, (d) => ({ nome: d.nome_fantasia || d.razao_social, razao_social: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone }), forcar),
+                    (v, forcar) => autoCnpj('fornecedor', v, novoFornecedor, setNovoFornecedor, doCnpjFornecedor, forcar),
                   )
                 ) : (
                   <input
@@ -3432,6 +3493,8 @@ export default function Cadastros() {
             onBusca={setBuscaPrestador}
             mostrarInativos={mostrarInativosPrestador}
             onMostrarInativos={setMostrarInativosPrestador}
+            mostrarTestes={mostrarTestes}
+            onMostrarTestes={setMostrarTestes}
             placeholder="Buscar por nome, razão social, CNPJ ou CPF…"
           />
 
@@ -3440,6 +3503,7 @@ export default function Cadastros() {
               <div className="text-sm font-bold text-[color:var(--rbr-navy-dark)]">
                 {editingPrestadorId ? 'Editar prestador parceiro' : 'Novo prestador parceiro'}
               </div>
+              {!editingPrestadorId && <SoltarDocumentoEmpresa onCnpj={(cnpj) => { const base = { ...novoPrestador, cnpj }; setNovoPrestador(base); void autoCnpj('prestador', cnpj, base, setNovoPrestador, doCnpjPrestador, true) }} />}
               <AvisoConsulta alvo="prestador" />
               {erroPrestador && (
                 <div className="text-xs rounded-xl px-3 py-2.5" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}>
@@ -3474,7 +3538,7 @@ export default function Cadastros() {
                     'prestador',
                     novoPrestador.cnpj,
                     (v) => setNovoPrestador((f) => ({ ...f, cnpj: v })),
-                    (v, forcar) => autoCnpj('prestador', v, novoPrestador, setNovoPrestador, (d) => ({ nome: d.nome_fantasia || d.razao_social, razao_social: d.razao_social, inscricao_estadual: d.inscricao_estadual, email: d.email?.toLowerCase(), celular: d.telefone }), forcar),
+                    (v, forcar) => autoCnpj('prestador', v, novoPrestador, setNovoPrestador, doCnpjPrestador, forcar),
                   )
                 ) : (
                   <input

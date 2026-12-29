@@ -8,10 +8,10 @@ import { ambienteRepom, higienizar } from "./repomClient.ts";
 import { corsPara } from "./repomHttp.ts";
 import { sanitizarPayload, type RegistroOperacaoRepom, type RepositorioOperacaoRepom } from "./repomOperacao.ts";
 import { decidirLimite, inicioDoDia, limiteDiario, travaLiberada, valorMaximoOperacao } from "./repomTrava.ts";
-import type { DepsFluxo, SaidaFluxo } from "./repomFluxos.ts";
+import type { DepsFluxo, EfeitoEsteira, SaidaFluxo } from "./repomFluxos.ts";
 
 const url = Deno.env.get("SUPABASE_URL")!;
-const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+export const admin = createClient(url, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 export const segredo = async (nome: string): Promise<string | null> => {
   const { data, error } = await admin.rpc("repom_segredo", { p_nome: nome });
   if (error) throw new Error("Não consegui ler a configuração da Repom.");
@@ -59,7 +59,7 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
 
       const corpo = (await req.json().catch(() => ({}))) as Record<string, unknown>;
       const acao = String(corpo.acao ?? "");
-      const [lib, amb, valMax, limite] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO")]);
+      const [lib, amb, valMax, limite, rotLib, filial] = await Promise.all([segredo("REPOM_API_LIBERADA"), segredo("REPOM_AMBIENTE"), segredo("REPOM_VALOR_MAXIMO_OPERACAO"), segredo("REPOM_LIMITE_DIARIO"), segredo("REPOM_ROTEIRIZACAO_LIBERADA"), segredo("REPOM_FRETE_FILIAL")]);
       const ambiente = ambienteRepom(amb);
 
       // linha de registro desta chamada (a prévia não vai à Repom e não é registrada)
@@ -84,7 +84,7 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
       };
 
       const saida = await executar(corpo, {
-        deps: { repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar },
+        deps: { repo, ambiente, apiLiberada: travaLiberada(lib), valorMaximo: valorMaximoOperacao(valMax), antesDeChamar, roteirizacaoLiberada: travaLiberada(rotLib), filial },
         ambiente,
         segredo,
         userId: data.user.id,
@@ -98,4 +98,19 @@ export function servir(prefixoAcao: string, executar: (corpo: Record<string, unk
       return json({ ok: false, erro: "Não foi possível concluir agora. Confira a operação antes de repetir." }, 500);
     }
   });
+}
+
+/** Leva o resultado da Repom para a esteira do Fiscal (operacao_ciot_vpo), de onde a tela e o MDF-e leem. Só chamar em produção: número de QA nunca vira dado da operação. */
+export async function gravarNaEsteira(operacaoId: string, efeito: EfeitoEsteira, chave: "ciot" | "vpo_idvpo", emBranco: Record<string, null | string>): Promise<void> {
+  if (!efeito) return;
+  const { data: linha } = await admin.from("operacao_ciot_vpo").select("id, ciot, vpo_idvpo").eq("operacao_id", operacaoId).maybeSingle();
+  if ("limpar" in efeito) {
+    if (linha) await admin.from("operacao_ciot_vpo").update(emBranco).eq("id", linha.id);
+    return;
+  }
+  if (efeito.seVazio && linha?.[chave]) return;
+  const { error } = linha
+    ? await admin.from("operacao_ciot_vpo").update(efeito.gravar).eq("id", linha.id)
+    : await admin.from("operacao_ciot_vpo").insert({ operacao_id: operacaoId, origem: "api", ...efeito.gravar });
+  if (error) console.error("[repom] não gravou na esteira:", error.message);
 }

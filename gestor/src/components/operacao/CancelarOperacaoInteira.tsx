@@ -151,7 +151,7 @@ export default function CancelarOperacaoInteira({ operacaoId, onFechar, onFeito 
         <div className="text-xs font-bold" style={{ color: 'var(--rbr-danger)' }}>
           Cancelamento é definitivo. Em produção, desfaz documentos com validade fiscal e vale-pedágio pago.
         </div>
-        <span className="text-[11px] font-extrabold rounded-full px-3 py-1" style={{ background: '#eef0fa', color: '#1c2559' }}>só gestor</span>
+        <span className="text-[11px] font-extrabold rounded-full px-3 py-1" style={{ background: '#eef0fa', color: 'var(--rbr-navy)' }}>só gestor</span>
       </div>
       <Campo label="Motivo (15 a 255 letras; vai para a SEFAZ e para os registros)">
         <input value={motivo} onChange={(e) => setMotivo(e.target.value)} className={inputClass} style={inputStyle} disabled={rodando || concluido} placeholder="Ex.: cliente cancelou a carga antes da coleta" />

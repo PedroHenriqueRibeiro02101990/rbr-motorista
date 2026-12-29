@@ -5,6 +5,8 @@ import { executarComEstado, identificadorContratoDe, processoCodigoDe, sha256Hex
 import { decidirApi, type ConfirmacaoHumana } from './repomTrava.ts'
 import { lerErroRepom } from './repomClient.ts'
 import { normalizarPlaca, validarPedidoVale, type ClienteRepomVpr, type PedidoVale } from './repomVprClient.ts'
+import { chaveCanonicaRota, codigoRoteiroDe, ufDoIbge } from './repomClient.ts'
+import { sha256Hex as sha256Chave } from './repomPedagio.ts'
 import { situacaoProcessamento, validarContratoFrete, type ClienteRepomFrete, type PedidoContratoFrete } from './repomFreteClient.ts'
 
 export interface DepsFluxo {
@@ -15,6 +17,10 @@ export interface DepsFluxo {
   /** limite diário global de chamadas reais: mensagem de recusa (429) ou null */
   antesDeChamar(): Promise<string | null>
   agora?: number
+  /** REPOM_ROTEIRIZACAO_LIBERADA: a busca de roteiro/percurso (sem custo, sem documento) depende só desta trava, não da API de emissão. */
+  roteirizacaoLiberada?: boolean
+  /** REPOM_FRETE_FILIAL (Vault): código da filial da RBR na Repom (BranchCode do 9520). */
+  filial?: string | null
 }
 
 export type SaidaFluxo = { status: number; corpo: Record<string, unknown> }
@@ -53,7 +59,9 @@ export function previaDoVale(p: PedidoVale, valor: number, rotaDescricao?: strin
 // ---------- repom-vpo ----------
 
 export interface EntradaVpo {
-  acao: 'tag' | 'previa' | 'emitir' | 'cancelar' | 'consultar'
+  acao: 'tag' | 'previa' | 'emitir' | 'cancelar' | 'consultar' | 'rota'
+  ibge_origem?: string
+  ibge_destino?: string
   operacao_id?: string
   placa?: string
   pedido?: Omit<PedidoVale, 'processoCodigoCliente'>
@@ -72,7 +80,25 @@ function conferirVale(vpr: ClienteRepomVpr) {
   }
 }
 
+/** Roteiro e percurso do vale (conta 9501) a partir dos dois IBGE: usa a rota que a cotação já cadastrou (mesmo código derivado) ou cadastra. Só lê/cadastra rota: sem custo e sem documento. */
+export async function rotaDoVale(e: { ibge_origem?: string; ibge_destino?: string }, vpr: ClienteRepomVpr, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (!deps.roteirizacaoLiberada) return recusa(503, 'Roteirização Repom desligada')
+  const uo = ufDoIbge(e.ibge_origem)
+  const ud = ufDoIbge(e.ibge_destino)
+  if (!e.ibge_origem || !e.ibge_destino || !uo || !ud) return recusa(422, 'A cotação não tem o código IBGE de origem e destino.')
+  const pedido = { origem: { ibge: e.ibge_origem, uf: uo }, destino: { ibge: e.ibge_destino, uf: ud }, idaVolta: false }
+  const codigo = codigoRoteiroDe(await sha256Chave(chaveCanonicaRota(pedido)))
+  const lim = await deps.antesDeChamar()
+  if (lim) return recusa(429, lim, { limite: true })
+  const achada = await vpr.consultarRota(codigo)
+  if (achada.ok && achada.dados) return { status: 200, corpo: { ok: true, roteiro: Number(achada.dados.codigoRoteiro), percurso: Number(achada.dados.codigoPercurso), origem: 'ja_cadastrada', ambiente: deps.ambiente } }
+  const nova = await vpr.criarRota({ ...pedido, codigoRoteiroCliente: codigo })
+  if (!nova.ok) return recusa(nova.http === 0 ? 422 : 502, nova.erro)
+  return { status: 200, corpo: { ok: true, roteiro: Number(nova.dados.codigoRoteiroRepom), percurso: Number(nova.dados.codigoPercursoRepom), origem: 'cadastrada_agora', ambiente: deps.ambiente } }
+}
+
 export async function fluxoVpo(e: EntradaVpo, vpr: ClienteRepomVpr, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (e.acao === 'rota') return rotaDoVale(e, vpr, deps)
   const api = decidirApi(deps.apiLiberada)
   if (!api.permitido) return recusa(api.status, api.erro)
 
@@ -132,13 +158,38 @@ export async function fluxoVpo(e: EntradaVpo, vpr: ClienteRepomVpr, deps: DepsFl
   return saida(saidaOp)
 }
 
+export type EfeitoEsteira = { gravar: Record<string, string | number | null>; /** consulta: só preenche o que está em branco, nunca passa por cima do que foi lançado à mão */ seVazio: boolean } | { limpar: true } | null
+
+/** O que a emissão/cancelamento do vale (conta 9501) faz em operacao_ciot_vpo, de onde o MDF-e lê o IDVPO. O contrato do Frete (9520) só referencia o número. */
+export function efeitoEmOperacaoCiotVpo(acao: string, s: SaidaFluxo): EfeitoEsteira {
+  if (s.status !== 200 || s.corpo.ok !== true) return null
+  const reg = s.corpo.registro as { idvpo?: string | null; valor?: number | null; estado?: string } | undefined
+  if ((acao === "emitir" || acao === "consultar") && reg?.estado === "emitido" && reg.idvpo) return { gravar: { vpo_idvpo: String(reg.idvpo), vpo_valor: reg.valor ?? null }, seVazio: acao === "consultar" }
+  if (acao === "cancelar" && reg?.estado === "cancelado") return { limpar: true }
+  return null
+}
+
+/** O mesmo para o CIOT (conta 9520). O contrato é assíncrono: o número quase sempre chega na consulta, não na emissão. */
+export function efeitoCiotNaEsteira(acao: string, s: SaidaFluxo): EfeitoEsteira {
+  if (s.status !== 200 || s.corpo.ok !== true) return null
+  const reg = s.corpo.registro as { ciot?: string | null; estado?: string } | undefined
+  if ((acao === "emitir_contrato" || acao === "consultar_contrato") && reg?.estado === "emitido") {
+    // "123456789012/3456" ou só os 12 dígitos; a Repom às vezes mascara o verificador (XXXX), que é opcional.
+    const m = String(reg.ciot ?? "").trim().match(/^(\d{12})(?:\D*(\d{4}))?(?:\D.*)?$/)
+    if (!m) return null
+    return { gravar: { ciot: m[1]!, ciot_verificador: m[2] ?? null, ciot_origem: "rbr_repom", ciot_status: "emitido", ciot_ambiente: "producao" }, seVazio: acao === "consultar_contrato" }
+  }
+  if (acao === "cancelar_contrato" && reg?.estado === "cancelado") return { limpar: true }
+  return null
+}
+
 // ---------- repom-frete ----------
 
 export type AcaoFrete =
   | 'previa_contrato' | 'emitir_contrato' | 'consultar_contrato' | 'cancelar_contrato' | 'interromper_contrato'
   | 'autorizar_pagamento' | 'quitar' | 'consultar_pagamento' | 'cancelar_autorizacao' | 'cancelar_quitacao'
   | 'ciot_retificar' | 'ciot_cancelar' | 'ciot_encerrar'
-  | 'cadastro' | 'validar' | 'consultar_saldo' | 'verificar_token' | 'diagnosticar_token'
+  | 'cadastro' | 'validar' | 'consultar_saldo' | 'verificar_token' | 'diagnosticar_token' | 'rota'
 
 export interface EntradaFrete {
   acao: AcaoFrete
@@ -147,13 +198,15 @@ export interface EntradaFrete {
   valor?: number
   confirmacao?: Partial<ConfirmacaoHumana> & { previa_hash?: string }
   /** cadastro e validar: {recurso:'contratado'|'motorista'|'veiculo', metodo:'criar'|'consultar'|'alterar'|'bloquear', ...} */
-  recurso?: 'contratado' | 'motorista' | 'veiculo' | 'documento' | 'veiculo_tag' | 'cartao' | 'tipos_carga'
+  recurso?: 'contratado' | 'motorista' | 'veiculo' | 'documento' | 'cartao' | 'tipos_carga'
   metodo?: 'criar' | 'consultar' | 'alterar' | 'bloquear' | 'validar'
   chave?: string // documento, placa ou cartão
   corpo?: Record<string, unknown>
   bloquear?: boolean
   motivo?: string
   dados?: Record<string, unknown> // pagamento, quitação, ciot
+  ibge_origem?: string
+  ibge_destino?: string
 }
 
 const idRegistro = (r: RegistroOperacaoRepom) => r.codigo_contrato
@@ -178,7 +231,29 @@ function conferirContrato(frete: ClienteRepomFrete) {
   }
 }
 
+/** Roteiro, percurso e filial do contrato (conta 9520): rota automática da Repom (em produção é 100% automática) com a filial do Vault. */
+export async function rotaDoContrato(e: { ibge_origem?: string; ibge_destino?: string }, frete: ClienteRepomFrete, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (!deps.roteirizacaoLiberada) return recusa(503, 'Roteirização Repom desligada')
+  const filial = String(deps.filial ?? '').trim()
+  if (!filial) return recusa(422, 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).')
+  const o = String(e.ibge_origem ?? '').replace(/\D/g, '')
+  const d = String(e.ibge_destino ?? '').replace(/\D/g, '')
+  if (o.length !== 7 || d.length !== 7) return recusa(422, 'A cotação não tem o código IBGE de origem e destino.')
+  const lim = await deps.antesDeChamar()
+  if (lim) return recusa(429, lim, { limite: true })
+  const identificador = codigoRoteiroDe(await sha256Chave(chaveCanonicaRota({ origem: { ibge: o, uf: ufDoIbge(o) ?? '' }, destino: { ibge: d, uf: ufDoIbge(d) ?? '' }, idaVolta: false })))
+  const r = await frete.rotaAutomatica({ filial, ibgeOrigem: o, ibgeDestino: d, idaVolta: false, identificador })
+  if (!r.ok) return recusa(r.http === 0 ? 422 : 502, r.erro ?? 'A Repom não devolveu a rota.')
+  const x = (r.dados ?? {}) as Record<string, unknown>
+  const dados = ((x.Data as Record<string, unknown> | undefined) ?? x) as Record<string, unknown>
+  const roteiro = Number(dados.RouteCode)
+  const percurso = Number(dados.TraceCodeRepom)
+  if (!Number.isFinite(roteiro) || !Number.isFinite(percurso)) return recusa(502, 'A Repom não devolveu roteiro e percurso (em homologação a rota precisa de aprovação do analista).')
+  return { status: 200, corpo: { ok: true, roteiro, percurso, filial, ambiente: deps.ambiente } }
+}
+
 export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps: DepsFluxo): Promise<SaidaFluxo> {
+  if (e.acao === 'rota') return rotaDoContrato(e, frete, deps)
   const api = decidirApi(deps.apiLiberada)
   if (!api.permitido) return recusa(api.status, api.erro)
   const limitar = async () => {
@@ -213,7 +288,6 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
     const k = String(e.chave ?? '')
     if (e.acao === 'validar') {
       if (e.recurso === 'veiculo') return resp(await frete.validarVeiculo(k))
-      if (e.recurso === 'veiculo_tag') return resp(await frete.validarVeiculoPorTag(k))
       if (e.recurso === 'documento') return resp(await frete.validarDocumentoPrestador(k))
       if (e.recurso === 'cartao') return resp(await frete.validarCartao(k, String(e.dados?.documento ?? '')))
       return recusa(400, 'Recurso de validação desconhecido.')
@@ -306,7 +380,7 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
       async enviar() {
         const r =
           e.acao === 'autorizar_pagamento'
-            ? await frete.autorizarPagamento([{ shippingId: Number(contrato.codigo_contrato), identifier: contrato.chave_externa, branch: Number(d.branch ?? 1), branchCode: String(d.branchCode ?? ''), dataPagamento: String(d.dataPagamento ?? '') }])
+            ? await frete.autorizarPagamento([{ shippingId: Number(contrato.codigo_contrato), identifier: contrato.chave_externa, branch: Number(d.branch), ...(d.branchCode ? { branchCode: String(d.branchCode) } : {}), dataPagamento: String(d.dataPagamento ?? '') }])
             : await frete.quitarViagem({ branchCode: String(d.branchCode ?? ''), shippingId: contrato.codigo_contrato!, pesoDescarregado: d.pesoDescarregado != null ? Number(d.pesoDescarregado) : undefined, documentos: (Array.isArray(d.documentos) ? d.documentos : []) as never })
         return r.ok ? { ok: true, patch: {} } : { ok: false, erro: r.erro, incerto: r.incerto }
       },

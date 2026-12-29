@@ -6,6 +6,7 @@ const PADRAO = 'Não consegui concluir agora. Tente de novo em instantes; se rep
 
 const REGRAS: [RegExp, string][] = [
   [/failed to fetch|networkerror|load failed|fetcherror|network request failed/i, 'Sem conexão com o servidor. Confira a internet e tente de novo.'],
+  [/\b50[0234]\b|service unavailable|unavailable|overloaded|resource_exhausted|quota/i, 'O serviço de leitura/servidor está indisponível no momento. Nada foi perdido: tente de novo em alguns minutos.'],
   [/relay ?error|functionsrelay/i, 'O servidor está indisponível no momento. Tente de novo em instantes.'],
   [/non-2xx|functionshttperror|edge function returned/i, 'O servidor recusou o pedido. Tente de novo; se repetir, avise o suporte.'],
   [/jwt expired|invalid jwt|jwt malformed|not authenticated|auth session missing/i, 'Sua sessão expirou. Entre de novo no sistema.'],
@@ -28,6 +29,9 @@ function textoDe(e: unknown): string {
   return ''
 }
 
+/** Resposta crua de servidor no meio do texto (ex.: `financeiro-ia 400: {"error":{"code":...}}`). Isso nunca vai para a tela. */
+export const temJsonCru = (t: string): boolean => /^\s*[{[]|[{[]\s*"[^"]{1,40}"\s*:|<(!doctype|html)\b/i.test(t)
+
 export function mensagemClara(e: unknown, padrao = PADRAO): string {
   const bruto = textoDe(e)
     // Prefixos do robô da efrete que não ajudam o gestor.
@@ -36,5 +40,5 @@ export function mensagemClara(e: unknown, padrao = PADRAO): string {
     .trim()
   if (!bruto || /^(undefined|null|\[object object\]|erro desconhecido)\.?$/i.test(bruto)) return padrao
   for (const [re, texto] of REGRAS) if (re.test(bruto)) return texto
-  return bruto
+  return temJsonCru(bruto) ? 'O servidor devolveu um erro. Tente de novo em instantes; se repetir, avise o suporte.' : bruto
 }

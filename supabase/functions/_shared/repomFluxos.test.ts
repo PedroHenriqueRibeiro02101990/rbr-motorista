@@ -242,7 +242,7 @@ test('sanitizarPayload: sem nome, documento, placa, cartão, token ou senha; man
 // ---------- frete ----------
 const contrato: Omit<PedidoContratoFrete, 'identifier'> = {
   hiredNationalId: '16545346091', operationIdentifier: '1', cardNumber: 0, routeTraceCode: 4, routeRouteCode: 123997, issueDate: '2026-11-12T12:00:00Z', totalFreightValue: 1500, totalLoadWeight: 20000, totalLoadValue: 40000,
-  advanceMoneyValue: 300, branchCode: '1', ncm: '1005', anttCodeType: 1, vpr: { issue: false, oneWay: true, suspendedAxles: 0, returnSuspendedAxles: 0 }, entrega: { esperadaEm: '2026-11-15T12:00:00Z', tipoLocal: 'Branch' },
+  advanceMoneyValue: 300, branchCode: '1', ncm: '1005', anttCodeType: 1, entrega: { esperadaEm: '2026-11-15T12:00:00Z', tipoLocal: 'Branch' },
   motoristas: [{ cpf: '16545346091', principal: true }], documentos: [{ tipo: 'CTE', serie: '1', numero: '660', chave: '51220706315338003134550010000660901237179782', branchCode: '1' }], placas: ['LXL6808'],
   destinatario: { documento: '06315338003134', nome: 'Destinatario Teste', tipo: 'Company' },
 }
@@ -384,4 +384,54 @@ test('frete: verificar_token e diagnosticar_token respeitam a trava e o limite d
   assert.equal(d.status, 200)
   assert.equal(JSON.stringify([v, d]).includes('SEGREDO_TOKEN_XYZ'), false)
   assert.equal(JSON.stringify([v, d]).includes('SENHA_9520_SECRETA'), false)
+})
+
+// ---------- rota automática (roteiro/percurso do vale e do contrato) ----------
+const vprStub = (o: { achada?: { codigoRoteiro: string; codigoPercurso: string } | null; nova?: { codigoRoteiroRepom: string; codigoPercursoRepom: string } }, chamadas: string[] = []) =>
+  ({
+    ambiente: 'prd',
+    async consultarRota() { chamadas.push('consultar'); return { ok: true, http: 200, dados: o.achada ?? null, bruto: null } },
+    async criarRota() { chamadas.push('criar'); return { ok: true, http: 200, dados: { ...o.nova!, distanciaKm: 10 }, bruto: null } },
+  }) as never
+
+test('rota do vale: trava de roteirização desligada recusa sem chamar a Repom', async () => {
+  const { repo } = repoMemoria()
+  const ch: string[] = []
+  const r = await fluxoVpo({ acao: 'rota', ibge_origem: '3550308', ibge_destino: '3509502' }, vprStub({}, ch), deps(repo, { apiLiberada: false, roteirizacaoLiberada: false }))
+  assert.equal(r.status, 503)
+  assert.deepEqual(ch, [])
+})
+
+test('rota do vale: usa a rota que a cotação já cadastrou, mesmo com a API de emissão desligada', async () => {
+  const { repo } = repoMemoria()
+  const ch: string[] = []
+  const r = await fluxoVpo({ acao: 'rota', ibge_origem: '3550308', ibge_destino: '3509502' }, vprStub({ achada: { codigoRoteiro: '148993', codigoPercurso: '4' } }, ch), deps(repo, { apiLiberada: false, roteirizacaoLiberada: true }))
+  assert.equal(r.status, 200)
+  assert.deepEqual([r.corpo.roteiro, r.corpo.percurso, r.corpo.origem], [148993, 4, 'ja_cadastrada'])
+  assert.deepEqual(ch, ['consultar'])
+})
+
+test('rota do vale: se não existe, cadastra e devolve os códigos', async () => {
+  const { repo } = repoMemoria()
+  const ch: string[] = []
+  const r = await fluxoVpo({ acao: 'rota', ibge_origem: '3550308', ibge_destino: '3509502' }, vprStub({ nova: { codigoRoteiroRepom: '10', codigoPercursoRepom: '2' } }, ch), deps(repo, { roteirizacaoLiberada: true }))
+  assert.deepEqual([r.corpo.roteiro, r.corpo.percurso], [10, 2])
+  assert.deepEqual(ch, ['consultar', 'criar'])
+})
+
+test('rota do vale: sem IBGE na cotação diz exatamente o que falta', async () => {
+  const { repo } = repoMemoria()
+  const r = await fluxoVpo({ acao: 'rota' }, vprStub({}), deps(repo, { roteirizacaoLiberada: true }))
+  assert.equal(r.status, 422)
+  assert.match(String(r.corpo.erro), /IBGE/)
+})
+
+test('rota do contrato: sem filial no Vault recusa e diz qual segredo falta; com filial devolve roteiro, percurso e filial', async () => {
+  const { repo } = repoMemoria()
+  const frete = { async rotaAutomatica(p: { filial: string }) { return { ok: true, http: 200, dados: { Status: 1, RouteCode: '666', TraceCodeRepom: '555', filial: p.filial } } } } as never
+  const sem = await fluxoFrete({ acao: 'rota', ibge_origem: '3550308', ibge_destino: '3509502' }, frete, deps(repo, { roteirizacaoLiberada: true, filial: null }))
+  assert.equal(sem.status, 422)
+  assert.match(String(sem.corpo.erro), /REPOM_FRETE_FILIAL/)
+  const com = await fluxoFrete({ acao: 'rota', ibge_origem: '3550308', ibge_destino: '3509502' }, frete, deps(repo, { roteirizacaoLiberada: true, filial: '1' }))
+  assert.deepEqual([com.corpo.roteiro, com.corpo.percurso, com.corpo.filial], [666, 555, '1'])
 })

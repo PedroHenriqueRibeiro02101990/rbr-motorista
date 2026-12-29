@@ -45,6 +45,20 @@ export function mascararDoc(v: string | null | undefined): string {
   return v ?? ''
 }
 
+// Em listas: CPF (dado pessoal) sai mascarado; CNPJ (público) sai formatado inteiro. O número completo fica só na ficha.
+export function docEmLista(v: string | null | undefined): string {
+  const d = normalizarDoc(v)
+  return d.length === 11 ? mascararDoc(d) : formatarDoc(v)
+}
+
+// Conta bancária em tela de consulta: só os 4 últimos dígitos.
+export function mascararConta(v: string | null | undefined): string {
+  const t = (v ?? '').trim()
+  if (!t) return ''
+  const d = t.replace(/\D/g, '')
+  return d.length <= 4 ? t : `••••${d.slice(-4)}`
+}
+
 export function mascaraDocDigitando(v: string, tipo: 'PF' | 'PJ'): string {
   const d = normalizarDoc(v).slice(0, tipo === 'PF' ? 11 : 14)
   if (tipo === 'PF') {

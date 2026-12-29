@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 
 // Link do motorista (/v/<código>): página pública da viagem, sem senha e sem app.
-// Um botão grande por vez: "Cheguei para carregar" → "Estou aqui" (repetível) → "Tirar foto do canhoto".
-// Fixos embaixo: "Documentos da viagem" e "Deu problema". Nunca mostra valor de frete.
-// Tudo passa pela função link-motorista; a página nunca lê o banco direto. Visual aprovado em 02/12/2026.
+// Vai no WhatsApp assim que ele é alocado, antes de carregar. Um botão grande por tela, sem digitar nada:
+// cheguei para carregar → foto carregado → (espera os documentos) → cheguei no cliente → foto do baú vazio → foto do canhoto.
+// Cada toque muda o status da viagem no TMS. Fixos embaixo: "Documentos" e "Deu problema". Nunca mostra valor de frete.
+// Tudo passa pela função link-motorista; a página nunca lê o banco direto.
 
 type Viagem = {
   operacao: string
@@ -16,7 +17,17 @@ type Viagem = {
   entrega: string | null
   placa: string | null
 }
-type Passos = { cheguei_em: string | null; estou_aqui_em: string | null; canhoto_em: string | null }
+type Passos = {
+  cheguei_em: string | null
+  carregado_em?: string | null
+  estou_aqui_em: string | null
+  chegou_cliente_em?: string | null
+  descarregado_em?: string | null
+  canhoto_em: string | null
+}
+type Passo = 'cheguei' | 'carregado' | 'esperar' | 'estrada' | 'vazio' | 'canhoto' | 'pronto'
+type Foto = 'carregado' | 'descarregado' | 'canhoto'
+type Toque = 'cheguei' | 'carregado' | 'estou_aqui' | 'chegou_cliente' | 'descarregado'
 type Doc = { tipo: string; rotulo: string; url: string }
 type Resp = {
   ok: boolean
@@ -25,7 +36,7 @@ type Resp = {
   motivo?: string
   viagem?: Viagem
   passos?: Passos
-  passo_atual?: 'cheguei' | 'estou_aqui' | 'pronto'
+  passo_atual?: Passo
   documentos?: Doc[]
   aviso?: string
 }
@@ -162,7 +173,7 @@ const I = {
 }
 
 const CSS = `
-.lm{--navy:#0B2A4A;--gold:#D4A72C;--bg:#F6F7F9;--card:#fff;--ink:#0B1B2C;--mut:#5E6B7A;--line:#E6E9EE;--ok:#12814A;--red:#C42B1C;color-scheme:light;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100dvh}
+.lm{--navy:#1f2430;--gold:#D4A72C;--bg:#F6F7F9;--card:#fff;--ink:#1f2430;--mut:#5b6472;--line:#E6E8EC;--ok:#12814A;--red:#C42B1C;color-scheme:light;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;min-height:100dvh}
 .lm *{box-sizing:border-box;min-width:0}
 .lm .app{max-width:440px;margin:0 auto;min-height:100dvh;display:flex;flex-direction:column}
 .lm .top{background:#fff;border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top,0px) + 18px) 18px 22px}
@@ -174,24 +185,26 @@ const CSS = `
 .lm .carga strong{display:block;color:var(--navy);font-size:17px}
 .lm .hi{margin:12px 0 2px;font-size:15px;color:var(--mut)}
 .lm .route{display:grid;grid-template-columns:auto 1fr;column-gap:12px;margin-top:10px}
-.lm .dot{width:12px;height:12px;border-radius:50%;border:3px solid var(--gold);margin-top:6px}
-.lm .dot.f{background:var(--gold)}
-.lm .bar{width:3px;background:repeating-linear-gradient(var(--gold) 0 5px,transparent 5px 9px);margin:2px auto;min-height:18px}
+.lm .dot{width:12px;height:12px;border-radius:50%;border:3px solid var(--ac);margin-top:6px}
+.lm .dot.f{background:var(--ac)}
+.lm .bar{width:3px;background:repeating-linear-gradient(var(--ac) 0 5px,transparent 5px 9px);margin:2px auto;min-height:18px}
 .lm .route p{margin:0;font-size:17px;font-weight:700;line-height:1.25}
 .lm .route small{display:block;font-weight:400;font-size:13px;color:var(--mut);margin-top:2px}
 .lm .facts{display:flex;flex-wrap:wrap;gap:6px;margin-top:12px;font-size:13px;color:var(--mut)}
 .lm .facts span{background:var(--bg);border-radius:999px;padding:4px 10px}
 .lm .facts b{color:var(--ink);font-weight:600}
 .lm main{flex:1;padding:14px 16px 12px;display:flex;flex-direction:column;gap:14px}
-.lm .steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.lm .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.lm .soft{appearance:none;border:0;background:transparent;width:100%;margin-top:8px;min-height:48px;color:var(--mut);font:600 15px/1.3 inherit;font-family:inherit;text-decoration:underline;cursor:pointer}
+.lm .card.wait{border-color:#f0d9a8;background:#fffaf0}
 .lm .st{font-size:12.5px;line-height:1.25;color:var(--mut);padding-top:9px;border-top:4px solid var(--line)}
 .lm .st.done{border-color:var(--ok);color:var(--ink)}
-.lm .st.now{border-color:var(--gold);color:var(--ink);font-weight:700}
+.lm .st.now{border-color:var(--ac);color:var(--ink);font-weight:700}
 .lm .st i{font-style:normal;display:block;font-size:12px;color:var(--ok);font-weight:600}
-.lm .card{background:var(--card);border:1px solid var(--line);box-shadow:0 1px 2px rgba(11,42,74,.04),0 8px 24px rgba(11,42,74,.06);border-radius:20px;padding:18px 16px}
+.lm .card{background:var(--card);border:1px solid var(--line);box-shadow:0 1px 2px rgba(31,36,48,.04),0 8px 24px rgba(31,36,48,.06);border-radius:20px;padding:18px 16px}
 .lm .card h1{margin:0;font-size:24px;line-height:1.1;letter-spacing:-.02em;font-weight:800}
 .lm .card p{margin:8px 0 0;color:var(--mut);font-size:15.5px}
-.lm .big{appearance:none;border:0;width:100%;margin-top:16px;min-height:88px;border-radius:16px;background:var(--gold);color:var(--navy);font-weight:800;font-size:22px;line-height:1.15;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:14px;padding:16px;box-shadow:0 6px 16px rgba(212,167,44,.35);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.lm .big{appearance:none;border:0;width:100%;margin-top:16px;min-height:88px;border-radius:16px;background:var(--ac);color:#fff;font-weight:800;font-size:22px;line-height:1.15;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:14px;padding:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .lm .big:active{transform:scale(.98)}
 .lm .big:disabled{opacity:.6}
 .lm .note{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--mut);margin-top:14px}
@@ -223,7 +236,9 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
   const [dados, setDados] = useState<Resp | null>(null)
   const [fatal, setFatal] = useState<string | null>(null)
   const [passos, setPassos] = useState<Passos>({ cheguei_em: null, estou_aqui_em: null, canhoto_em: null })
-  const [noCanhoto, setNoCanhoto] = useState(false)
+  const [passo, setPasso] = useState<Passo>('cheguei')
+  const [docs, setDocs] = useState<Doc[]>([])
+  const [pendente, setPendente] = useState<{ etapa: Foto; b64: string } | null>(null) // foto que não subiu: reenvia sem tirar de novo
   const [enviando, setEnviando] = useState(false)
   const [erro, setErro] = useState<string | null>(null)
   const [okMsg, setOkMsg] = useState<string | null>(null)
@@ -232,6 +247,13 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
   const [sheet, setSheet] = useState<'docs' | 'prob' | 'outro' | null>(null)
   const [textoOutro, setTextoOutro] = useState('')
   const inputFoto = useRef<HTMLInputElement>(null)
+
+  // A resposta da função manda no passo; a página nunca adivinha.
+  const aplicar = useCallback((r: Resp) => {
+    if (r.passos) setPassos(r.passos)
+    if (r.passo_atual) setPasso(r.passo_atual)
+    if (r.documentos) setDocs(r.documentos)
+  }, [])
 
   useEffect(() => {
     document.title = 'Sua viagem · RBR Cargo'
@@ -243,7 +265,7 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
         return
       }
       setDados(r)
-      if (r.passos) setPassos(r.passos)
+      aplicar(r)
       // Hora de abertura já foi contada no "ver". Agora tenta mandar onde ele está (se ele deixar).
       const loc = await pegarLocal()
       if (vivo && loc) void chamar({ acao: 'local', codigo, ...loc })
@@ -251,45 +273,79 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
     return () => {
       vivo = false
     }
-  }, [codigo])
+  }, [codigo, aplicar])
+
+  // Esperando os documentos: a página pergunta sozinha e libera quando saírem. Voltou para a página, pergunta também.
+  useEffect(() => {
+    if (!dados || passo === 'pronto') return
+    const ver = () => { if (document.visibilityState === 'visible') void chamar({ acao: 'estado', codigo }).then((r) => { if (r.ok) aplicar(r) }) }
+    const t = passo === 'esperar' ? setInterval(ver, 60_000) : undefined
+    document.addEventListener('visibilitychange', ver)
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', ver) }
+  }, [dados, passo, codigo, aplicar])
 
   const marcar = useCallback(
-    async (passo: 'cheguei' | 'estou_aqui') => {
+    async (toque: Toque) => {
       if (enviando) return
       setEnviando(true)
       setErro(null)
       setOkMsg(null)
       const loc = await pegarLocal(6000)
-      const r = await chamar({ acao: 'marcar', codigo, passo, ...(loc ?? {}) })
+      const r = await chamar({ acao: 'marcar', codigo, passo: toque, ...(loc ?? {}) })
       setEnviando(false)
       if (r.ok && r.passos) {
-        setPassos(r.passos)
-        if (passo === 'estou_aqui') setOkMsg(`Posição enviada às ${hora(r.passos.estou_aqui_em)}.`)
+        aplicar(r)
+        setPendente(null)
+        if (toque === 'estou_aqui') setOkMsg(`Posição enviada às ${hora(r.passos.estou_aqui_em)}.`)
+        window.scrollTo(0, 0)
       } else setErro(r.mensagem ?? r.erro ?? 'Não consegui enviar. Tente de novo.')
     },
-    [codigo, enviando],
+    [codigo, enviando, aplicar],
   )
 
-  async function enviarFoto(file: File) {
+  async function enviarFoto(etapa: Foto, b64: string) {
     setEnviando(true)
     setErro(null)
+    setOkMsg(null)
+    const loc = await pegarLocal(5000)
+    const r = await chamar({ acao: etapa === 'canhoto' ? 'canhoto' : 'foto', etapa, codigo, foto: b64, ...(loc ?? {}) })
+    setEnviando(false)
+    if (r.ok) {
+      setPendente(null)
+      aplicar(r)
+      if (r.aviso) setOkMsg(r.aviso)
+      else setFoto(b64)
+      window.scrollTo(0, 0)
+    } else {
+      setPendente({ etapa, b64 })
+      setErro(r.mensagem ?? r.erro ?? 'A foto não subiu. Ela está guardada aqui: toque para enviar de novo.')
+    }
+  }
+
+  async function lerFoto(etapa: Foto, file: File) {
+    setEnviando(true)
     try {
-      const [b64, loc] = await Promise.all([reduzirFoto(file), pegarLocal(5000)])
-      const r = await chamar({ acao: 'canhoto', codigo, foto: b64, ...(loc ?? {}) })
-      if (r.ok && r.passo_atual && r.passo_atual !== 'pronto') {
-        // Foto chegou antes da liberação da viagem: a RBR confere, o passo não muda.
-        setOkMsg(r.aviso ?? 'A RBR vai conferir a foto.')
-      } else if (r.ok) {
-        setFoto(b64)
-        setPassos((p) => ({ ...p, canhoto_em: new Date().toISOString() }))
-        window.scrollTo(0, 0)
-      } else setErro(r.mensagem ?? r.erro ?? 'Não consegui enviar a foto. Tente de novo.')
+      await enviarFoto(etapa, await reduzirFoto(file))
     } catch {
       setErro('Não consegui ler a foto. Tire de novo.')
     } finally {
       setEnviando(false)
       if (inputFoto.current) inputFoto.current.value = ''
     }
+  }
+
+  // O canhoto já está na RBR. Aqui é só para quem também quer mandar a foto na conversa do WhatsApp.
+  async function mandarNoWhatsApp() {
+    const texto = `Canhoto da carga ${dados?.viagem?.operacao ?? ''}. Entrega feita.`
+    try {
+      if (foto && navigator.canShare) {
+        const arq = new File([await (await fetch(foto)).blob()], 'canhoto.jpg', { type: 'image/jpeg' })
+        if (navigator.canShare({ files: [arq] })) return await navigator.share({ files: [arq], text: texto })
+      }
+    } catch (e) {
+      if ((e as Error)?.name === 'AbortError') return
+    }
+    window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank')
   }
 
   async function avisar(motivo: string, texto = '') {
@@ -324,11 +380,21 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
   }
 
   const v = dados.viagem
-  const docs = dados.documentos ?? []
-  const pronto = !!passos.canhoto_em
-  const etapa = pronto ? 3 : !passos.cheguei_em ? 0 : noCanhoto ? 2 : 1
-  const nomes = ['Cheguei para carregar', 'Estou aqui', 'Foto do canhoto']
-  const horas = [passos.cheguei_em, passos.estou_aqui_em, passos.canhoto_em]
+  const etapa = { cheguei: 0, carregado: 0, esperar: 1, estrada: 1, vazio: 2, canhoto: 3, pronto: 4 }[passo]
+  const nomes = ['Coleta', 'Estrada', 'Entrega', 'Canhoto']
+  const horas = [passos.carregado_em, passos.chegou_cliente_em, passos.descarregado_em, passos.canhoto_em]
+  const fotoDoPasso: Foto = passo === 'carregado' ? 'carregado' : passo === 'vazio' ? 'descarregado' : 'canhoto'
+  const guardada = pendente?.etapa === fotoDoPasso ? pendente : null
+  const botaoFoto = (texto: string) => (
+    <>
+      <button type="button" className="big" disabled={enviando} onClick={() => (guardada ? void enviarFoto(guardada.etapa, guardada.b64) : inputFoto.current?.click())}>
+        {I.cam}
+        <span>{enviando ? 'Enviando a foto…' : guardada ? 'Enviar a foto de novo' : texto}</span>
+      </button>
+      {guardada && !enviando && <button type="button" className="soft" onClick={() => { setPendente(null); setErro(null) }}>Tirar outra foto</button>}
+      <input ref={inputFoto} type="file" accept="image/*" capture="environment" onChange={(e) => { const f = e.target.files?.[0]; if (f) void lerFoto(fotoDoPasso, f) }} />
+    </>
+  )
   const pesoTxt = peso(v.peso_kg)
 
   return (
@@ -375,13 +441,13 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
           <div className="steps">
             {nomes.map((n, k) => (
               <div key={n} className={`st ${k < etapa ? 'done' : k === etapa ? 'now' : ''}`}>
-                {k < etapa && horas[k] && <i>✓ {hora(horas[k])}</i>}
+                {k < etapa && <i>✓ {hora(horas[k] ?? null)}</i>}
                 {n}
               </div>
             ))}
           </div>
 
-          {okMsg && etapa < 3 && (
+          {okMsg && passo !== 'pronto' && (
             <div className="okmsg" role="status">
               {I.ok()}
               <span>{okMsg}</span>
@@ -394,68 +460,70 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
             </div>
           )}
 
-          {etapa === 0 && (
+          {passo === 'cheguei' && (
             <section className="card">
-              <h1>Chegou no local de coleta?</h1>
-              <p>Toque quando estiver na portaria{v.coleta ? `, em ${v.coleta}` : ''}. A gente avisa o cliente na hora.</p>
+              <h1>Chegou para carregar?</h1>
+              <p>Toque quando estiver na portaria{v.coleta ? `, em ${v.coleta}` : ''}.</p>
               <button type="button" className="big" disabled={enviando} onClick={() => void marcar('cheguei')}>
                 {I.pin}
                 <span>{enviando ? 'Enviando…' : 'Cheguei para carregar'}</span>
               </button>
               <div className="note">
                 {I.info}
-                <span>Junto com o toque vai a sua localização deste momento. Não fica rastreando depois.</span>
+                <span>Vai junto a sua localização deste momento. Não fica rastreando depois.</span>
               </div>
             </section>
           )}
 
-          {etapa === 1 && (
+          {passo === 'carregado' && (
             <section className="card">
-              <h1>Boa viagem. Vai avisando por aqui.</h1>
-              <p>Quando parar para abastecer, comer ou dormir, toque no botão. Isso manda onde você está e evita ligação.</p>
-              <button type="button" className="big" disabled={enviando} onClick={() => void marcar('estou_aqui')}>
+              <h1>Terminou de carregar?</h1>
+              <p>Tire uma foto da carga dentro do caminhão.</p>
+              {botaoFoto('Foto carregado')}
+              <button type="button" className="soft" disabled={enviando} onClick={() => void marcar('carregado')}>Já carreguei, mas aqui não pode tirar foto</button>
+            </section>
+          )}
+
+          {passo === 'esperar' && (
+            <section className="card wait">
+              <h1>Espere aí. Os documentos estão saindo.</h1>
+              <p>Ainda não pode sair com a carga. A RBR já sabe que você carregou. Esta tela muda sozinha quando estiver tudo certo.</p>
+            </section>
+          )}
+
+          {passo === 'estrada' && (
+            <section className="card">
+              <h1>Pode seguir. Boa viagem!</h1>
+              <p>Quando chegar para entregar{v.entrega ? `, em ${v.entrega}` : ''}, toque aqui.</p>
+              <button type="button" className="big" disabled={enviando} onClick={() => void marcar('chegou_cliente')}>
+                {I.pin}
+                <span>{enviando ? 'Enviando…' : 'Cheguei no cliente'}</span>
+              </button>
+              <button type="button" className="row" style={{ justifyContent: 'center', marginTop: 12 }} disabled={enviando} onClick={() => void marcar('estou_aqui')}>
                 {I.truck}
-                <span>{enviando ? 'Enviando…' : 'Estou aqui'}</span>
+                Parei na estrada: avisar onde estou
               </button>
-              <button type="button" className="row" style={{ justifyContent: 'center', marginTop: 12 }} onClick={() => { setOkMsg(null); setNoCanhoto(true) }}>
-                Já entreguei a carga
-              </button>
-              <div className="note">
-                {I.info}
-                <span>Pode tocar quantas vezes quiser. Depois de entregar, toque em "Já entreguei a carga" para mandar a foto do canhoto.</span>
-              </div>
             </section>
           )}
 
-          {etapa === 2 && (
+          {passo === 'vazio' && (
             <section className="card">
-              <h1>Entregou? Falta só a foto do canhoto.</h1>
-              <p>Fotografe o canhoto assinado pelo recebedor, inteiro e com boa luz. É com essa foto que a viagem fecha e o seu saldo é liberado.</p>
-              <button type="button" className="big" disabled={enviando} onClick={() => inputFoto.current?.click()}>
-                {I.cam}
-                <span>{enviando ? 'Enviando a foto…' : 'Tirar foto do canhoto'}</span>
-              </button>
-              <button type="button" className="row" style={{ justifyContent: 'center', marginTop: 12 }} onClick={() => setNoCanhoto(false)}>
-                Ainda não entreguei
-              </button>
-              <div className="note">
-                {I.info}
-                <span>Dica: apoie o canhoto numa superfície lisa e enquadre as quatro pontas.</span>
-              </div>
-              <input
-                ref={inputFoto}
-                type="file"
-                accept="image/*"
-                capture="environment"
-                onChange={(e) => {
-                  const f = e.target.files?.[0]
-                  if (f) void enviarFoto(f)
-                }}
-              />
+              <h1>Terminou de descarregar?</h1>
+              <p>Tire uma foto do caminhão vazio.</p>
+              {botaoFoto('Foto vazio')}
+              <button type="button" className="soft" disabled={enviando} onClick={() => void marcar('descarregado')}>Já descarreguei, mas aqui não pode tirar foto</button>
             </section>
           )}
 
-          {etapa === 3 && (
+          {passo === 'canhoto' && (
+            <section className="card">
+              <h1>Falta só o canhoto.</h1>
+              <p>Foto do canhoto assinado, inteiro e com boa luz. É ela que fecha a viagem.</p>
+              {botaoFoto('Foto do canhoto')}
+            </section>
+          )}
+
+          {passo === 'pronto' && (
             <section className="card end">
               <div className="seal">{I.ok(44)}</div>
               <h1>Viagem concluída</h1>
@@ -468,6 +536,9 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
                   <img alt="Foto do canhoto enviada" src={foto} />
                 </div>
               )}
+              <button type="button" className="row" style={{ justifyContent: 'center', marginTop: 14 }} onClick={() => void mandarNoWhatsApp()}>
+                Mandar também no WhatsApp
+              </button>
               {fechado ? (
                 <div className="okmsg" style={{ marginTop: 16, justifyContent: 'center' }}>
                   {I.ok()}
@@ -497,7 +568,7 @@ export default function LinkMotorista({ codigo }: { codigo: string }) {
         <div className="fixed">
           <button type="button" className="sec doc" onClick={() => setSheet('docs')}>
             {I.doc}
-            Documentos da viagem
+            Documentos{docs.length ? ` (${docs.length})` : ''}
           </button>
           <button type="button" className="sec prob" onClick={() => { setErro(null); setSheet('prob') }}>
             {I.alerta}

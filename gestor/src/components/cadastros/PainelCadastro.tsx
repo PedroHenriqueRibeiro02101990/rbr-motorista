@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database } from '@rbr/shared/database.types'
@@ -113,7 +114,7 @@ export default function PainelCadastro({ pessoaId, onMudou, aninhado = false }: 
   }, [carregar])
 
   async function depois(texto: string) {
-    setMsg({ tipo: 'ok', texto })
+    mostrarToast(texto) // fora do painel: a lista recarrega e o painel remonta, a mensagem de dentro sumia
     await carregar()
     onMudou?.()
   }

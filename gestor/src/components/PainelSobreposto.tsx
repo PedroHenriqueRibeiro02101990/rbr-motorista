@@ -25,7 +25,7 @@ export function PainelSobreposto({
   // Linhas extras do cabeçalho (resumo, navegação). O cabeçalho rola junto com o painel (não é fixo).
   fixo?: ReactNode
   cartaoProps?: HTMLAttributes<HTMLDivElement>
-  // Modo página (visual aprovado da Cotação): ocupa a área ao lado do menu, sem fundo escuro nem desfoque. O conteúdo e o fechamento são os mesmos.
+  // Modo página (visual aprovado da Cotação): ocupa a tela toda, sem fundo escuro nem desfoque. O conteúdo e o fechamento são os mesmos.
   pagina?: boolean
   children: ReactNode
 }) {
@@ -54,12 +54,14 @@ export function PainelSobreposto({
 
   return (
     <div
-      className={pagina ? 'fixed top-0 right-0 bottom-0 left-0 md:left-[220px] z-30 flex items-start justify-center overflow-y-auto px-0 pt-0 pb-0 md:px-7 md:py-6' : 'fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-0 pt-8 pb-0 md:px-3 md:py-10'}
-      style={pagina ? { background: 'var(--rbr-canvas)' } : { background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }}
+      className={pagina ? 'fixed top-0 right-0 bottom-0 left-0 z-30 flex items-start justify-center overflow-y-auto px-0 pt-0 pb-0 md:px-7 md:py-6' : 'fixed inset-0 z-40 flex items-start justify-center overflow-y-auto px-0 pt-8 pb-0 md:px-3 md:py-10'}
+      style={pagina ? { background: 'var(--rbr-canvas)' } : undefined}
     >
+      {/* O desfoque fica numa camada separada: no elemento que rola, ele prendia as janelas de confirmação ao topo do painel (abriam fora da tela). */}
+      {!pagina && <div aria-hidden className="fixed inset-0" style={{ background: 'rgba(15, 23, 42, 0.45)', backdropFilter: 'blur(6px)', WebkitBackdropFilter: 'blur(6px)' }} />}
       <div
         {...cartaoProps}
-        className={pagina ? 'w-full p-[18px] md:p-0 flex flex-col gap-4 min-h-full md:min-h-0' : 'w-full border md:rounded-[20px] p-[18px] flex flex-col gap-4 min-h-full md:min-h-0 md:my-auto'}
+        className={pagina ? 'w-full p-[18px] md:p-0 flex flex-col gap-4 min-h-full md:min-h-0' : 'relative w-full border md:rounded-[20px] p-[18px] flex flex-col gap-4 min-h-full md:min-h-0 md:my-auto'}
         style={pagina ? { background: 'var(--rbr-canvas)', maxWidth: Math.max(largura, 1180) } : {
           borderColor: 'var(--rbr-border)',
           background: 'var(--rbr-canvas)',
@@ -81,7 +83,7 @@ export function PainelSobreposto({
             type="button"
             onClick={onFechar}
             aria-label="Fechar"
-            className="w-7 h-7 rounded-lg flex items-center justify-center flex-shrink-0"
+            className="w-7 h-7 rounded-lg hidden md:flex items-center justify-center flex-shrink-0"
             style={{ background: 'var(--rbr-muted-bg)', color: 'var(--rbr-muted)' }}
           >
             <IconX width={14} height={14} />

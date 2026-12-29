@@ -1,10 +1,10 @@
 /* Gerado a partir de docs/central/preview-painel-central-v8-2026-11-23.html. Tudo sob .ctr para nao vazar para o resto do gestor. */
 .ctr{
 
-  --bg:#EEF0F8;--surface:#FFFFFF;--surface2:#F5F6FB;--surface3:#E8EBF5;
-  --ink:#12173D;--mut:#545E88;--faint:#8790B4;--line:#DDE1EF;--line2:#C5CCE2;
-  --navy:#1E2761;--navyd:#12173D;--gold:#B8863B;--goldt:#8A6020;--goldbg:#F7EEDB;
-  --btn:#1E2761;--btnink:#FFFFFF;--btn2:#2B3790;
+  --bg:#F7F8FA;--surface:#FFFFFF;--surface2:#F7F8FA;--surface3:#F0F2F5;
+  --ink:var(--tinta);--mut:var(--mudo);--faint:#8A91A0;--line:var(--linha);--line2:#D5D9E0;
+  --navy:var(--ac);--navyd:var(--tinta);--gold:#D9912B;--goldt:#8A5A10;--goldbg:#FDF4E3;
+  --btn:var(--ac);--btnink:#FFFFFF;--btn2:var(--ac-texto);
   --ice:#2B58C9;--icebg:#EAF0FD;--ok:#16774B;--okbg:#E4F3EA;--warn:#8F5F0A;--warnbg:#FBF1DD;--bad:#B3342A;--badbg:#FBE9E7;
   --term:#0B0F2C;--termink:#C9D3F5;--termdim:#7480B0;
   --mono:ui-monospace,"Cascadia Code",Consolas,monospace;--sans:"Segoe UI",system-ui,-apple-system,sans-serif;

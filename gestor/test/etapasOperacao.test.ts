@@ -4,7 +4,7 @@
 
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { etapasDaOperacao, etapasNaoSeAplicam, pendenciasLiberacao, proximoPasso } from '../src/lib/etapasOperacao.ts'
+import { etapasDaOperacao, etapasNaoSeAplicam, faltasParaLiberar, pendenciasLiberacao, proximoPasso } from '../src/lib/etapasOperacao.ts'
 import type { DetalheOperacao } from '../src/lib/operacaoDetalhe'
 
 type DocParcial = { tipo: string; status: string; exigido: boolean; dispensa_motivo?: string | null; conferencia_status?: string; referencia?: string | null; chave_acesso?: string | null; numero_documento?: string | null; arquivo_path?: string | null; ambiente?: string | null }
@@ -168,4 +168,26 @@ test('CIOT cancelado não conta como CIOT feito na linha do tempo', () => {
   assert.equal(ciotEmitido?.estado, 'concluida')
   const cancelado = { ...base, ciotVpo: { ...base.ciotVpo!, ciot_status: 'cancelado' } } as DetalheOperacao
   assert.notEqual(etapasDaOperacao(cancelado).find((e) => e.id === 'ciot')?.estado, 'concluida')
+})
+
+test('lista "o que falta para liberar": mesma conta da trava, com o cartão de cada item', () => {
+  const d = op({ condicao: false, alocado: false, docs: [
+    { tipo: 'cte', status: 'pendente', exigido: true },
+    { tipo: 'ciot', status: 'pendente', exigido: true, numero_documento: '123' },
+    { tipo: 'mdfe', status: 'emitido', exigido: true },
+  ] })
+  const f = faltasParaLiberar(d)
+  assert.deepEqual(f.map((x) => [x.texto, x.etapa, x.bloqueia]), [
+    ['Alocar motorista e veículo', 'motorista', true],
+    ['Condição de pagamento do motorista', 'pagamento', false],
+    ['CT-e', 'documento', true],
+    ['Conferir CIOT', 'ciot', false],
+  ])
+  const p = pendenciasLiberacao(d)
+  assert.equal(f.filter((x) => x.bloqueia).length, p.bloqueiam.length)
+  assert.equal(f.filter((x) => !x.bloqueia).length, p.ressalvaveis.length)
+})
+
+test('nada falta quando tudo está cumprido', () => {
+  assert.deepEqual(faltasParaLiberar(op({ docs: [{ tipo: 'cte', status: 'emitido', exigido: true }] })), [])
 })

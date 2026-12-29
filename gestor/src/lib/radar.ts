@@ -192,24 +192,6 @@ export function podeAprovarMensagem(o: { validacao: string | null | undefined; b
 }
 export const aprovarLote = <T extends { risco: RiscoEnvio['nivel']; aprovavel: boolean }>(lista: readonly T[]) => lista.filter((x) => x.risco === 'baixo' && x.aprovavel)
 
-// ---- envio manual da Caixa (R7) ------------------------------------------------------------------------
-export type DecisaoEnvioManual =
-  | { acao: 'salvar_rascunho'; motivo: string }
-  | { acao: 'enviar'; destinatarios: string[]; assunto: string; teste: boolean }
-  | { acao: 'recusar'; motivo: string }
-/** Obedece ENVIO_LIBERADO (desligado = salva rascunho) e MODO_TESTE (em teste vai só para os destinos de teste, com [TESTE] no assunto). */
-export function decidirEnvioManual(o: { envioLiberado: boolean; modoTeste: boolean; para: string[]; assunto: string; destinosTeste: string[]; bloqueados?: string[] }): DecisaoEnvioManual {
-  if (!o.para.length || o.para.some((e) => !EMAIL_SIMPLES.test(e))) return { acao: 'recusar', motivo: 'Informe um e-mail válido em Para.' }
-  if (!o.envioLiberado) return { acao: 'salvar_rascunho', motivo: 'Envio desligado nos Ajustes: salvo como rascunho.' }
-  const bloq = new Set((o.bloqueados ?? []).map((b) => b.toLowerCase()))
-  if (o.para.some((e) => bloq.has(e.toLowerCase()))) return { acao: 'recusar', motivo: 'Destinatário na lista de bloqueio.' }
-  if (o.modoTeste) {
-    if (!o.destinosTeste.length) return { acao: 'recusar', motivo: 'Modo teste ligado e nenhum destino de teste cadastrado.' }
-    return { acao: 'enviar', destinatarios: o.destinosTeste, assunto: o.assunto.startsWith('[TESTE]') ? o.assunto : `[TESTE] ${o.assunto}`, teste: true }
-  }
-  return { acao: 'enviar', destinatarios: o.para, assunto: o.assunto, teste: false }
-}
-
 // ---- jornada (R8) --------------------------------------------------------------------------------------
 export type ModoResposta = 'rascunho' | 'sozinho' | 'nunca'
 export const CLASSES_TRAVADAS: Record<string, ModoResposta> = { cotacao: 'rascunho', preco_prazo: 'rascunho', reclamacao: 'nunca', sair: 'sozinho' }

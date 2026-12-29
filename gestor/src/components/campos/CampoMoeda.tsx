@@ -1,4 +1,5 @@
 import { useState, type CSSProperties } from 'react'
+import { confirmar } from '../../lib/dialogo'
 import { formatarMoeda, TETO_MOEDA_PADRAO, centavosDeDigitos, paraNumeroBR, precisaConfirmarTeto, textoConfirmacaoTeto } from '../../../../supabase/functions/_shared/unidades-br.ts'
 
 // Regra G2: unico componente para valor em reais. Mascara de CENTAVOS: digitar 150025 mostra R$ 1.500,25; ninguem digita ponto nem virgula.
@@ -34,11 +35,11 @@ export default function CampoMoeda({ value, onChange, teto = TETO_MOEDA_PADRAO, 
     setPendente(true)
   }
 
-  function aoSair() {
+  async function aoSair() {
     if (!pendente) return
     setPendente(false)
     const n = Number(texto)
-    if (texto !== '' && precisaConfirmarTeto(n, teto) && !window.confirm(textoConfirmacaoTeto(n))) onChange({ target: { value: '' } })
+    if (texto !== '' && precisaConfirmarTeto(n, teto) && !(await confirmar(textoConfirmacaoTeto(n)))) onChange({ target: { value: '' } })
   }
 
   return (
@@ -54,7 +55,7 @@ export default function CampoMoeda({ value, onChange, teto = TETO_MOEDA_PADRAO, 
       style={style}
       aria-label={rest['aria-label']}
       onChange={(e) => aoDigitar(e.target.value)}
-      onBlur={aoSair}
+      onBlur={() => void aoSair()}
     />
   )
 }

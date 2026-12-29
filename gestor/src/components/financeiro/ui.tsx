@@ -55,7 +55,7 @@ export function Botao({
     secundario: { background: '#fff', color: 'var(--rbr-navy-dark)', border: '1px solid var(--rbr-border)' },
     perigo: { background: '#fff', color: 'var(--rbr-danger)', border: '1px solid #F3C4C4' },
     fantasma: { background: 'transparent', color: 'var(--rbr-navy)' },
-    ouro: { background: 'var(--rbr-gold)', color: '#fff' },
+    ouro: { background: 'var(--rbr-navy)', color: '#fff' },
   }
   return (
     <button

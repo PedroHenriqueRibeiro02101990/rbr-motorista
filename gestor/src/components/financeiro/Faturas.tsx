@@ -1,4 +1,6 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { confirmar, perguntar } from '../../lib/dialogo'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { lerBoleto } from '@rbr/shared/boleto'
 import {
@@ -21,6 +23,9 @@ import VencimentoBoleto, { type EscolhaVencimento } from './VencimentoBoleto'
 import { Aviso, Botao, Campo, Card, Carregando, Chips, Modal, Pill, Vazio, inputClass, inputStyle } from './ui'
 import { BaixaModal, Copiar } from './LancamentoModais'
 import { useMensagemTemporaria } from '@rbr/shared/useMensagemTemporaria'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
+import { plural } from '../../lib/plural'
 
 type Filtro = 'abertas' | 'vencidas' | 'pagas' | 'canceladas' | 'todas'
 
@@ -96,7 +101,7 @@ export default function Faturas({ apoio, versao, onMudou }: { apoio: Apoio; vers
                     <td className="p-3 font-semibold tabular-nums">{f.numero}</td>
                     <td className="p-3">
                       <div className="font-semibold truncate max-w-[240px]">{f.cliente_nome ?? '—'}</div>
-                      <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{f.qtd_lancamentos} item(ns)</div>
+                      <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{plural(f.qtd_lancamentos ?? 0, 'item', 'itens')}</div>
                     </td>
                     <td className="p-3 tabular-nums">{fmtData(f.data_vencimento)}</td>
                     <td className="p-3 text-right tabular-nums font-semibold">{brl(Number(f.valor_total))}</td>
@@ -177,6 +182,7 @@ export function NovaFaturaModal({
       })
   }, [cliente, preSelecionados])
 
+  const numeroDe = useNumerosOperacoes(itens.map((l) => l.operacao_id ?? ''))
   const escolhidos = itens.filter((l) => l.id && sel.has(l.id))
   const total = escolhidos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0)
   useEffect(() => {
@@ -235,7 +241,7 @@ export function NovaFaturaModal({
                   })
                 }
               />
-              <span className="flex-1 truncate">{l.descricao}</span>
+              <span className="flex-1 truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.descricao}</span>
               <span className="text-[color:var(--rbr-muted)] tabular-nums">
                 {fmtData(l.data_vencimento)}
                 {l.vencimento_estimado ? ' (est.)' : ''}
@@ -304,6 +310,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
     carregar()
   }, [carregar])
 
+  const numeroDe = useNumerosOperacoes(itens.map((l) => l.operacao_id ?? ''))
   const boleto = digitos(linha).length >= 44 ? lerBoleto(linha) : null
 
   async function salvarPagamento(boletoDocId?: string) {
@@ -320,7 +327,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
       if (el) return setErro(`A fatura foi salva, mas não consegui gravar a linha digitável no lançamento: ${el.message}`)
     }
     if (boleto?.valido && boleto.vencimento && f && boleto.vencimento !== f.data_vencimento) {
-      if (window.confirm(`O boleto vence em ${fmtData(boleto.vencimento)} e a fatura em ${fmtData(f.data_vencimento)}. Ajustar a fatura para a data do boleto?`)) {
+      if (await confirmar(`O boleto vence em ${fmtData(boleto.vencimento)} e a fatura em ${fmtData(f.data_vencimento)}. Ajustar a fatura para a data do boleto?`)) {
         const { error: ev } = await supabase.rpc('alterar_vencimento_fatura', { p_fatura: id, p_vencimento: boleto.vencimento })
         if (ev) return setErro(`Dados de pagamento salvos, mas não consegui ajustar o vencimento: ${ev.message}`)
       }
@@ -450,10 +457,11 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
   }
 
   async function cancelar() {
-    const motivo = window.prompt('Motivo do cancelamento da fatura (os valores voltam a ficar em aberto, sem fatura):')
+    const motivo = await perguntar('Por que cancelar esta fatura?\nOs valores voltam a ficar em aberto, sem fatura.', { sim: 'Cancelar fatura', nao: 'Voltar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.rpc('cancelar_fatura', { p_fatura: id, p_motivo: motivo.trim() })
     if (error) return setErro(error.message)
+    mostrarToast('Fatura cancelada. Os valores voltaram a ficar em aberto.')
     onMudou()
     onFechar()
   }
@@ -476,7 +484,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
         <div className="flex flex-col gap-1.5">
           {itens.map((l) => (
             <div key={l.id} className="flex items-center justify-between gap-2 text-xs border rounded-lg px-3 py-2" style={{ borderColor: 'var(--rbr-border)' }}>
-              <span className="truncate">{l.descricao}</span>
+              <span className="truncate"><NumeroOp id={l.operacao_id} numeroDe={numeroDe} />{l.descricao}</span>
               <span className="flex items-center gap-2">
                 <span className="tabular-nums font-semibold">{brl(Number(l.valor))}</span>
                 <Pill situacao={l.situacao ?? ''} />
@@ -514,7 +522,7 @@ function DetalheFatura({ id, apoio, onFechar, onMudou }: { id: string; apoio: Ap
             </Campo>
             <div className="flex gap-2 flex-wrap">
               <Botao onClick={() => salvarPagamento()}>Salvar</Botao>
-              <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-gold)', color: '#fff' }}>
+              <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
                 {ocupado === 'boleto' ? 'Lendo boleto…' : 'Anexar PDF do boleto (IA lê)'}
                 <input
                   type="file"

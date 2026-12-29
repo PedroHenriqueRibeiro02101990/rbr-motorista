@@ -30,3 +30,16 @@ export function resumoFinalizacao(resultados: ResultadoPasso[]): { tudoCerto: bo
     mensagem: `Não deu para encerrar: ${quais}.${feitos.length ? ` Já encerrado: ${feitos.join(' e ')}.` : ''} Ao tentar de novo, só o que faltou é refeito.`,
   }
 }
+
+export interface ContaViagem { id: string; origem_chave: string | null; valor: number; valor_pago: number; desconto: number }
+
+/** Contas a pagar da viagem ainda em aberto: o que recebe baixa sozinho ao finalizar (mesma lista de fin_baixar_ao_finalizar) e o saldo, que é perguntado. */
+export function contasDaViagem(contas: ContaViagem[]): { sozinhas: number; saldo: { id: string; valor: number } | null } {
+  const falta = (c: ContaViagem) => Number(c.valor) - Number(c.valor_pago) - Number(c.desconto)
+  const termina = (c: ContaViagem, ...fins: string[]) => fins.some((f) => c.origem_chave?.endsWith(f))
+  const saldo = contas.find((c) => termina(c, ':motorista:saldo') && falta(c) > 0)
+  return {
+    sozinhas: contas.filter((c) => termina(c, ':motorista:adiantamento', ':motorista:avista', ':pedagio')).reduce((t, c) => t + Math.max(0, falta(c)), 0),
+    saldo: saldo ? { id: saldo.id, valor: falta(saldo) } : null,
+  }
+}

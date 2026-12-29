@@ -58,11 +58,12 @@ test('D10: ocorrência leva ao fluxo certo', () => {
   assert.equal(r.fluxoDaOcorrencia('atraso').avisaQuemCotou, true)
 })
 test('E02/E12: margem e cotação vencida', () => {
-  assert.equal(r.faixaDeMargem(28.9).cor, 'vermelho')
+  assert.equal(r.faixaDeMargem(25.9).cor, 'vermelho')
   assert.equal(r.faixaDeMargem(25).abaixoDoPiso, true)
-  assert.equal(r.faixaDeMargem(30).cor, 'amarelo')
-  assert.equal(r.faixaDeMargem(32).palavra, 'Médio')
-  assert.equal(r.faixaDeMargem(32.1).palavra, 'Bom')
+  assert.equal(r.faixaDeMargem(27).cor, 'amarelo')
+  assert.equal(r.faixaDeMargem(27).palavra, 'Médio')
+  assert.equal(r.faixaDeMargem(28.6).palavra, 'Bom') // 40% sobre o custo
+  assert.equal(r.faixaDeMargem(35).cor, 'verde')
   assert.equal(r.sugereAfrouxar(14), false)
   assert.equal(r.sugereAfrouxar(15), true)
   assert.equal(r.diasVencida(0, 3 * 24 * H), 3)

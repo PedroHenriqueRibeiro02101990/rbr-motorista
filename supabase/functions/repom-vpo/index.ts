@@ -6,9 +6,9 @@
 // valor acima de REPOM_VALOR_MAXIMO_OPERACAO (padrão 3000) = 422 sem chamar a Repom; limite diário global REPOM_LIMITE_DIARIO (padrão 100) = 429.
 // Emissão: estado gravado ANTES ("enviado"); timeout/5xx NUNCA reenvia, confere antes; homologação (qa) nunca libera MDF-e em produção.
 // Esta função NÃO substitui o nspedagio-vpo (a demonstração e o provedor padrão continuam nele).
-import { servir } from "../_shared/repomEdge.ts";
+import { gravarNaEsteira, servir } from "../_shared/repomEdge.ts";
 import { criarRepomVprClient } from "../_shared/repomVprClient.ts";
-import { fluxoVpo, type EntradaVpo } from "../_shared/repomFluxos.ts";
+import { efeitoEmOperacaoCiotVpo, fluxoVpo, type EntradaVpo } from "../_shared/repomFluxos.ts";
 
 servir("vpo", async (corpo, ctx) => {
   const s = ctx.segredo;
@@ -20,5 +20,10 @@ servir("vpo", async (corpo, ctx) => {
     valePedagioSenha: (await s("REPOM_VPR_VALEPEDAGIO_SENHA")) ?? "",
     verboConsultaVale: String((await s("REPOM_VPR_VERBO_CONSULTA")) ?? "").toUpperCase() === "POST" ? "POST" : "GET",
   });
-  return fluxoVpo(corpo as unknown as EntradaVpo, vpr, ctx.deps);
+  const entrada = corpo as unknown as EntradaVpo;
+  const saida = await fluxoVpo(entrada, vpr, ctx.deps);
+  // O IDVPO e o valor do vale vêm SÓ da conta 9501 (aqui) e vão para operacao_ciot_vpo (origem: api); o CIOT do Frete (9520) apenas referencia o número.
+  // Só em produção: o vale de QA nunca vira dado da operação (o MDF-e leria um vale que não vale).
+  if (ctx.ambiente === "prd" && entrada.operacao_id) await gravarNaEsteira(entrada.operacao_id, efeitoEmOperacaoCiotVpo(entrada.acao, saida), "vpo_idvpo", { vpo_idvpo: null, vpo_valor: null });
+  return saida;
 });

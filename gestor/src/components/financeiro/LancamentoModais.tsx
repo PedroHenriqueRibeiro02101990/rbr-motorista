@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
+import { confirmar as confirmarAntes, perguntar } from '../../lib/dialogo'
+import { mostrarToast } from '../../lib/toast'
 import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Json } from '@rbr/shared/database.types'
 import { lerBoleto, formatarLinhaDigitavel } from '@rbr/shared/boleto'
 import { IconCopy } from '../../icons-local'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
 import {
   type Apoio,
   type Lancamento,
@@ -29,8 +33,11 @@ import {
   whatsappLink,
   abrirArquivo,
 } from '../../lib/financeiro'
+import { nomeDoArquivo } from '../../lib/nomeDoArquivo'
 import { Aviso, Botao, Campo, Modal, Pill, inputClass, inputStyle } from './ui'
 import { OpcoesCategoria } from './CategoriaOpcoes'
+import CampoMoeda from '../campos/CampoMoeda'
+import { plural } from '../../lib/plural'
 
 export function Copiar({ texto, rotulo = 'Copiar' }: { texto: string; rotulo?: string }) {
   const [ok, setOk] = useState(false)
@@ -43,7 +50,7 @@ export function Copiar({ texto, rotulo = 'Copiar' }: { texto: string; rotulo?: s
           setOk(true)
           setTimeout(() => setOk(false), 1500)
         } catch {
-          window.prompt('Copie o texto:', texto)
+          void perguntar('Copie o texto:', { sim: 'Pronto', valor: texto })
         }
       }}
       className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-md border"
@@ -90,6 +97,7 @@ export function BaixaModal({
   const [erro, setErro] = useState<string | null>(null)
   const [salvando, setSalvando] = useState(false)
 
+  const numeroDe = useNumerosOperacoes(lancamentos.map((l) => l.operacao_id ?? ''))
   const precisaAntifraude = lancamentos.some(dadosBancariosRecentes)
   const total = lancamentos.reduce((s, l) => s + Number(l.saldo_aberto ?? 0), 0)
   const principal = unico ? parseValor(valor) - (parseValor(juros) || 0) + (parseValor(desconto) || 0) : total
@@ -151,6 +159,7 @@ export function BaixaModal({
       if (falhas.length < lancamentos.length) onFeito()
       return
     }
+    mostrarToast(lancamentos.length > 1 ? `${lancamentos.length} baixas registradas.` : lancamentos[0]?.tipo === 'receber' ? 'Recebimento registrado.' : 'Pagamento registrado.')
     onFeito()
     onFechar()
   }
@@ -160,7 +169,7 @@ export function BaixaModal({
     <Modal titulo={unico ? `${tipo === 'pagar' ? 'Registrar pagamento' : 'Registrar recebimento'}` : `${verbo} ${lancamentos.length} lançamentos`} onFechar={onFechar}>
       {unico ? (
         <div className="rounded-lg p-3 flex flex-col gap-1" style={{ background: 'var(--rbr-muted-bg)' }}>
-          <div className="text-sm font-semibold">{unico.descricao}</div>
+          <div className="text-sm font-semibold"><NumeroOp id={unico.operacao_id} numeroDe={numeroDe} />{unico.descricao}</div>
           <div className="text-xs text-[color:var(--rbr-muted)]">
             {unico.contraparte ?? '—'} · vence {fmtData(unico.data_vencimento)} · em aberto <b>{brl(unico.saldo_aberto)}</b>
           </div>
@@ -194,6 +203,7 @@ export function BaixaModal({
           {lancamentos.map((l) => (
             <div key={l.id} className="flex justify-between gap-3 text-xs">
               <span className="truncate">
+                <NumeroOp id={l.operacao_id} numeroDe={numeroDe} />
                 {l.contraparte ?? '—'} · {l.descricao}
               </span>
               <span className="tabular-nums font-semibold">{brl(l.saldo_aberto)}</span>
@@ -219,7 +229,7 @@ export function BaixaModal({
         </Campo>
         {unico && (
           <Campo label="Valor movimentado (R$)">
-            <input inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
+            <CampoMoeda value={valor} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
           </Campo>
         )}
         <Campo label="Conta">
@@ -247,10 +257,10 @@ export function BaixaModal({
         {unico && (
           <>
             <Campo label="Juros / multa (R$)" dica="Parte do valor que é encargo">
-              <input inputMode="decimal" value={juros} onChange={(e) => setJuros(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+              <CampoMoeda value={juros} onChange={(e) => setJuros(e.target.value)} className={inputClass} style={inputStyle} />
             </Campo>
             <Campo label="Desconto (R$)" dica="Abatimento concedido">
-              <input inputMode="decimal" value={desconto} onChange={(e) => setDesconto(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+              <CampoMoeda value={desconto} onChange={(e) => setDesconto(e.target.value)} className={inputClass} style={inputStyle} />
             </Campo>
           </>
         )}
@@ -546,6 +556,7 @@ export function LancamentoForm({
           })
           .eq('id', editar.id!)
         if (error) throw new Error(error.message)
+        mostrarToast('Alterações salvas.')
         onSalvo()
         onFechar()
         return
@@ -579,6 +590,7 @@ export function LancamentoForm({
           const { data: primeiro } = await supabase.from('lancamentos_financeiros').select('id').eq('recorrencia_id', rec.id).order('data_vencimento').limit(1)
           if (primeiro?.[0]) for (const d of docs) await supabase.rpc('vincular_documento_lancamento', { p_documento: d, p_lancamento: primeiro[0].id, p_atualizar: false })
         }
+        mostrarToast('Conta que se repete criada. As próximas entram sozinhas.')
         onSalvo()
         onFechar()
         return
@@ -599,7 +611,7 @@ export function LancamentoForm({
       })
       if (dups && dups.length) {
         const lista = dups.map((d) => `• ${d.descricao} — ${brl(d.valor)} — ${fmtData(d.data_vencimento)} (${d.motivo})`).join('\n')
-        if (!window.confirm(`Parece que isto já foi lançado:\n${lista}\n\nLançar mesmo assim?`)) {
+        if (!(await confirmarAntes(`Parece que isto já foi lançado:\n${lista}\n\nLançar mesmo assim?`, { sim: 'Lançar mesmo assim' }))) {
           setSalvando(false)
           return
         }
@@ -632,6 +644,7 @@ export function LancamentoForm({
         } as unknown as Json,
       })
       if (error) throw new Error(error.message)
+      mostrarToast(jaPago ? 'Lançado e já baixado.' : 'Lançamento salvo.')
       onSalvo()
       onFechar()
     } catch (e) {
@@ -647,7 +660,7 @@ export function LancamentoForm({
       : apoio.clientes.filter((c) => c.status === 'ativo' || c.id === cliente).map((c) => ({ id: c.id, nome: nomeCliente(c) }))
 
   return (
-    <Modal titulo={editar ? 'Editar lançamento' : tipo === 'pagar' ? 'Nova conta a pagar' : 'Nova conta a receber'} onFechar={onFechar} largura="max-w-3xl">
+    <Modal titulo={editar ? (tipo === 'receber' && editar.origem === 'operacao' ? 'Confirmar recebimento' : 'Editar lançamento') : documentoIds?.length ? (tipo === 'pagar' ? 'Confirme a conta a pagar' : 'Confirme a conta a receber') : tipo === 'pagar' ? 'Nova conta a pagar' : 'Nova conta a receber'} onFechar={onFechar} largura="max-w-3xl">
       {!editar && (
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex gap-1.5">
@@ -670,7 +683,7 @@ export function LancamentoForm({
               </button>
             ))}
           </div>
-          <label className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-gold)', color: '#fff' }}>
+          <label hidden={!!documentoIds?.length} className="text-xs font-bold px-3 py-2 rounded-lg cursor-pointer" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
             {lendoDoc ? 'IA lendo o arquivo…' : 'Preencher com IA a partir de NF/boleto'}
             <input
               type="file"
@@ -739,7 +752,7 @@ export function LancamentoForm({
           </select>
         </Campo>
         <Campo label={pago ? 'Valor (já tem pagamento — não muda)' : 'Valor total (R$)'}>
-          <input inputMode="decimal" value={valor} disabled={pago} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} placeholder="0,00" />
+          <CampoMoeda value={valor} disabled={pago} onChange={(e) => setValor(e.target.value)} className={inputClass} style={inputStyle} />
         </Campo>
         <Campo label="Data do documento / emissão">
           <input type="date" value={emissao} onChange={(e) => setEmissao(e.target.value)} className={inputClass} style={inputStyle} />
@@ -834,8 +847,7 @@ export function LancamentoForm({
                       className={inputClass}
                       style={inputStyle}
                     />
-                    <input
-                      inputMode="decimal"
+                    <CampoMoeda
                       value={p.valor}
                       onChange={(e) => setParcelasManuais((ps) => ps.map((x, j) => (j === i ? { ...x, valor: e.target.value } : x)))}
                       className={inputClass}
@@ -870,7 +882,7 @@ export function LancamentoForm({
         )
       )}
 
-      <details className="rounded-xl border p-3" style={{ borderColor: 'var(--rbr-border)' }} open={!!(linha || pixCC || numeroDoc)}>
+      <details className="rounded-xl border p-3" style={{ borderColor: 'var(--rbr-border)' }} open={!!(linha || pixCC || numeroDoc) || (tipo === 'receber' && !!(editar?.operacao_id ?? inicial?.operacao_id))}>
         <summary className="text-[11px] font-bold uppercase tracking-wide text-[color:var(--rbr-muted)] cursor-pointer">Forma de pagamento, boleto e conta</summary>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mt-3">
           <Campo label="Forma">
@@ -1114,6 +1126,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
   const [modal, setModal] = useState<'baixa' | 'editar' | 'cobrar' | 'apagar' | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [anexando, setAnexando] = useState(false)
+  const numeroDe = useNumerosOperacoes(l?.operacao_id ? [l.operacao_id] : [])
 
   async function carregar() {
     const [a, b, c, d] = await Promise.all([
@@ -1133,24 +1146,27 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
   }, [id])
 
   async function cancelar() {
-    const motivo = window.prompt('Motivo do cancelamento:')
+    const motivo = await perguntar('Por que cancelar este lançamento?', { sim: 'Cancelar lançamento', nao: 'Voltar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.from('lancamentos_financeiros').update({ status: 'cancelado', cancelado_motivo: motivo.trim() }).eq('id', id)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Lançamento cancelado.')
     onMudou()
     carregar()
   }
   async function reabrir() {
     const { error } = await supabase.from('lancamentos_financeiros').update({ status: 'aberto' }).eq('id', id)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Lançamento reaberto.')
     onMudou()
     carregar()
   }
   async function estornar(baixaId: string) {
-    const motivo = window.prompt('Motivo do estorno (ex.: pagamento devolvido, lançado errado):')
+    const motivo = await perguntar('Por que estornar?\nExemplo: pagamento devolvido, lançado errado.', { sim: 'Estornar', perigo: true })
     if (!motivo?.trim()) return
     const { error } = await supabase.from('baixas_financeiras').update({ estornada: true, estorno_motivo: motivo.trim() }).eq('id', baixaId)
-    if (error) return setErro(error.message)
+    if (error) return setErro(erroMsg(error))
+    mostrarToast('Pagamento estornado. O valor voltou a ficar em aberto.')
     onMudou()
     carregar()
   }
@@ -1203,7 +1219,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
             </div>
           ))}
         </div>
-        {l.dias_atraso != null && l.dias_atraso > 0 && aberto && <Aviso tipo="atencao">Vencido há {l.dias_atraso} dia(s).</Aviso>}
+        {l.dias_atraso != null && l.dias_atraso > 0 && aberto && <Aviso tipo="atencao">Vencido há {plural(l.dias_atraso, 'dia', 'dias')}.</Aviso>}
         {l.status === 'cancelado' && <Aviso tipo="info">Cancelado: {l.cancelado_motivo}</Aviso>}
         {l.observacoes && <div className="text-xs text-[color:var(--rbr-muted)]">Obs.: {l.observacoes}</div>}
         {l.linha_digitavel && (
@@ -1222,7 +1238,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
         )}
         {l.operacao_id && (
           <Link to={`/operacoes?op=${l.operacao_id}`} className="text-xs font-bold text-[color:var(--rbr-navy)] underline self-start">
-            Ver operação
+            Ver operação {numeroDe(l.operacao_id)}
           </Link>
         )}
 
@@ -1311,7 +1327,7 @@ export function DetalheLancamento({ id, apoio, onFechar, onMudou }: { id: string
                     style={{ borderColor: 'var(--rbr-border)' }}
                     onClick={() => d.documentos_financeiros?.arquivo_path && abrirArquivo(d.documentos_financeiros.arquivo_path).catch((e) => setErro(erroMsg(e)))}
                   >
-                    {d.papel === 'comprovante' ? 'Comprovante' : d.documentos_financeiros.descricao ?? d.documentos_financeiros.arquivo_nome ?? 'Documento'}
+                    {d.papel === 'comprovante' ? 'Comprovante' : nomeDoArquivo(d.documentos_financeiros)}
                   </button>
                 ) : null,
               )}
@@ -1409,7 +1425,7 @@ function ApagarLancamentoModal({
     const aviso = precisaEstornar
       ? `Estornar ${baixasAtivas} pagamento(s) registrado(s) e apagar "${lancamento.descricao}"?\n\nO estorno não devolve dinheiro no banco: só desfaz o registro aqui.`
       : `Apagar "${lancamento.descricao}" (${brl(Number(lancamento.valor))})?`
-    if (!window.confirm(aviso)) return
+    if (!(await confirmarAntes(aviso, { sim: 'Apagar', perigo: true }))) return
     setEnviando(true)
     setErro(null)
     const { data, error } = await supabase.rpc('fin_apagar_lancamento', {

@@ -236,7 +236,7 @@ export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 
   return (
     <section className="rounded-xl border bg-white p-4 flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }} aria-label="Vale-pedagio e CIOT (lancamento manual)">
       <header className="flex items-center gap-2 flex-wrap">
-        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style={{ background: '#eef0fa', color: '#1c2559' }}>Manual</span>
+        <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full" style={{ background: '#eef0fa', color: 'var(--rbr-navy)' }}>Manual</span>
         <h3 className="font-extrabold text-sm">Vale-pedagio e CIOT (lancamento manual)</h3>
         <span className="text-xs">VPO: <b>{vpo.concluida ? 'lancado' : 'pendente'}</b> · CIOT: <b>{ciot.concluida ? 'lancado' : 'pendente'}</b></span>
       </header>

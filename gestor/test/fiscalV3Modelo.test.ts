@@ -97,8 +97,11 @@ test('itensDaPrevia converte a previa do emissor (regras) em itens do pre-voo', 
 
 test('o painel tem os textos e a estrutura da previa', () => {
   const f = readFileSync(new URL('../src/components/operacao/FiscalV3Painel.tsx', import.meta.url), 'utf8')
-  for (const t of ['O que enviamos e de onde vem', 'Ver o que enviamos e de onde vem', 'Averbação do CT-e', 'Averbação do MDF-e', 'Conferência antes de emitir', 'Finalizar viagem', 'Eventos do MDF-e', 'Regras de troca de motorista e veículo', 'CT-e feito fora do sistema', 'MDF-e feito fora do sistema', 'Vale-pedágio feito fora do sistema', 'CIOT feito fora do sistema', 'Aguardando o MDF-e', 'NF-e do cliente', 'Averbação automática', 'prefers-reduced-motion', 'role="tablist"', 'Baixar JSON', 'Salvar em PDF'])
+  for (const t of ['Ver o que enviamos e de onde vem', 'Averbação do CT-e', 'Averbação do MDF-e', 'Conferência antes de emitir', 'Finalizar viagem', 'Eventos do MDF-e', 'Regras de troca de motorista e veículo', 'CT-e feito fora do sistema', 'MDF-e feito fora do sistema', 'Vale-pedágio feito fora do sistema', 'CIOT feito fora do sistema', 'Aguardando o MDF-e', 'NF-e do cliente', 'Averbação automática', 'prefers-reduced-motion', 'role="tablist"'])
     assert.ok(f.includes(t), t)
+  // Vale e CIOT: a tabela do que vai para a Repom mora no cartão da Repom, que o painel mostra.
+  assert.ok(f.includes('RepomNoFiscal'))
+  assert.ok(readFileSync(new URL('../src/components/operacao/CartaoRepom.tsx', import.meta.url), 'utf8').includes('O que enviamos e de onde vem'))
   assert.ok(readFileSync(new URL('../src/components/operacao/SubirPdfManual.tsx', import.meta.url), 'utf8').includes('Subir PDF manual'))
 })
 

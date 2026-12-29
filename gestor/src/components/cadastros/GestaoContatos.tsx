@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { confirmar } from '../../lib/dialogo'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
@@ -327,7 +328,7 @@ export default function GestaoContatos() {
   }
 
   async function naoEnviarMais(contato: Contato) {
-    if (!window.confirm(`Parar de enviar mensagens para ${contato.nome || formatarCelular(contato.celular)}?`)) return
+    if (!(await confirmar(`Parar de enviar mensagens para ${contato.nome || formatarCelular(contato.celular)}?`, { sim: 'Parar de enviar' }))) return
     setErro(null)
     setOk(null)
     setOcupadoId(contato.id)

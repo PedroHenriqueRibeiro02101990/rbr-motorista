@@ -1,3 +1,4 @@
+import { mostrarToast } from '../../lib/toast'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import {
@@ -13,11 +14,16 @@ import {
   erroMsg,
   fmtData,
   invocarIA,
+  nomeDoArquivo,
 } from '../../lib/financeiro'
 import { Aviso, Botao, Card, Carregando, Chips, Modal, Pill, Vazio } from './ui'
 import { BaixaModal, LancamentoForm, type LancamentoInicial } from './LancamentoModais'
+import NotasParceiros from '../../pages/NotasParceiros'
+import NumeroOp from './NumeroOp'
+import { useNumerosOperacoes } from '../../lib/numeroServicoDb'
+import { plural } from '../../lib/plural'
 
-type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas'
+type Filtro = 'revisar' | 'recebidos' | 'emitidos' | 'comprovantes' | 'todos' | 'notas_emitidas' | 'parceiros'
 
 interface Sugestao {
   acao?: string
@@ -31,24 +37,23 @@ interface Sugestao {
 }
 
 export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { apoio: Apoio; versao: number; onMudou: () => void; filtroInicial?: string }) {
-  const [filtro, setFiltro] = useState<Filtro>(filtroInicial === 'emitidos' ? 'notas_emitidas' : 'revisar')
+  const [filtro, setFiltro] = useState<Filtro>(filtroInicial === 'emitidos' ? 'notas_emitidas' : filtroInicial === 'parceiros' ? 'parceiros' : 'revisar')
   const [docs, setDocs] = useState<Documento[] | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   const [fila, setFila] = useState<string[]>([])
   const [revisar, setRevisar] = useState<Documento | null>(null)
-  const [arrastando, setArrastando] = useState(false)
   const processando = useRef(false)
   const tentados = useRef<Set<string>>(new Set())
 
   const carregar = useCallback(async () => {
-    if (filtro === 'notas_emitidas') return
+    if (filtro === 'notas_emitidas' || filtro === 'parceiros') return
     let q = supabase.from('documentos_financeiros').select('*')
     if (filtro === 'revisar') q = q.eq('revisado', false)
     else if (filtro === 'recebidos') q = q.eq('direcao', 'recebido').neq('tipo', 'comprovante')
     else if (filtro === 'emitidos') q = q.eq('direcao', 'emitido').neq('tipo', 'comprovante')
     else if (filtro === 'comprovantes') q = q.eq('tipo', 'comprovante')
     const { data, error } = await q.order('created_at', { ascending: false }).limit(300)
-    if (error) setErro(error.message)
+    if (error) setErro(erroMsg(error))
     setDocs(data ?? [])
     // Documentos que ficaram sem leitura (ex.: saiu da aba no meio da fila) voltam para a fila uma vez.
     const parados = (data ?? []).filter(
@@ -102,42 +107,8 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
 
   return (
     <div className="flex flex-col gap-3">
-      <div
-        onDragOver={(e) => {
-          e.preventDefault()
-          setArrastando(true)
-        }}
-        onDragLeave={() => setArrastando(false)}
-        onDrop={(e) => {
-          e.preventDefault()
-          setArrastando(false)
-          if (e.dataTransfer.files?.length) subir(e.dataTransfer.files)
-        }}
-        className="rounded-2xl border-2 border-dashed p-5 flex flex-col md:flex-row items-center gap-3 justify-between"
-        style={{ borderColor: arrastando ? 'var(--rbr-gold)' : 'var(--rbr-border)', background: arrastando ? '#FBF6EC' : '#FAFBFD' }}
-      >
-        <div className="text-sm">
-          <div className="font-bold text-[color:var(--rbr-navy-dark)]">Solte aqui notas, boletos, faturas, guias e comprovantes</div>
-          <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
-            PDF, XML ou foto. A IA identifica o que é, quem cobra, valor, vencimento e linha digitável, acha o fornecedor e a operação, sugere a categoria e avisa se
-            já foi lançado. Você só confere e confirma.
-          </div>
-        </div>
-        <label className="text-xs font-bold px-4 py-2.5 rounded-lg cursor-pointer whitespace-nowrap" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>
-          Escolher arquivos
-          <input
-            type="file"
-            multiple
-            accept=".pdf,.xml,image/*"
-            className="hidden"
-            onChange={(e) => {
-              if (e.target.files?.length) subir(e.target.files)
-              e.target.value = ''
-            }}
-          />
-        </label>
-      </div>
-      {fila.length > 0 && <Aviso tipo="info">IA lendo {fila.length} documento(s)… pode continuar usando o sistema.</Aviso>}
+      {filtro !== 'parceiros' && <SoltarArquivos onArquivos={subir} />}
+      {fila.length > 0 && <Aviso tipo="info">IA lendo {plural(fila.length, 'documento', 'documentos')}… pode continuar usando o sistema.</Aviso>}
 
       <Chips
         opcoes={[
@@ -146,6 +117,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
           { valor: 'emitidos', label: 'Emitidos pela RBR' },
           { valor: 'comprovantes', label: 'Comprovantes' },
           { valor: 'notas_emitidas', label: 'CT-e / NFS-e das operações' },
+          { valor: 'parceiros', label: 'Notas dos parceiros' },
           { valor: 'todos', label: 'Todos' },
         ]}
         valor={filtro}
@@ -157,7 +129,9 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
         </Aviso>
       )}
 
-      {filtro === 'notas_emitidas' ? (
+      {filtro === 'parceiros' ? (
+        <NotasParceiros />
+      ) : filtro === 'notas_emitidas' ? (
         <NotasEmitidas versao={versao} />
       ) : !docs ? (
         <Carregando />
@@ -179,7 +153,7 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                     <span className="text-[10.5px] font-bold uppercase tracking-wide px-2 py-0.5 rounded" style={{ background: 'var(--rbr-muted-bg)' }}>
                       {TIPO_DOC_LABEL[d.tipo] ?? d.tipo}
                     </span>
-                    <span className="text-sm font-semibold truncate max-w-[360px]">{d.descricao ?? d.arquivo_nome}</span>
+                    <span className="text-sm font-semibold truncate max-w-[360px]">{nomeDoArquivo(d)}</span>
                     {d.revisado && <Pill situacao="pago" texto="Tratado" />}
                   </div>
                   <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">
@@ -188,12 +162,12 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
                       : lendo
                       ? 'IA lendo…'
                       : d.status_ia === 'erro'
-                        ? `Não consegui ler: ${d.erro_ia ?? ''}`
+                        ? `Não consegui ler: ${erroMsg(d.erro_ia || 'a leitura parou no meio')}`
                         : [d.emitente_nome, d.valor != null ? brl(Number(d.valor)) : null, d.data_vencimento ? `vence ${fmtData(d.data_vencimento)}` : null]
                             .filter(Boolean)
                             .join(' · ')}
                   </div>
-                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-gold)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
+                  {!lendo && !d.revisado && s.acao && <div className="text-[11px] mt-0.5" style={{ color: 'var(--ac)' }}>Sugestão: {ACAO_DOC_LABEL[s.acao] ?? s.acao}</div>}
                   {!lendo && (s.alertas?.length ?? 0) > 0 && !d.revisado && (
                     <div className="text-[11px] mt-0.5" style={{ color: 'var(--rbr-danger)' }}>
                       ⚠ {s.alertas![0]}
@@ -244,6 +218,86 @@ export default function Documentos({ apoio, versao, onMudou, filtroInicial }: { 
   )
 }
 
+/** Área de soltar notas, boletos e comprovantes. */
+function SoltarArquivos({ onArquivos, lendo, titulo = 'Chegou nota, boleto ou comprovante? Solte aqui', detalhe = 'PDF, XML ou foto. A IA lê valor, vencimento, fornecedor e carga, e abre um cartão pronto para você confirmar ou corrigir.' }: { onArquivos: (f: File[]) => void; lendo?: string | null; titulo?: string; detalhe?: string }) {
+  const [arrastando, setArrastando] = useState(false)
+  return (
+    <div
+      onDragOver={(e) => { e.preventDefault(); setArrastando(true) }}
+      onDragLeave={() => setArrastando(false)}
+      onDrop={(e) => { e.preventDefault(); setArrastando(false); if (e.dataTransfer.files?.length) onArquivos(Array.from(e.dataTransfer.files)) }}
+      className="rounded-2xl border-2 border-dashed px-5 py-4 flex flex-col md:flex-row md:items-center gap-3 justify-between"
+      style={{ borderColor: arrastando ? 'var(--ac)' : 'var(--rbr-border)', background: arrastando ? 'var(--ac-suave)' : '#FAFBFD' }}
+    >
+      <div className="text-sm" aria-live="polite">
+        <div className="font-bold text-[color:var(--rbr-navy-dark)]">{lendo ?? titulo}</div>
+        <div className="text-xs text-[color:var(--rbr-muted)] mt-0.5">{detalhe}</div>
+      </div>
+      <label className="text-[13px] font-bold px-4 min-h-11 flex items-center justify-center rounded-lg cursor-pointer whitespace-nowrap" style={{ background: 'var(--ac)', color: '#fff' }}>
+        Escolher arquivos
+        <input type="file" multiple accept=".pdf,.xml,image/*" className="sr-only" onChange={(e) => { if (e.target.files?.length) onArquivos(Array.from(e.target.files)); e.target.value = '' }} />
+      </label>
+    </div>
+  )
+}
+
+const TEXTO_ABA: Record<TipoLanc, { titulo: string; detalhe: string }> = {
+  pagar: { titulo: 'Chegou nota ou boleto para pagar? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê fornecedor, valor e vencimento, e abre a conta preenchida para você confirmar.' },
+  receber: { titulo: 'Tem nota, CT-e ou comprovante de recebimento? Solte aqui', detalhe: 'PDF, XML ou foto. A IA lê cliente, valor e vencimento, e abre o recebimento preenchido para você confirmar.' },
+}
+
+/** Primeira página, A receber e A pagar: soltou o arquivo, a IA lê e o cartão de confirmação abre sozinho, um por vez. */
+export function LancarPorDocumento({ apoio, onMudou, aba }: { apoio: Apoio; onMudou: () => void; aba?: TipoLanc }) {
+  const [total, setTotal] = useState(0)
+  const [prontos, setProntos] = useState<Documento[]>([])
+  const [erro, setErro] = useState<string | null>(null)
+  const atual = prontos[0]
+  const s = (atual?.sugestao ?? {}) as Sugestao
+
+  async function subir(files: File[]) {
+    setErro(null)
+    setTotal((n) => n + files.length)
+    for (const f of files) {
+      try {
+        const d = await enviarDocumento(f)
+        await invocarIA('ler_documento', { documento_id: d.id })
+        const { data, error } = await supabase.from('documentos_financeiros').select('*').eq('id', d.id).single()
+        if (error) throw error
+        if (data.status_ia === 'erro') throw new Error(data.erro_ia ?? 'não consegui ler')
+        setProntos((p) => [...p, data])
+      } catch (e) {
+        setErro(`${f.name}: ${erroMsg(e)} Se o arquivo subiu, ele está em Notas e boletos, em "Para revisar".`)
+      } finally {
+        setTotal((n) => n - 1)
+      }
+    }
+    onMudou()
+  }
+  const proximo = () => setProntos((p) => p.slice(1))
+  const feito = () => { proximo(); onMudou() }
+  // Conta nova sem alerta: vai direto ao formulário preenchido. Com alerta, parcela já lançada ou comprovante, passa pela revisão.
+  const direto = atual && (s.acao ?? 'criar_lancamento') === 'criar_lancamento' && !s.alertas?.length
+
+  return (
+    <>
+      <SoltarArquivos {...(aba ? TEXTO_ABA[aba] : {})} onArquivos={(f) => void subir(f)} lendo={total > 0 ? `Lendo ${plural(total, 'arquivo', 'arquivos')}…` : null} />
+      {erro && <Aviso onFechar={() => setErro(null)}>{erro}</Aviso>}
+      {atual && direto && <LancamentoForm key={atual.id} tipoInicial={s.tipo_lancamento ?? aba ?? 'pagar'} apoio={apoio} inicial={s.lancamento} documentoIds={[atual.id]} onFechar={proximo} onSalvo={feito} />}
+      {atual && !direto && (
+        <RevisaoDocumento key={atual.id} doc={atual} apoio={apoio} onFechar={proximo} onFeito={feito} onReler={() => {
+          const { id } = atual
+          proximo()
+          setTotal((n) => n + 1)
+          invocarIA('ler_documento', { documento_id: id })
+            .then(async () => { const { data } = await supabase.from('documentos_financeiros').select('*').eq('id', id).single(); if (data) setProntos((p) => [...p, data]) })
+            .catch((e) => setErro(erroMsg(e)))
+            .finally(() => setTotal((n) => n - 1))
+        }} />
+      )}
+    </>
+  )
+}
+
 function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Documento; apoio: Apoio; onFechar: () => void; onFeito: () => void; onReler: () => void }) {
   const s = (doc.sugestao ?? {}) as Sugestao
   const [acao, setAcao] = useState(s.acao ?? 'criar_lancamento')
@@ -269,6 +323,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
         if (!candidato) throw new Error('Escolha o lançamento.')
         const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: candidato, p_atualizar: true })
         if (error) throw new Error(error.message)
+        mostrarToast('Documento ligado ao lançamento.')
         onFeito()
         return
       }
@@ -286,12 +341,14 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
           const { error } = await supabase.rpc('vincular_documento_lancamento', { p_documento: doc.id, p_lancamento: id, p_atualizar: false })
           if (error) throw new Error(error.message)
         }
+        mostrarToast('Nota ligada ao recebimento.')
         onFeito()
         return
       }
       // arquivar / importar_extrato
       const { error } = await supabase.from('documentos_financeiros').update({ revisado: true, revisado_em: new Date().toISOString() }).eq('id', doc.id)
       if (error) throw new Error(error.message)
+      mostrarToast('Documento arquivado.')
       onFeito()
     } catch (e) {
       setErro(erroMsg(e))
@@ -376,7 +433,7 @@ function RevisaoDocumento({ doc, apoio, onFechar, onFeito, onReler }: { doc: Doc
                 <label key={o} className="flex items-center gap-2 text-sm">
                   <input type="radio" checked={acao === o} onChange={() => setAcao(o)} />
                   {o === 'arquivar' ? 'Só arquivar (já está tratado)' : o === 'criar_lancamento' && tipoLanc === 'receber' ? 'Criar conta a receber' : ACAO_DOC_LABEL[o] ?? o}
-                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--rbr-gold)' }}>sugerido</span>}
+                  {o === s.acao && <span className="text-[10.5px] font-bold" style={{ color: 'var(--ac)' }}>sugerido</span>}
                 </label>
               ))}
             </div>
@@ -474,7 +531,7 @@ function NotasEmitidas({ versao }: { versao: number }) {
         .not('arquivo_path', 'is', null)
         .order('emitido_em', { ascending: false, nullsFirst: false })
         .limit(300)
-      if (error) setErro(error.message)
+      if (error) setErro(erroMsg(error))
       const lista = (data ?? []) as unknown as NotaOp[]
       setNotas(lista)
       const ops = [...new Set(lista.map((n) => n.operacao_id))]
@@ -493,6 +550,8 @@ function NotasEmitidas({ versao }: { versao: number }) {
       }
     })()
   }, [versao])
+
+  const numeroDe = useNumerosOperacoes((notas ?? []).map((n) => n.operacao_id))
 
   async function abrir(path: string) {
     const { data, error } = await supabase.storage.from('operacao-documentos').createSignedUrl(path, 300)
@@ -535,7 +594,7 @@ function NotasEmitidas({ versao }: { versao: number }) {
                     <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{n.emitido_em ? new Date(n.emitido_em).toLocaleDateString('pt-BR') : 'sem data'}</div>
                   </td>
                   <td className="p-3">
-                    <div className="truncate max-w-[240px]">{n.operacoes?.clientes?.nome_fantasia ?? n.operacoes?.clientes?.razao_social ?? '—'}</div>
+                    <div className="truncate max-w-[240px]"><NumeroOp id={n.operacao_id} numeroDe={numeroDe} />{n.operacoes?.clientes?.nome_fantasia ?? n.operacoes?.clientes?.razao_social ?? '—'}</div>
                     <div className="text-[10.5px] text-[color:var(--rbr-muted)]">{c ? `${c.cidade_origem}/${c.uf_origem} → ${c.cidade_destino}/${c.uf_destino}` : ''}</div>
                   </td>
                   <td className="p-3 text-right tabular-nums">

@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  aprovarLote, bloqueioDoTexto, caminhoCurva, checagensEmail, contarEtapas, decidirEnvioManual, emBlocos, estadoCaixa, etapaDoStatus, filtrarBase, FILTROS_PADRAO, kpisBusca,
+  aprovarLote, bloqueioDoTexto, caminhoCurva, checagensEmail, contarEtapas, emBlocos, estadoCaixa, etapaDoStatus, filtrarBase, FILTROS_PADRAO, kpisBusca,
   LICOES, modoEfetivo, modosPermitidos, NOS_MAPA, podeAlterarChave, podeAprovarMensagem, prepararImportacaoBase, progressoCurso, restricaoDoCnae, riscoEnvio, slugClasse,
   quandoSai, slugDoSegmento, somarTotais, statusAposAcao, validarTextoResposta, visibilidadeRadar, SEGMENTOS_RADAR, type EmpresaBase,
 } from '../src/lib/radar.ts'
@@ -129,22 +129,6 @@ test('aprovacao: risco por regra e lote so de baixo risco', () => {
   assert.equal(r.motivos.length, 5)
   const lote = aprovarLote([{ id: 1, risco: 'baixo' as const, aprovavel: true }, { id: 2, risco: 'medio' as const, aprovavel: true }, { id: 3, risco: 'baixo' as const, aprovavel: false }])
   assert.deepEqual(lote.map((x) => x.id), [1])
-})
-
-// ---- envio manual --------------------------------------------------------------------------------------
-test('envio manual: envio desligado salva rascunho; modo teste vai so para destinos de teste com [TESTE]', () => {
-  const base = { para: ['cliente@empresa.com.br'], assunto: 'Re: cotação', destinosTeste: ['teste@rbrcargo.com.br'] }
-  assert.equal(decidirEnvioManual({ ...base, envioLiberado: false, modoTeste: true }).acao, 'salvar_rascunho')
-  assert.equal(decidirEnvioManual({ ...base, envioLiberado: false, modoTeste: false }).acao, 'salvar_rascunho')
-  const teste = decidirEnvioManual({ ...base, envioLiberado: true, modoTeste: true })
-  assert.deepEqual(teste, { acao: 'enviar', destinatarios: ['teste@rbrcargo.com.br'], assunto: '[TESTE] Re: cotação', teste: true })
-  assert.equal(decidirEnvioManual({ ...base, envioLiberado: true, modoTeste: true, destinosTeste: [] }).acao, 'recusar')
-  const real = decidirEnvioManual({ ...base, envioLiberado: true, modoTeste: false })
-  assert.deepEqual(real, { acao: 'enviar', destinatarios: ['cliente@empresa.com.br'], assunto: 'Re: cotação', teste: false })
-  assert.equal(decidirEnvioManual({ ...base, envioLiberado: true, modoTeste: false, bloqueados: ['CLIENTE@empresa.com.br'] }).acao, 'recusar')
-  assert.equal(decidirEnvioManual({ ...base, para: ['sem-arroba'], envioLiberado: true, modoTeste: false }).acao, 'recusar')
-  const jaTeste = decidirEnvioManual({ ...base, assunto: '[TESTE] já marcado', envioLiberado: true, modoTeste: true })
-  assert.equal(jaTeste.acao === 'enviar' && jaTeste.assunto, '[TESTE] já marcado')
 })
 
 // ---- travas da jornada ---------------------------------------------------------------------------------

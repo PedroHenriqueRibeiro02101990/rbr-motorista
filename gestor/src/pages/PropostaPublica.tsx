@@ -61,7 +61,7 @@ export default function PropostaPublica({ codigo }: { codigo: string }) {
   const caixa = 'w-full rounded-xl border px-3 py-2.5 text-[15px] font-bold bg-white'
   const valor = Number(dados?.proposta.valor_total ?? 0)
   return (
-    <div className="min-h-dvh flex items-start justify-center md:p-8" style={{ background: '#e9ecf4' }}>
+    <div className="min-h-dvh flex items-start justify-center md:p-8" style={{ background: '#eceef2' }}>
       <div className="w-full max-w-md md:rounded-[28px] overflow-hidden flex flex-col min-h-dvh md:min-h-[640px]" style={{ background: '#f3f5f9', boxShadow: '0 12px 40px rgba(28,37,89,0.18)' }}>
         <div className="px-5 pt-5 pb-5 text-white" style={{ background: '#1c2559' }}>
           <div className="flex items-center justify-between">
@@ -121,7 +121,7 @@ export default function PropostaPublica({ codigo }: { codigo: string }) {
                 Cargo
                 <input value={cargo} onChange={(e) => setCargo(e.target.value)} className={caixa} style={{ borderColor: 'var(--rbr-border)' }} autoComplete="organization-title" disabled={enviando} />
               </label>
-              <label className="flex items-start gap-2.5 text-[12px]" style={{ color: '#4a5275' }}>
+              <label className="flex items-start gap-2.5 text-[12px]" style={{ color: 'var(--mudo)' }}>
                 <input type="checkbox" checked={li} onChange={(e) => setLi(e.target.checked)} className="mt-0.5" />
                 Li a proposta e aceito o frete de <b>{formatMoney(valor)}</b> nas condições acima.
               </label>

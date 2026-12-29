@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
 import { Aviso, Botao, Card, Carregando, Vazio, inputClass, inputStyle } from '../components/financeiro/ui'
-import { codigoCurto } from '../lib/painelOperacao'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { mensagemClara } from '../lib/mensagemClara'
 
 // G09 · Saúde fiscal: o que o robô de conferência achou nas operações recentes (documento pendente, CT-e sem averbação,
@@ -14,7 +14,7 @@ type Gravidade = 'verde' | 'amarelo' | 'vermelho' | 'precisa_de_voce'
 type Achado = { id: string; operacao_id: string | null; gravidade: Gravidade; mensagem: string; criado_em: string }
 
 const COR: Record<Gravidade, { rotulo: string; fundo: string; cor: string }> = {
-  verde: { rotulo: 'Tudo em dia', fundo: '#E7F5EC', cor: 'var(--rbr-positive)' },
+  verde: { rotulo: 'Sem achados abertos', fundo: '#E7F5EC', cor: 'var(--rbr-positive)' },
   amarelo: { rotulo: 'Atenção', fundo: '#FDF1DC', cor: '#8A5A00' },
   vermelho: { rotulo: 'Problema', fundo: '#FBE9E9', cor: 'var(--rbr-danger)' },
   precisa_de_voce: { rotulo: 'Precisa de você', fundo: '#FBE9E9', cor: 'var(--rbr-danger)' },
@@ -69,6 +69,7 @@ export default function SaudeFiscal() {
     await lerDisjuntor()
   }
   const [achados, setAchados] = useState<Achado[] | null>(null)
+  const numeroDe = useNumerosOperacoes((achados ?? []).flatMap((x) => (x.operacao_id ? [x.operacao_id] : [])))
   const [erro, setErro] = useState<string | null>(null)
   const [verificando, setVerificando] = useState(false)
 
@@ -110,8 +111,8 @@ export default function SaudeFiscal() {
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Saúde fiscal</h1>
-          <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>Os robôs vigiam a esteira. Verde quer dizer que nada precisa de você.</div>
+          <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Saúde fiscal</h1>
+          <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>Os robôs vigiam a esteira. Verde quer dizer que nada precisa de você.</div>
         </div>
         <Botao onClick={() => void verificarAgora()} disabled={verificando}>
           {verificando ? 'Verificando…' : 'Verificar agora'}
@@ -195,7 +196,7 @@ export default function SaudeFiscal() {
                     </div>
                     {a.operacao_id && (
                       <Link to={`/operacoes?op=${a.operacao_id}`} className="text-xs font-bold text-[color:var(--rbr-navy)] underline">
-                        Abrir operação {codigoCurto(a.operacao_id)}
+                        Abrir operação {numeroDe(a.operacao_id)}
                       </Link>
                     )}
                   </div>

@@ -9,7 +9,7 @@ test('toda etapa cai em exatamente uma aba conhecida', () => {
   for (const id of ids) assert.ok(ABAS.some((a) => a.id === abaDaEtapa(id)), id)
   assert.equal(abaDaEtapa('mdfe'), 'fiscal')
   assert.equal(abaDaEtapa('ciot'), 'fiscal')
-  assert.equal(abaDaEtapa('viagem'), 'fiscal')
+  assert.equal(abaDaEtapa('viagem'), 'resumo')
   assert.equal(abaDaEtapa('gr'), 'motorista')
   assert.equal(abaDaEtapa('pagamento'), 'financeiro')
 })
@@ -24,6 +24,10 @@ test('sinais: problema vence "agora"; concluída e futura não sinalizam', () =>
   assert.equal(s.motorista, null)
   assert.equal(s.fiscal, 'problema')
   assert.equal(s.financeiro, null)
+})
+test('viagem andando não acende bolinha em nenhuma aba', () => {
+  const s = sinaisDasAbas([{ id: 'documento', estado: 'concluida' }, { id: 'mdfe', estado: 'concluida' }, { id: 'viagem', estado: 'atual' }])
+  assert.deepEqual(Object.values(s).filter(Boolean), [])
 })
 test('o que falta: vazio quando concluída', () => {
   assert.equal(oQueFalta({ id: 'documento', titulo: 'CT-e', estado: 'concluida' }), null)

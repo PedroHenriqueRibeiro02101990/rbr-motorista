@@ -2280,6 +2280,7 @@ export type Database = {
       }
       cotacoes: {
         Row: {
+          numero_servico: number
           eh_teste: boolean
           dados_antes_teste: Json | null
           agenciador_id: string | null
@@ -2340,6 +2341,11 @@ export type Database = {
           pedagio: number | null
           pedagio_pracas: Json | null
           pedagio_origem: string | null
+          pedagio_ida: number | null
+          pedagio_volta: number | null
+          incluir_volta: boolean
+          pedagio_ambiente: string | null
+          rota_descricao: string | null
           pedagio_consultado_em: string | null
           perdida_em: string | null
           peso_bruto_kg: number | null
@@ -2370,6 +2376,7 @@ export type Database = {
           xml_danfe_url: string | null
         }
         Insert: {
+          numero_servico?: number
           eh_teste?: boolean
           dados_antes_teste?: Json | null
           agenciador_id?: string | null
@@ -2430,6 +2437,11 @@ export type Database = {
           pedagio?: number | null
           pedagio_pracas?: Json | null
           pedagio_origem?: string | null
+          pedagio_ida?: number | null
+          pedagio_volta?: number | null
+          incluir_volta?: boolean
+          pedagio_ambiente?: string | null
+          rota_descricao?: string | null
           pedagio_consultado_em?: string | null
           perdida_em?: string | null
           peso_bruto_kg?: number | null
@@ -2460,6 +2472,7 @@ export type Database = {
           xml_danfe_url?: string | null
         }
         Update: {
+          numero_servico?: number
           eh_teste?: boolean
           dados_antes_teste?: Json | null
           agenciador_id?: string | null
@@ -2520,6 +2533,11 @@ export type Database = {
           pedagio?: number | null
           pedagio_pracas?: Json | null
           pedagio_origem?: string | null
+          pedagio_ida?: number | null
+          pedagio_volta?: number | null
+          incluir_volta?: boolean
+          pedagio_ambiente?: string | null
+          rota_descricao?: string | null
           pedagio_consultado_em?: string | null
           perdida_em?: string | null
           peso_bruto_kg?: number | null
@@ -6904,6 +6922,9 @@ export type Database = {
       }
       piso_antt_coeficientes: {
         Row: {
+          a_confirmar: boolean
+          observacao: string | null
+          vigencia_fim: string | null
           cc_fixo: number
           ccd_por_km: number
           criado_em: string
@@ -6916,6 +6937,9 @@ export type Database = {
           tipo_carga: string
         }
         Insert: {
+          a_confirmar?: boolean
+          observacao?: string | null
+          vigencia_fim?: string | null
           cc_fixo: number
           ccd_por_km: number
           criado_em?: string
@@ -6928,6 +6952,9 @@ export type Database = {
           tipo_carga: string
         }
         Update: {
+          a_confirmar?: boolean
+          observacao?: string | null
+          vigencia_fim?: string | null
           cc_fixo?: number
           ccd_por_km?: number
           criado_em?: string
@@ -9755,6 +9782,7 @@ export type Database = {
           desconto: number | null
           descricao: string | null
           dias_atraso: number | null
+          eh_teste: boolean | null
           fatura_id: string | null
           fatura_numero: number | null
           forma_pagamento: string | null

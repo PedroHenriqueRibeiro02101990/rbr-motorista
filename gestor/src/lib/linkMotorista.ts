@@ -43,8 +43,9 @@ export function montarMensagemLink(d: DadosMensagem): string {
     d.placa && `🚚 *Placa:* ${d.placa}`,
     'Toda a viagem fica neste link 👇',
     `🔗 ${d.link}`,
-    'É só tocar no botão de cada momento: 1️⃣ *Cheguei para carregar* 2️⃣ *Estou aqui* 3️⃣ *Foto do canhoto* 📸 (é ela que fecha a viagem)',
-    'Lá também tem os *documentos da viagem* e o botão *Deu problema* se precisar.',
+    'Comece quando chegar na coleta. É um botão por vez: 1️⃣ *Cheguei para carregar* 2️⃣ *Foto carregado* 3️⃣ *Cheguei no cliente* 4️⃣ *Foto vazio* e 5️⃣ *Foto do canhoto* 📸',
+    '⚠️ Só saia com a carga quando os *documentos* aparecerem lá.',
+    'Se algo der errado, toque em *Deu problema*.',
     'Sem senha, sem app. Qualquer coisa, me chama aqui. Boa viagem! 🙏',
   ]
   return linhas.filter(Boolean).join('\n')

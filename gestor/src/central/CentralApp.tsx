@@ -22,7 +22,8 @@ const SECOES = [['kpis', 'Resultados'], ['lista', 'Lista de clientes'], ['agora'
 const VAZIO: Painel = { robos: [], batimentos: [], uso: [], comandos: [], registro: [], sugestoes: [], relatorio: null, filaSdr: 0 }
 const TEMA = 'central-tema'
 
-export default function CentralApp({ papel, pessoaId }: { papel: string; pessoaId: string }) {
+// `secoes`: quando vem do Prospecção · Controle, mostra só estas seções (ids de SECOES), sem cabeçalho nem menu próprios.
+export default function CentralApp({ papel, pessoaId, secoes }: { papel: string; pessoaId: string; secoes?: string[] }) {
   const [acesso, setAcesso] = useState<'carregando' | 'sim' | 'nao'>('carregando')
   const [painel, setPainel] = useState<Painel>(VAZIO)
   const [flags, setFlags] = useState<Record<string, string>>({})
@@ -83,6 +84,32 @@ export default function CentralApp({ papel, pessoaId }: { papel: string; pessoaI
   const ligados = painel.robos.filter((r) => !r.travado && (r.flag_chave ? flags[r.flag_chave] === 'sim' : r.ligado)).length
   const emTeste = flags.CENTRAL_UI_LIBERADA !== 'sim'
   const esperandoVoce = (pcOk ? 0 : 1) + (faltam > 0 && !emImportacao ? 1 : 0) + painel.sugestoes.length
+  const mostra = (id: string) => !secoes || secoes.includes(id)
+  const corpo = (
+    <>
+      {erro && <div className="card" role="alert" style={{ borderColor: 'var(--bad)' }}><b>Não consegui ler a Central.</b> <span className="ds">{erro}</span></div>}
+      {mostra('kpis') && <SecKpis key={flags.CENTRAL_METAS ?? "-"} metas={metasDoParametro(flags.CENTRAL_METAS, { contatos: 1000, base: 5000 })} c={contagens} esperandoVoce={esperandoVoce} fila={painel.filaSdr} />}
+      {mostra('lista') && <SecLista c={contagens} abrirImportacao={abrirImp} onMudou={() => void recarregar(true)} />}
+      {mostra('agora') && <SecMesa faltam={faltam} emImportacao={emImportacao} onImportar={() => { document.getElementById('lista')?.scrollIntoView({ behavior: 'smooth' }); setAbrirImp((n) => n + 1) }} />}
+      {mostra('procs') && <SecProcessos />}
+      {mostra('preflight') && <SecPrevoo entrada={entradaPrevoo} />}
+      {mostra('limites') && <SecLimites />}
+      {mostra('jornada') && <SecJornada />}
+      {mostra('registro') && <SecRegistro />}
+      {mostra('manual') && <SecAoVivo />}
+    </>
+  )
+  if (secoes) {
+    return (
+      <CentralContexto.Provider value={ctx}>
+        <div className="ctr" data-tema={tema || undefined} data-testid="central-embutida" style={{ minHeight: 0, background: 'transparent' }}>
+          <main className="wrap" style={{ padding: 0 }}>{corpo}</main>
+          <div className={`toast${msg ? ' show' : ''}`} role="status">{msg}</div>
+          <Confirmar pedido={pedido} onResp={responder} />
+        </div>
+      </CentralContexto.Provider>
+    )
+  }
 
   return (
     <CentralContexto.Provider value={ctx}>
@@ -104,16 +131,7 @@ export default function CentralApp({ papel, pessoaId }: { papel: string; pessoaI
           {SECOES.map(([id, nome]) => <a key={id} href={`#${id}`} onClick={(e) => { e.preventDefault(); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>{nome}{id === 'agora' && esperandoVoce > 0 ? <i>{esperandoVoce}</i> : null}</a>)}
         </div></nav>
         <main className="wrap">
-          {erro && <div className="card" role="alert" style={{ borderColor: 'var(--bad)' }}><b>Não consegui ler a Central.</b> <span className="ds">{erro}</span></div>}
-          <SecKpis key={flags.CENTRAL_METAS ?? "-"} metas={metasDoParametro(flags.CENTRAL_METAS, { contatos: 1000, base: 5000 })} c={contagens} esperandoVoce={esperandoVoce} fila={painel.filaSdr} />
-          <SecLista c={contagens} abrirImportacao={abrirImp} onMudou={() => void recarregar(true)} />
-          <SecMesa faltam={faltam} emImportacao={emImportacao} onImportar={() => { document.getElementById('lista')?.scrollIntoView({ behavior: 'smooth' }); setAbrirImp((n) => n + 1) }} />
-          <SecProcessos />
-          <SecPrevoo entrada={entradaPrevoo} />
-          <SecLimites />
-          <SecJornada />
-          <SecRegistro />
-          <SecAoVivo />
+          {corpo}
         </main>
         <div className={`toast${msg ? ' show' : ''}`} role="status">{msg}</div>
         <Confirmar pedido={pedido} onResp={responder} />

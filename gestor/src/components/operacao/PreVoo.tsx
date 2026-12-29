@@ -67,7 +67,7 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
           ? `Pré-voo: ${bloqueiam.length} pendência(s) antes de emitir`
           : faltam.length
             ? `Pré-voo: ${faltam.length} aviso(s) — não impedem a emissão`
-            : '✓ Pré-voo completo: nada pendente'}</div>
+            : '✓ Pré-voo fiscal ok: nada impede a emissão. Pix, tara e documentos do motorista são conferidos no cadastro dele.'}</div>
       {nfes && tipo !== 'nfse' && <div className="mb-1 tabular-nums">{resumoNfes(Number(nfes.quantidade), Number(nfes.valor_total))}</div>}
       {destinatarios > 1 && tipo !== 'nfse' && (
         <div className="mb-1 font-bold" style={{ color: '#8A5A00' }}>
