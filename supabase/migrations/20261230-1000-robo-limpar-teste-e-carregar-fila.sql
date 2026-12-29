@@ -23,4 +23,6 @@ update public.prospeccao_empresas e set status = 'qualificado'
 -- fim:limpar_teste
 
 -- 2) CARREGAR: as empresas da base com prova de que o site é delas (205 em 29/12), maior nota primeiro, sem duplicar. Repetir é seguro.
-select public.prospeccao_robo_fila_base(205, false);
+-- a função carrega no máximo 200 por chamada: 200 + 5 = 205, sempre pegando os próximos de maior nota que ainda não entraram
+select public.prospeccao_robo_fila_base(200, false);
+select public.prospeccao_robo_fila_base(5, false);
