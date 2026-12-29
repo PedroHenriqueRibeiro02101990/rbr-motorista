@@ -209,6 +209,13 @@ begin
 end;
 $$;
 
+-- Tabelas que a limpeza pode apagar quando pendurados num registro de teste: as que o testador grava + as que os gatilhos do fluxo criam.
+-- Qualquer OUTRA tabela com linha pendurada em teste faz a limpeza PARAR (não dá para saber se é de teste), sem apagar nada.
+create or replace function public.tabelas_testador_filhas() returns text[] language sql immutable as $$
+  select public.tabelas_testador() || array['parcelas_pagamento_motorista','operacao_ciot_vpo','ciot_registros','alertas_conformidade_revisoes','saude_fiscal_achados',
+    'pontuacao_eventos','posicoes_gps','rntrc_consultas','funcoes_pessoa','comercial_perfil','assinaturas_motorista','bloqueios_acesso_veiculo','operacao_cancelamento_passos']::text[];
+$$;
+
 -- recursão: apaga os filhos (por chave estrangeira) antes do pai. Linha REAL pendurada num registro de teste: PARA.
 create or replace function public._testador_apagar_rec(p_tab regclass, p_col text, p_vals text[], p_nivel int) returns void language plpgsql security definer set search_path to 'public', 'pg_temp' as $$
 declare fk record; v_filhos text[]; n bigint; v_reais text; tem_marca boolean; tem_id boolean; v_ids text[];
@@ -217,6 +224,10 @@ begin
   if p_nivel > 8 then raise exception 'PAROU: cascata funda demais em %', p_tab; end if;
   select exists (select 1 from pg_attribute where attrelid = p_tab and attname = 'criado_pelo_testador' and not attisdropped) into tem_marca;
   select exists (select 1 from pg_attribute where attrelid = p_tab and attname = 'id' and not attisdropped) into tem_id;
+  if p_nivel > 0 and not (regexp_replace(p_tab::text, '^public\.', '') = any (public.tabelas_testador_filhas())) then
+    execute format('select count(*) from %s where %I::text = any($1)', p_tab, p_col) into n using p_vals;
+    if n > 0 then raise exception 'PAROU: % linha(s) de % penduradas em registro de teste, e essa tabela não é de teste. Nada foi apagado.', n, p_tab; end if;
+  end if;
   if tem_marca and p_nivel > 0 then
     execute format('select string_agg(distinct %I::text, '','') from %s where %I::text = any($1) and not criado_pelo_testador', case when tem_id then 'id' else p_col end, p_tab, p_col) into v_reais using p_vals;
     if v_reais is not null then raise exception 'PAROU: registro REAL pendurado em teste (% ids %). Nada foi apagado.', p_tab, left(v_reais, 300); end if;
@@ -243,7 +254,19 @@ end $$;
 
 revoke all on function public.testador_limpeza_apagar(boolean, boolean) from public, anon, authenticated;
 revoke all on function public.testador_limpeza_arquivos() from public, anon, authenticated;
+grant execute on function public.tabelas_testador_filhas() to service_role;
 revoke all on function public._testador_apagar_rec(regclass, text, text[], int) from public, anon, authenticated;
 grant execute on function public.testador_limpeza_apagar(boolean, boolean) to service_role;
 grant execute on function public.testador_limpeza_arquivos() to service_role;
 grant execute on function public._testador_apagar_rec(regclass, text, text[], int) to service_role;
+
+-- Apagar os ARQUIVOS no Storage sem chave de serviço no GitHub: o banco chama a Edge Function limpar-arquivos-teste (mesmo padrão do validar-emails),
+-- que lista os arquivos do testador pelo banco e os remove pela API do Storage. A resposta fica em net._http_response (conferir com testador_limpeza_arquivos()).
+create or replace function public.testador_limpeza_arquivos_chamar() returns bigint language sql security definer set search_path to 'public', 'net', 'vault' as $$
+  select net.http_post(
+    url := 'https://kwscmegsfbtvlnyxougt.supabase.co/functions/v1/limpar-arquivos-teste',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-sync-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'sync_documentos_secret')),
+    body := '{}'::jsonb, timeout_milliseconds := 120000);
+$$;
+revoke all on function public.testador_limpeza_arquivos_chamar() from public, anon, authenticated;
+grant execute on function public.testador_limpeza_arquivos_chamar() to service_role;
