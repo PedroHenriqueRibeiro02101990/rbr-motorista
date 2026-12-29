@@ -116,7 +116,7 @@ async function main() {
       if (todos.includes(f) && sha(readFileSync(join(DIR, f), 'utf8')) !== h && feitas.get(f) !== h)
         console.log(`Aviso: ${f} mudou depois de aplicada. Nada será refeito; crie uma migration nova.`)
     }
-    const pendentes = todos.filter((f) => !feitas.has(f))
+    const pendentes = todos.filter((f) => !feitas.has(f) && !antigos.has(f)) // o histórico antigo nunca roda, mesmo se entrar depois do "iniciar"
     if (!pendentes.length) { console.log('Nada novo para aplicar. O banco está em dia com os arquivos.'); return }
     console.log('Pendentes, em ordem:\n' + pendentes.map((f) => '  - ' + f).join('\n'))
 
