@@ -1,3 +1,4 @@
+import { explicarErroFiscal } from '../../lib/erroFiscal'
 import { useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
@@ -63,7 +64,11 @@ export default function HistoricoOperacao({ operacaoId }: { operacaoId: string }
             <b style={i.ok === false ? { color: 'var(--rbr-danger)' } : undefined}>{i.texto}</b>
             <span className="text-[color:var(--rbr-muted)] tabular-nums">{formatDateTime(i.quando)}</span>
           </div>
-          {i.detalhe && <div className="text-[color:var(--rbr-muted)]">{i.detalhe}</div>}
+          {i.detalhe && (() => {
+            // Erro fiscal em português simples; a mensagem original continua disponível ao passar o mouse (Muse 29/12: histórico mostrava HTTP/focus cru).
+            const e = i.ok === false ? explicarErroFiscal(i.detalhe) : null
+            return <div className="text-[color:var(--rbr-muted)]" title={e ? i.detalhe : undefined}>{e ? `${e.titulo}. ${e.aconteceu}` : i.detalhe}</div>
+          })()}
           {i.ator && <div className="text-[color:var(--rbr-muted)]">por {i.ator}</div>}
         </li>
       ))}

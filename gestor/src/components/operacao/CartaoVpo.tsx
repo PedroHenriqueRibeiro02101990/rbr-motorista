@@ -438,7 +438,7 @@ function CartaoVpoAtivo({ operacaoId, ehTeste, placa, onMudou, demo, onSimulacao
             </div>
             <div className="mt-auto border-t pt-2.5 flex flex-col gap-2" style={linha}>
               <div className="flex gap-1.5 flex-wrap">
-                <button className={botao} disabled={!passos.length} onClick={() => void baixarJson()}>Baixar JSON</button>
+                <button className={botao} disabled={!passos.length} onClick={() => void baixarJson()}>Baixar dados (arquivo técnico)</button>
                 <button className={botao} disabled={!passos.length} onClick={imprimirPdf}>Salvar em PDF</button>
               </div>
               {passos.length === 0 ? (
@@ -512,7 +512,7 @@ function CartaoVpoAtivo({ operacaoId, ehTeste, placa, onMudou, demo, onSimulacao
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="text-xs font-bold">Registro de passos</div>
             <div className="flex gap-1.5">
-              <button className={botao} disabled={!passos.length} onClick={() => void baixarJson()}>Baixar JSON</button>
+              <button className={botao} disabled={!passos.length} onClick={() => void baixarJson()}>Baixar dados (arquivo técnico)</button>
               <button className={botao} disabled={!passos.length} onClick={imprimirPdf}>Salvar em PDF</button>
             </div>
           </div>

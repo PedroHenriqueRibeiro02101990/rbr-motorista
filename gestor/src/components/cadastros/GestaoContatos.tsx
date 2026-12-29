@@ -149,7 +149,7 @@ function aplicarFiltros<Q extends { eq: (c: string, v: string) => Q; or: (f: str
   if (f.uf) q = q.eq('uf', f.uf)
   if (f.regiao) q = q.eq('regiao', f.regiao)
   if (f.ddd) q = q.eq('ddd', f.ddd)
-  if (f.veiculo) q = q.eq('tipo_veiculo', f.veiculo)
+  if (f.veiculo) q = q.ilike('tipo_veiculo', f.veiculo) // sem diferenciar Truck de TRUCK (a lista de opções junta os dois)
   return q
 }
 
@@ -200,7 +200,7 @@ export default function GestaoContatos() {
         setCfg({ link_cadastro: v.link_cadastro ?? '', rodape_saida: v.rodape_saida ?? '', limite_diario: Number(v.limite_diario ?? 0) })
       })
     ;(async () => {
-      const uf = new Set<string>(), ddd = new Set<string>(), veiculo = new Set<string>()
+      const uf = new Set<string>(), ddd = new Set<string>(), veiculo = new Set<string>(), veiculoVisto = new Set<string>()
       // Lê só as colunas dos filtros, de mil em mil.
       for (let de = 0; de < 20000; de += 1000) {
         const { data } = await db.from('contatos_motoristas').select('uf, ddd, tipo_veiculo').range(de, de + 999)
@@ -208,7 +208,7 @@ export default function GestaoContatos() {
         for (const l of linhas) {
           if (l.uf) uf.add(l.uf)
           if (l.ddd) ddd.add(l.ddd)
-          if (l.tipo_veiculo) veiculo.add(l.tipo_veiculo)
+          if (l.tipo_veiculo) { const k = l.tipo_veiculo.trim().toLowerCase(); if (!veiculoVisto.has(k)) { veiculoVisto.add(k); veiculo.add(l.tipo_veiculo.trim()) } }
         }
         if (linhas.length < 1000) break
       }

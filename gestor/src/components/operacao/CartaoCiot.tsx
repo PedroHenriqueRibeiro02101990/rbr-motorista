@@ -414,7 +414,7 @@ export default function CartaoCiot(p: PropsCartao) {
       {aba ? (
         <div className="mt-auto border-t pt-2.5 flex flex-col gap-2" style={borda}>
           <div className="flex gap-1.5 flex-wrap">
-            <button type="button" className={`${botao} border`} style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }} onClick={baixarJson}>Baixar JSON</button>
+            <button type="button" className={`${botao} border`} style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }} onClick={baixarJson}>Baixar dados (arquivo técnico)</button>
             <button type="button" className={`${botao} border`} style={{ borderColor: 'var(--rbr-navy)', color: 'var(--rbr-navy)' }} onClick={imprimirPdf}>Salvar em PDF</button>
           </div>
           <div className="text-[11px] text-[color:var(--rbr-muted)]">Se a efrete estiver fora do ar, digite o CIOT à mão no bloco "CIOT" da operação: o caminho manual continua valendo.</div>
