@@ -9,13 +9,13 @@ import {
   pararAutomaticamente, registrarSaida, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags,
 } from "../_shared/prospeccaoEdge.ts";
 import {
-  blocoAssinatura, cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  partesSP, preencherModelo, proximoToque, saudacaoDoHorario, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
+  partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
 } from "../_shared/prospeccaoCaixa.ts";
-import { WHATSAPP_RBR, camposDaAssinatura, garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
+import { abrirTexto, garantirRodape, grupoVariantePorEmpresa, textoDeEnvio, usarVariante, validarRascunho } from "../_shared/prospeccaoAgente.ts";
 import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdge.ts";
 
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
@@ -25,8 +25,6 @@ type EmailSaidaRow = { id: string; conversa_id: string; caixa_id: string; para: 
 
 const SEG_LEGIVEL: Record<string, string> = { alimentos: "alimentos", bebidas: "bebidas", plasticos: "plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
 const SEG_FRASE: Record<string, string> = { alimentos: "distribuição de alimentos", bebidas: "distribuição de bebidas", plasticos: "produtos plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
-/** Contato sem nome: tira "{nome}, " (sem deixar virgula solta) e poe a 1a letra em maiuscula. */
-const abrirTexto = (txt: string, nome: string | null): string => { const s = preencherNome(txt, nome); return s.charAt(0).toUpperCase() + s.slice(1); };
 const variaveis = (e: Emp, c: Con) => ({
   segmento_legivel: SEG_LEGIVEL[e.segmento] ?? e.segmento, segmento_frase: SEG_FRASE[e.segmento] ?? e.segmento, cidade: e.cidade ?? "sua região",
   nome: c.nome ?? "", empresa: e.nome_fantasia ?? e.razao_social, veiculo: e.veiculo_provavel ?? "",
@@ -98,7 +96,7 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
     // O rodape de descadastro e garantido AQUI (aparece na tela de aprovacao); a validacao usa os campos da RBR so como amostra.
     const assuntoFinal = preencherModelo(assunto, v), corpoFinal = garantirRodape(preencherModelo(abrirTexto(corpo, c.nome), v));
     // regras fixas do texto (sem valor de frete, sem prazo de coleta, sem "time comercial"/"agenciador", sem telefone inventado, com rodape de sair)
-    const val = validarTextoSaida(preencherModelo(`${assuntoFinal}\n${corpoFinal}`, camposDaAssinatura(null)), { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+    const val = validarRascunho(assuntoFinal, corpoFinal, c.email, agora);
     if (!val.ok) { await logarSemRepetir("enviar", `validador_reprovou_toque${toque}`, val.motivos.join("; ")); return false; }
     const { error } = await admin.from("prospeccao_mensagens").insert({
       empresa_id: e.id, contato_id: c.id, toque, assunto: assuntoFinal, corpo: corpoFinal, status: statusNovo,
@@ -254,7 +252,7 @@ Deno.serve(async (req) => {
     // respostas aprovadas na tela saem primeiro (nao dependem do ritmo do envio frio)
     await enviarManuais(f, caixas, comCred, bloq, agora);
 
-    if (!dentroDaJanelaEnvio(agora, fer)) { await logarSemRepetir("enviar", "fora_da_janela"); return json({ ok: true, enviado: false, motivo: "fora da janela" }); }
+    if (!f.modoTeste && !dentroDaJanelaEnvio(agora, fer)) { await logarSemRepetir("enviar", "fora_da_janela"); return json({ ok: true, enviado: false, motivo: "fora da janela" }); }
 
     const jornada = (jornadaRaw ?? []) as PassoJornada[];
     const modelos = new Map<string, { assunto: string; corpo: string; ativo: boolean }>((modelosRaw ?? []).map((m: { tipo: string; assunto: string; corpo: string; ativo: boolean }) => [m.tipo, m]));
@@ -333,12 +331,9 @@ Deno.serve(async (req) => {
 
       // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
       // no robo de prospeccao o WhatsApp e sempre o oficial da RBR (decisao 29/12); nome e apresentacao seguem a assinatura da caixa
-      const base = { ...camposDaAssinatura(caixa.assinatura), whatsapp: WHATSAPP_RBR };
-      const campos: Record<string, string> = { ...base, saudacao: saudacaoDoHorario(agora), assinatura: blocoAssinatura(base.assinante, base.whatsapp) };
-      // maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro..."); a saudacao ("Ola, bom dia!") fica minuscula
-      const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) => (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
-      m.assunto = preencherCampos(m.assunto); m.corpo = preencherCampos(m.corpo);
-      const valFinal = validarTextoSaida(`${m.assunto}\n${m.corpo}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+      const final = textoDeEnvio(m.assunto, m.corpo, caixa.assinatura, c.email, agora);
+      m.assunto = final.assunto; m.corpo = final.corpo;
+      const valFinal = final.validacao;
       if (!valFinal.ok) {
         await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: `validador no envio: ${valFinal.motivos.join("; ")}` }).eq("id", m.id);
         await logar("enviar", "descartada_validador_no_envio", { empresa_id: e.id, resultado: valFinal.motivos.join("; "), caixa_id: caixa.id });
@@ -363,7 +358,8 @@ Deno.serve(async (req) => {
       }
       try {
         const r = await enviarEmail(smtp, { para: [c.email], assunto: cab.subject, texto: m.corpo, messageId: cab.messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: { ...cab.headers, ...cabCx.headers } }, f.modoTeste);
-        const espera = intervaloDaCaixaSeg(caixa, Math.random());
+        // modo teste (so para as nossas caixas): 1 a 2 minutos entre e-mails; o envio real mantem o intervalo de 8 a 25 minutos
+        const espera = f.modoTeste ? 60 + Math.floor(Math.random() * 60) : intervaloDaCaixaSeg(caixa, Math.random());
         const proximo = new Date(agora.getTime() + espera * 1000).toISOString();
         if (f.modoTeste) {
           await admin.from("prospeccao_mensagens").update({ teste_enviado_em: agora.toISOString() }).eq("id", m.id);

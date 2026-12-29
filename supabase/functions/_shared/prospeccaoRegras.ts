@@ -127,7 +127,7 @@ export function motivoDeNaoEnviar(c: ContextoEnvio): string | null {
   if (c.empresaStatus === "repouso" && (!c.empresaRepousoAte || c.empresaRepousoAte > c.hojeYmd)) return "empresa em repouso";
   if (["respondeu", "quente"].includes(c.empresaStatus) || c.jaRespondeuOuDevolveu) return "contato ja respondeu ou devolveu";
   if (c.enviadosHoje >= c.limiteHoje) return "limite do dia atingido";
-  if (!dentroDaJanelaEnvio(c.agora, c.feriados)) return "fora da janela de envio";
+  if (!c.modoTeste && !dentroDaJanelaEnvio(c.agora, c.feriados)) return "fora da janela de envio"; // so o envio REAL respeita o horario comercial; o teste (so para as nossas caixas) vale a qualquer hora
   if (c.proximoEnvioApos && c.agora < c.proximoEnvioApos) return "aguardando intervalo entre envios";
   return null;
 }
