@@ -2509,7 +2509,8 @@ export default function Cotacao() {
         c.nf_destinatario_razao_social ?? '',
       ]
       if (campos.some((x) => normalizar(x).includes(termo))) return true
-      if (digitos.length >= 4) {
+      // Só busca por documento quando o termo é número/CNPJ puro: "S-0012" tem letra e antes casava qualquer chave de NF com "0012" (Muse, 29/12).
+      if (digitos.length >= 4 && !/[a-z]/i.test(termo)) {
         const docs = [c.nf_chave_acesso, c.nf_remetente_cnpj, c.nf_destinatario_cnpj].map((x) => (x ?? '').replace(/\D/g, ''))
         if (docs.some((d) => d.includes(digitos))) return true
       }
