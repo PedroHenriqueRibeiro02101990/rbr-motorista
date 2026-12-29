@@ -19,7 +19,7 @@ declare
   v_n int := 0; v_prev jsonb;
 begin
   -- só o banco (service_role, ou uma migration/SQL rodada como postgres) ou o gestor
-  if coalesce(auth.role(), '') <> 'service_role' and session_user not in ('postgres', 'supabase_admin') and coalesce(public.current_papel(), '') <> 'gestor_rbr' then
+  if coalesce(auth.role(), '') <> 'service_role' and session_user not in ('postgres', 'supabase_admin') and coalesce(public.current_papel()::text, '') <> 'gestor_rbr' then
     raise exception 'Sem permissão.';
   end if;
 

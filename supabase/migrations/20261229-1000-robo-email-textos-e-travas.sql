@@ -4,6 +4,24 @@
 -- Rollback: supabase/rollback/rollback-20261229-1000-robo-email-textos-e-travas.sql (os textos antigos e os 3 rascunhos antigos não voltam; ver o arquivo).
 set local lock_timeout = '8s';
 
+-- 0) O gatilho do banco que valida os textos dos modelos tem a SUA lista de campos permitidos (a mesma de VARIAVEIS_MODELO no código). Sem {saudacao} e {assinatura} nela,
+--    o ensaio de 29/12 recusou o texto novo ("Variavel desconhecida: {saudacao}"). Só acrescenta os dois campos; o resto da função é igual ao que está no ar.
+create or replace function public.trg_fn_prospeccao_modelo_valida() returns trigger language plpgsql set search_path to 'public', 'pg_temp' as $f$
+declare v text; m text[];
+begin
+  foreach v in array array[new.assunto, new.corpo] loop
+    if v ~* '</?[a-z][^>]*>' then raise exception 'O texto nao pode conter HTML.'; end if;
+    for m in select regexp_matches(v, '\{([^{}]*)\}', 'g') loop
+      if m[1] not in ('segmento_legivel','segmento_frase','cidade','nome','empresa','veiculo','whatsapp','assinante','apresentacao','saudacao','assinatura') then
+        raise exception 'Variavel desconhecida: {%}.', m[1];
+      end if;
+    end loop;
+  end loop;
+  new.atualizado_em := now();
+  new.atualizado_por := coalesce(public.current_pessoa_id(), new.atualizado_por);
+  return new;
+end $f$;
+
 -- 1) Só a caixa pedro@ envia prospecção fria (decisão de 15/11). As outras continuam lendo/respondendo. A função prospeccao-enviar lê esta chave.
 insert into public.parametros_sistema (chave, valor, descricao) values
   ('PROSPECCAO_ROBO_CAIXA', '"pedro@rbrcargo.com.br"'::jsonb, 'Prospecção: endereço da única caixa que o robô usa para envio frio (as outras só leem e respondem).')
