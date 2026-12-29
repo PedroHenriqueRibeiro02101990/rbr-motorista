@@ -5,7 +5,7 @@
 // Defesas por causa do que a Hostinger NAO publica: 1 conexao SMTP por envio, intervalo minimo por caixa, recuo exponencial em 4xx/rate,
 // parada da caixa em erro de autenticacao, message_id reservado antes do SMTP (nunca reenvia), copia em Enviados descoberta por LIST.
 import {
-  admin, alertarInterno, autorizado, avaliarParada, bloquearSoEmail, caixasComCredencial, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, auditar,
+  admin, alertarInterno, autorizado, autorizadoAgendador, avaliarParada, bloquearSoEmail, caixasComCredencial, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, auditar,
   pararAutomaticamente, registrarSaida, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags,
 } from "../_shared/prospeccaoEdge.ts";
 import {
@@ -228,7 +228,7 @@ async function enviarManuais(f: Flags, caixas: CaixaRow[], comCred: Set<string>,
 }
 
 Deno.serve(async (req) => {
-  if (!autorizado(req)) return json({ ok: false, erro: "Nao autorizado." }, 401);
+  if (!(await autorizadoAgendador(req))) return json({ ok: false, erro: "Nao autorizado." }, 401);
   const agora = new Date();
   try {
     const f = await lerFlags();

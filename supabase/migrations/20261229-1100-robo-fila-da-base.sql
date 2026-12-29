@@ -5,6 +5,13 @@
 -- Rollback: supabase/rollback/rollback-20261229-1100-robo-fila-da-base.sql (não apaga empresas já carregadas).
 set local lock_timeout = '8s';
 
+-- Domínio de e-mail público (gmail, hotmail, uol...): NUNCA conta como "a mesma empresa". Mesma lista que a trava de prospeccao_bloqueio.
+create or replace function public.prospeccao_dominio_publico(p_dominio text) returns boolean language sql immutable as $$
+  select lower(coalesce(p_dominio, '')) = any (array['gmail.com','gmail.com.br','hotmail.com','hotmail.com.br','outlook.com','outlook.com.br','live.com','live.com.br','msn.com','yahoo.com','yahoo.com.br','uol.com.br','bol.com.br','terra.com.br','ig.com.br','icloud.com','globo.com','protonmail.com']);
+$$;
+revoke all on function public.prospeccao_dominio_publico(text) from public, anon;
+grant execute on function public.prospeccao_dominio_publico(text) to authenticated, service_role;
+
 create or replace function public.prospeccao_robo_fila_base(p_limite int default 30, p_simular boolean default true) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
@@ -24,7 +31,7 @@ begin
   select x.cnpj, x.email, row_number() over (order by x.pontuacao desc nulls last, x.gigante desc, x.cnpj)
     from (
       select b.cnpj, lower(btrim(b.melhor_email)) as email, b.pontuacao, b.gigante,
-             row_number() over (partition by case when split_part(lower(btrim(b.melhor_email)), '@', 2) in ('gmail.com','hotmail.com','outlook.com','yahoo.com','yahoo.com.br','uol.com.br','bol.com.br','terra.com.br','icloud.com','live.com') then lower(btrim(b.melhor_email)) else split_part(lower(btrim(b.melhor_email)), '@', 2) end
+             row_number() over (partition by case when public.prospeccao_dominio_publico(split_part(lower(btrim(b.melhor_email)), '@', 2)) then lower(btrim(b.melhor_email)) else split_part(lower(btrim(b.melhor_email)), '@', 2) end
                                 order by b.pontuacao desc nulls last, b.gigante desc, b.cnpj) as rk
         from public.prospeccao_base b
        where b.email_verificado = 'valido'
@@ -36,7 +43,7 @@ begin
          and b.melhor_email_mx is not false
          and not exists (select 1 from public.prospeccao_empresas e where e.cnpj = b.cnpj)
          and not exists (select 1 from public.prospeccao_contatos c where lower(c.email) = lower(btrim(b.melhor_email))
-                           or (split_part(lower(c.email), '@', 2) = split_part(lower(btrim(b.melhor_email)), '@', 2) and split_part(lower(c.email), '@', 2) not in ('gmail.com','hotmail.com','outlook.com','yahoo.com','yahoo.com.br','uol.com.br','bol.com.br','terra.com.br','icloud.com','live.com')))
+                           or (split_part(lower(c.email), '@', 2) = split_part(lower(btrim(b.melhor_email)), '@', 2) and not public.prospeccao_dominio_publico(split_part(lower(c.email), '@', 2))))
          and not exists (select 1 from public.prospeccao_trabalho t where t.cnpj = b.cnpj)               -- já com vendedor
          and not exists (select 1 from public.prospeccao_toques q where q.cnpj = b.cnpj and q.canal <> 'nota' and q.resultado <> 'anotacao')
          and not exists (select 1 from public.prospeccao_nao_contatar n where (n.tipo = 'cnpj' and n.valor = b.cnpj) or (n.tipo = 'email' and n.valor = lower(btrim(b.melhor_email))))

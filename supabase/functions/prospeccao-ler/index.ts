@@ -9,7 +9,7 @@ import { Buffer } from "node:buffer";
 import { simpleParser } from "npm:mailparser@3.7.1";
 import type { ImapFlow } from "npm:imapflow@1.0.171";
 import {
-  abrirImap, acharConversa, admin, alertarInterno, auditar, autorizado, avaliarParada, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, PAINEL,
+  abrirImap, acharConversa, admin, alertarInterno, auditar, autorizado, autorizadoAgendador, avaliarParada, enviarEmail, feriados, json, lerCaixas, lerFlags, logar, logarSemRepetir, PAINEL,
   segredo, senhaDaCaixa, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags, type Smtp,
 } from "../_shared/prospeccaoEdge.ts";
 import {
@@ -80,7 +80,7 @@ async function responder(smtp: Smtp | null, f: Flags, tipo: string, para: string
 }
 
 Deno.serve(async (req) => {
-  if (!autorizado(req)) return json({ ok: false, erro: "Nao autorizado." }, 401);
+  if (!(await autorizadoAgendador(req))) return json({ ok: false, erro: "Nao autorizado." }, 401);
   const agora = new Date();
   try {
     const f = await lerFlags();

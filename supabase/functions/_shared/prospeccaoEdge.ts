@@ -15,6 +15,14 @@ export function autorizado(req: Request): boolean {
   const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   return !!chave && (req.headers.get("Authorization") ?? "") === `Bearer ${chave}`;
 }
+/** Agendador do banco (pg_cron): manda o segredo interno em x-sync-secret (mesmo esquema do validar-emails). Aceita tambem a chave service_role, como antes. */
+export async function autorizadoAgendador(req: Request): Promise<boolean> {
+  if (autorizado(req)) return true;
+  const segredo = req.headers.get("x-sync-secret") ?? "";
+  if (!segredo) return false;
+  const { data } = await admin.rpc("validar_sync_secret", { p_secret: segredo });
+  return data === true;
+}
 export const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status, headers: { "Content-Type": "application/json" } });
 
 // ---- configuracao --------------------------------------------------------------------------------------

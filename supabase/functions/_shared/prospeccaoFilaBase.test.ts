@@ -24,7 +24,8 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
     create table public.prospeccao_nao_contatar (id serial, tipo text, valor text, motivo text);
     create table public.prospeccao_bloqueio (id serial, tipo text, valor text);
     create table public.clientes (id serial, cnpj text, deleted_at timestamptz);
-    ${mig.slice(mig.indexOf("create or replace function"), mig.indexOf("revoke all"))}
+    ${mig.slice(mig.indexOf("create or replace function"), mig.indexOf("revoke all on function public.prospeccao_dominio_publico"))}
+    ${mig.slice(mig.indexOf("create or replace function public.prospeccao_robo_fila_base"), mig.indexOf("revoke all on function public.prospeccao_robo_fila_base"))}
   `);
   const base = (cnpj: string, nota: number, email: string, extra = "") => db.exec(
     `insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, veiculo_provavel, email_receita, email_contador) values ('${cnpj}','Empresa ${cnpj}','metalurgia',${nota},'${nota >= 70 ? "A" : "B"}','${email}',true,'valido','graneleiro/aberta','contador@x.com',false) ${extra}`);
@@ -36,21 +37,24 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
   await base("00000000000006", 78, "x@contabil.com.br");            // melhor e-mail e o da Receita e e de contador
   await db.exec(`update public.prospeccao_base set email_receita='x@contabil.com.br', email_contador=true where cnpj='00000000000006'`);
   await base("00000000000007", 77, "x@vendedor.com.br");            // ja com vendedor
+  await base("00000000000008", 70, "empresa8@gmail.com"); await base("00000000000009", 65, "empresa9@gmail.com");   // dominio publico: as duas entram
   await db.exec(`insert into public.clientes (cnpj) values ('00.000.000/0000-04'); insert into public.prospeccao_nao_contatar (tipo, valor, motivo) values ('cnpj','00000000000005','sair'); insert into public.prospeccao_trabalho values ('00000000000007')`);
 
   const sim = (await db.query(`select public.prospeccao_robo_fila_base(10, true) r`)).rows[0].r as { simulacao: boolean; entrariam: number; amostra: { nota: number }[] };
-  assert.equal(sim.simulacao, true); assert.equal(sim.entrariam, 2);
-  assert.deepEqual(sim.amostra.map((a) => a.nota), [88, 60]);                                  // maior nota primeiro
+  assert.equal(sim.simulacao, true); assert.equal(sim.entrariam, 4);
+  assert.deepEqual(sim.amostra.map((a) => a.nota), [88, 70, 65, 60]);                                  // maior nota primeiro
   assert.equal((await db.query(`select count(*)::int n from public.prospeccao_empresas`)).rows[0].n, 0); // simular nao grava
 
   const real = (await db.query(`select public.prospeccao_robo_fila_base(10, false) r`)).rows[0].r as { entraram: number };
-  assert.equal(real.entraram, 2);
+  assert.equal(real.entraram, 4);
   const emp = (await db.query(`select cnpj, status, veiculo_provavel, classe from public.prospeccao_empresas order by pontuacao desc`)).rows;
-  assert.deepEqual(emp.map((e) => [e.cnpj, e.status, e.veiculo_provavel]), [["00000000000002", "qualificado", "graneleiro"], ["00000000000001", "qualificado", "graneleiro"]]);
+  assert.deepEqual(emp.map((e) => e.cnpj), ["00000000000002", "00000000000008", "00000000000009", "00000000000001"]);
+  assert.ok(emp.every((e) => e.status === "qualificado" && e.veiculo_provavel === "graneleiro"));
   const con = (await db.query(`select email, tipo_email, validacao_status from public.prospeccao_contatos order by email`)).rows;
-  assert.deepEqual(con.map((c) => [c.email, c.tipo_email, c.validacao_status]), [["contato@baixa.com.br", "generico", "verificado"], ["vendas@alta.com.br", "generico", "verificado"]]);
+  assert.equal(con.length, 4); assert.ok(con.every((c) => c.validacao_status === "verificado"));
+  assert.equal(con.find((c) => c.email === "vendas@alta.com.br")!.tipo_email, "generico");
   // repetir nao duplica
   const de_novo = (await db.query(`select public.prospeccao_robo_fila_base(10, false) r`)).rows[0].r as { entraram: number };
   assert.equal(de_novo.entraram, 0);
-  assert.equal((await db.query(`select count(*)::int n from public.prospeccao_empresas`)).rows[0].n, 2);
+  assert.equal((await db.query(`select count(*)::int n from public.prospeccao_empresas`)).rows[0].n, 4);
 });
