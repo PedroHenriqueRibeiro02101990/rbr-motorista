@@ -391,3 +391,14 @@ test("textos propostos de toque 1 a 4 passam no validador com o nome da pedro@ e
   }
   assert.doesNotMatch(preencherNome(modelos[1], ""), /\{nome\}|^,/);
 });
+
+import { chamadaAutorizada } from "./prospeccaoRegras.ts";
+test("robos de envio/leitura: so service_role ou segredo interno; a chave anon sozinha e recusada", () => {
+  const ANON = "Bearer eyJ-anon-publica", SERVICO = "chave-servico";
+  assert.equal(chamadaAutorizada(ANON, SERVICO, null, false), false);              // so anon: recusada
+  assert.equal(chamadaAutorizada(ANON, SERVICO, "segredo-errado", false), false);   // anon + segredo errado: recusada
+  assert.equal(chamadaAutorizada(ANON, SERVICO, "segredo-certo", true), true);      // o job: anon + segredo certo
+  assert.equal(chamadaAutorizada(`Bearer ${SERVICO}`, SERVICO, null, false), true); // service_role
+  assert.equal(chamadaAutorizada(null, "", null, false), false);                    // sem chave configurada e sem nada
+  assert.equal(chamadaAutorizada("Bearer ", "", null, false), false);
+});

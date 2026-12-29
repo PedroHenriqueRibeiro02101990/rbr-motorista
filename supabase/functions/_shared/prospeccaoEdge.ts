@@ -5,7 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
 import { ImapSimples } from "./prospeccaoImap.ts";
-import { avisoDeAbuso, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
+import { avisoDeAbuso, chamadaAutorizada, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
 import { enviarComCopia, type CaixaCfg, type ResultadoCopia } from "./prospeccaoCaixa.ts";
 
 export const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
@@ -15,13 +15,13 @@ export function autorizado(req: Request): boolean {
   const chave = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   return !!chave && (req.headers.get("Authorization") ?? "") === `Bearer ${chave}`;
 }
-/** Agendador do banco (pg_cron): manda o segredo interno em x-sync-secret (mesmo esquema do validar-emails). Aceita tambem a chave service_role, como antes. */
+/** Agendador do banco (pg_cron): manda o segredo interno em x-sync-secret (mesmo esquema do validar-emails) e a chave anon so para passar o portao (verify_jwt ligado). Aceita tambem a chave service_role. */
 export async function autorizadoAgendador(req: Request): Promise<boolean> {
   if (autorizado(req)) return true;
   const segredo = req.headers.get("x-sync-secret") ?? "";
   if (!segredo) return false;
   const { data } = await admin.rpc("validar_sync_secret", { p_secret: segredo });
-  return data === true;
+  return chamadaAutorizada(req.headers.get("Authorization"), Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "", segredo, data === true);
 }
 export const json = (c: unknown, status = 200) => new Response(JSON.stringify(c), { status, headers: { "Content-Type": "application/json" } });
 

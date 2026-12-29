@@ -25,6 +25,8 @@ test("agendamento do robo: cada job so age com a chave certa em 'sim'", { skip: 
   const jobs = (await db.query(`select jobname, schedule, command from cron.job order by jobname`)).rows as { jobname: string; schedule: string; command: string }[];
   assert.deepEqual(jobs.map((j) => j.jobname), ["prospeccao-enviar-5min", "prospeccao-ler-5min"]);
   assert.ok(jobs.every((j) => /1-5$/.test(j.schedule)), "so segunda a sexta");
+  assert.ok(jobs.every((j) => /x-sync-secret/.test(j.command) && /Authorization.*Bearer eyJ/.test(j.command)), "manda o segredo e a chave anon (verify_jwt ligado)");
+  assert.ok(jobs.every((j) => !/service_role/.test(j.command)), "nunca a chave service_role no job");
   const rodar = async (nome: string) => { await db.exec(`delete from public.chamadas`); await db.exec(jobs.find((j) => j.jobname === nome)!.command); return (await db.query(`select url from public.chamadas`)).rows.map((r) => String(r.url).split("/").pop()); };
   const flags = (e: string, l: string, teste = "sim") => db.exec(`delete from public.parametros_sistema; insert into public.parametros_sistema values ('PROSPECCAO_ENVIO_LIBERADO','"${e}"'),('PROSPECCAO_LEITURA_LIBERADA','"${l}"'),('PROSPECCAO_MODO_TESTE','"${teste}"')`);
 

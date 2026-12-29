@@ -329,3 +329,10 @@ export function leituraEmDia(leituraLiberada: boolean, ultimaLeituraEm: string |
   const min = (agora.getTime() - new Date(ultimaLeituraEm).getTime()) / 60_000;
   return !(min >= 0) || min > LEITURA_MAXIMA_ATRASO_MIN ? `a leitura de respostas esta atrasada (${Math.round(min)} min)` : null;
 }
+
+// ---- quem pode chamar os robos (envio/leitura) ---------------------------------------------------------
+/** Autoriza so a chave service_role OU o segredo interno do agendador (x-sync-secret, ja validado no banco). A chave anon (publica) sozinha NUNCA basta. */
+export function chamadaAutorizada(authorization: string | null, chaveServico: string, segredoRecebido: string | null, segredoValido: boolean): boolean {
+  if (chaveServico && authorization === `Bearer ${chaveServico}`) return true;
+  return !!segredoRecebido && segredoValido === true;
+}
