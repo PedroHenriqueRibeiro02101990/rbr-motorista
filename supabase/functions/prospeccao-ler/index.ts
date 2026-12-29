@@ -12,7 +12,7 @@ import {
   segredo, senhaDaCaixa, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags, type Smtp,
 } from "../_shared/prospeccaoEdge.ts";
 import {
-  avisoDeAbuso, bloqueiosParaEmail, classificarPorRegras, classificarRelevancia, classeQuente, dentroDaJanelaEnvio, dentroDaJanelaLeitura, decidirClassificacao,
+  assinarPelaCaixa, avisoDeAbuso, bloqueiosParaEmail, classificarPorRegras, classificarRelevancia, classeQuente, dentroDaJanelaEnvio, dentroDaJanelaLeitura, decidirClassificacao,
   emailDeIndicacao, horasUteisEntre, modeloPendente, partesSP, preencherModelo, respostaAutomaticaPodeSair, textoNovo, type CabecalhoMsg, type Classe,
 } from "../_shared/prospeccaoRegras.ts";
 import { avaliarExperimentos } from "../_shared/prospeccaoIaEdge.ts";
@@ -75,7 +75,7 @@ async function responder(smtp: Smtp | null, f: Flags, tipo: string, para: string
   if (!m || modeloPendente(m as { corpo: string; ativo: boolean })) { await logarSemRepetir("ler", `modelo_inativo_${tipo}`, "resposta nao enviada: modelo inativo/A DEFINIR"); return false; }
   const mm = m as { assunto: string; corpo: string };
   try {
-    await enviarEmail(smtp, { para: [para], assunto: preencherModelo(mm.assunto, vars), texto: preencherModelo(mm.corpo, vars), inReplyTo: citado, references: citado, headers: cabecalhosCaixa({ messageId: "<x@x>" }).headers }, f.modoTeste);
+    await enviarEmail(smtp, { para: [para], assunto: preencherModelo(mm.assunto, vars), texto: assinarPelaCaixa(preencherModelo(mm.corpo, vars), smtp.nome), inReplyTo: citado, references: citado, headers: cabecalhosCaixa({ messageId: "<x@x>" }).headers }, f.modoTeste);
     return true;
   } catch (e) { await logar("ler", "resposta_falhou", { erro: e instanceof Error ? e.message : String(e) }); return false; }
 }

@@ -1,0 +1,33 @@
+# E-mail enviado por pessoa (ficha e Conversas): ligar em teste, tirar do teste, voltar, desligar. Passo a passo: docs/CHAVES-EQUIPE.md
+# Só roda quando o Pedro dispara à mão (Actions > chaves-equipe > Run workflow). Não mexe em nenhuma chave do robô.
+name: chaves-equipe
+on:
+  workflow_dispatch:
+    inputs:
+      passo:
+        description: 'O que fazer com o e-mail enviado por pessoa'
+        type: choice
+        options: ['ver', '1 - ligar em teste', '2 - tirar do teste (vai para o cliente)', 'voltar para teste', 'desligar']
+        default: 'ver'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: banco-producao
+  cancel-in-progress: false
+
+jobs:
+  chaves:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          PASSO: ${{ github.event.inputs.passo }}
+        run: node scripts/chaves-equipe.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
