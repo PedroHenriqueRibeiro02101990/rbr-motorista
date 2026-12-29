@@ -11,6 +11,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 import { Buffer } from "node:buffer";
 import { abrirImap, admin, auditar, enviarEmail, lerCaixas, logar, senhaDaCaixa, type Smtp } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, descobrirPastas, interpretarDiagnostico, type Diagnostico } from "../_shared/prospeccaoCaixa.ts";
+import { anotador, classificarFalha, testarImapCru } from "../_shared/prospeccaoConexao.ts";
 import { novoMessageId } from "../_shared/prospeccaoRegras.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -40,7 +41,7 @@ Deno.serve(async (req) => {
   const limpar = (s: string) => s.split(senha).join("***").slice(0, 200);
 
   const obs: string[] = ["Este teste roda em servidor de nuvem (Supabase). Não há como saber de antemão se a Hostinger aceita conexões de nuvem; o resultado abaixo é a prova."];
-  const d: Diagnostico = { conexao_nuvem_ok: null, smtp_ok: null, imap_ok: null, idle_suportado: null, append_ok: null, flags_ok: null, mover_ok: null, cabecalhos_preservados: null, servidor_guarda_enviados: null, pastas: null };
+  const d: Diagnostico = { conexao_nuvem_ok: null, smtp_ok: null, imap_ok: null, idle_suportado: null, append_ok: null, flags_ok: null, mover_ok: null, cabecalhos_preservados: null, servidor_guarda_enviados: null, pastas: null, smtp_falha: null, imap_falha: null };
   let portaSmtp: number | null = null;
 
   try {
@@ -52,14 +53,16 @@ Deno.serve(async (req) => {
     // 2) SMTP (465 primeiro; 587 so se a 465 falhar)
     for (const porta of caixa.smtp_porta === 465 ? [465, 587] : [caixa.smtp_porta]) {
       try {
-        const t = nodemailer.createTransport({ host: caixa.smtp_host, port: porta, secure: porta === 465, requireTLS: porta !== 465, auth: { user: caixa.endereco, pass: senha }, connectionTimeout: 15_000, socketTimeout: 20_000 });
+        const t = nodemailer.createTransport({ host: caixa.smtp_host, port: porta, secure: porta === 465, requireTLS: porta !== 465, auth: { user: caixa.endereco, pass: senha }, forceAuth: true, connectionTimeout: 15_000, socketTimeout: 20_000 });
         await t.verify(); t.close();
-        d.smtp_ok = true; portaSmtp = porta; break;
-      } catch (e) { d.smtp_ok = false; obs.push(`SMTP porta ${porta}: ${limpar(e instanceof Error ? e.message : String(e))}`); }
+        d.smtp_ok = true; d.smtp_falha = null; portaSmtp = porta; break;
+      } catch (e) { d.smtp_ok = false; d.smtp_falha = classificarFalha(e); obs.push(`SMTP [${d.smtp_falha}] porta ${porta}: ${limpar(e instanceof Error ? e.message : String(e))}`); }
     }
 
     // 3) IMAP
-    const imap = abrirImap({ host: caixa.imap_host, porta: caixa.imap_porta, usuario: caixa.endereco, senha });
+    const nota = anotador();
+    const imap = abrirImap({ host: caixa.imap_host, porta: caixa.imap_porta, usuario: caixa.endereco, senha, logger: nota.logger });
+    imap.on("error", () => { /* o motivo ja vai no caminho; sem isto um erro solto derrubaria o teste */ });
     try {
       await com(imap.connect(), 20_000, "IMAP connect");
       d.imap_ok = true;
@@ -134,8 +137,17 @@ Deno.serve(async (req) => {
         } catch (e) { obs.push(`Teste de cabeçalhos: ${limpar(e instanceof Error ? e.message : String(e))}`); }
       }
     } catch (e) {
+      const conectou = d.imap_ok === true;
       d.imap_ok = false;
-      obs.push(`IMAP: ${limpar(e instanceof Error ? e.message : String(e))}`);
+      d.imap_falha = classificarFalha(e, nota.caminho);
+      const linhas = [`${limpar(e instanceof Error ? e.message : String(e))}`, `Caminho: ${nota.caminho.map(limpar).join(" > ") || "nem conectou"}`];
+      // Sem recusa de senha: segunda tentativa simples, sem a biblioteca, para dizer em que ponto o servidor fecha. Com recusa nao repete (evita bloqueio).
+      if (!conectou && d.imap_falha !== "senha" && caixa.imap_porta === 993) {
+        const cru = await testarImapCru(() => Deno.connectTls({ hostname: caixa.imap_host, port: caixa.imap_porta }), caixa.endereco, senha);
+        d.imap_falha = cru.ok ? "programa" : classificarFalha(new Error(cru.erro ?? ""), cru.caminho);
+        linhas.push(`Segunda tentativa (simples): ${cru.ok ? "entrou" : `parou em ${cru.etapa}: ${cru.erro}`}`, `Caminho: ${cru.caminho.map(limpar).join(" > ") || "nem conectou"}`);
+      }
+      obs.push(`IMAP [${d.imap_falha}]: ${linhas[0]}`, ...linhas.slice(1));
     } finally { try { await imap.logout(); } catch { /* ignora */ } }
   } catch (e) { obs.push(`Erro inesperado: ${limpar(e instanceof Error ? e.message : String(e))}`); }
 

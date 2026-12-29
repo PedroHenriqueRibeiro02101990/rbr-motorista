@@ -103,3 +103,23 @@ test('exemplos: marcados como Exemplo e com ids que nunca batem com ids reais (u
   assert.ok(emails.every((e) => e.exemplo === true && conversas.some((c) => c.id === e.conversa_id)))
   assert.ok(emails.some((e) => e.rascunho_ia && e.motivo_ia), 'mostra um rascunho da IA com o motivo')
 })
+
+test('leitura: so fala em senha quando o servidor recusou a senha', () => {
+  const base: LinhaDiagnostico = { conexao_nuvem_ok: true, smtp_ok: true, imap_ok: false, idle_suportado: null, append_ok: null, flags_ok: null, mover_ok: null,
+    cabecalhos_preservados: null, servidor_guarda_enviados: null, pastas_descobertas: null }
+  const frase = (observacoes: string | null) => interpretarDiagnostico({ ...base, observacoes }).achados.find((x) => x.item === 'Leitura (IMAP)')!.explicacao
+  assert.match(frase('Aviso\nIMAP [senha]: Command failed'), /recusou a senha/)
+  assert.match(frase('Aviso\nIMAP [fechada]: Unexpected close\nCaminho: conectou'), /sem recusar a senha/)
+  assert.match(frase('Aviso\nIMAP: Unexpected close'), /sem recusar a senha/) // linhas ja gravadas em 29/12
+  assert.doesNotMatch(frase(null), /senha/)
+})
+
+test('frases de falha iguais na funcao e no Gestor', async () => {
+  const f = await import('../../supabase/functions/_shared/prospeccaoConexao.ts')
+  const base = { conexao_nuvem_ok: true, idle_suportado: null, append_ok: null, flags_ok: null, mover_ok: null, cabecalhos_preservados: null, servidor_guarda_enviados: null, pastas_descobertas: null }
+  for (const k of Object.keys(f.FRASE_LEITURA) as (keyof typeof f.FRASE_LEITURA)[]) {
+    const a = interpretarDiagnostico({ ...base, smtp_ok: false, imap_ok: false, observacoes: `SMTP [${k}] porta 465: x\nIMAP [${k}]: x` }).achados
+    assert.equal(a.find((x) => x.item === 'Leitura (IMAP)')!.explicacao, f.FRASE_LEITURA[k])
+    assert.equal(a.find((x) => x.item === 'Envio (SMTP)')!.explicacao, f.FRASE_ENVIO[k])
+  }
+})
