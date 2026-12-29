@@ -364,3 +364,31 @@ test("classificacao: regiao, veiculos e seguro por palavras-chave; cotacao e pre
   assert.equal(classificarPorRegras("Isso é spam, vou denunciar. Tem seguro?"), "reclamacao");
   assert.equal(classificarPorRegras("Bom dia, obrigado"), "outro");
 });
+
+import { leituraEmDia } from "./prospeccaoRegras.ts";
+import { validarTextoSaida, garantirRodape, preencherNome } from "./prospeccaoAgente.ts";
+
+test("envio real so com a leitura de respostas ligada e recente", () => {
+  const agora = new Date("2026-12-30T13:00:00Z");
+  assert.match(leituraEmDia(false, agora.toISOString(), agora)!, /desligada/);
+  assert.match(leituraEmDia(true, null, agora)!, /ainda nao rodou/);
+  assert.match(leituraEmDia(true, "2026-12-30T12:00:00Z", agora)!, /atrasada/);
+  assert.equal(leituraEmDia(true, "2026-12-30T12:50:00Z", agora), null);
+});
+
+test("textos propostos de toque 1 a 4 e das respostas passam no validador, com rodape automatico", () => {
+  const v = { apresentacao: "aqui é o Pedro, da RBR Cargo", whatsapp: "(11) 95397-7966" };
+  const textos = [
+    `{nome}, ${v.apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nVocês despacham carga rodoviária? Se não for com você, me indica quem cuida da logística?\n\nPedro | RBR Cargo | WhatsApp ${v.whatsapp}`,
+    "{nome}, vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.\n\nPedro",
+    `{nome}, se aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no ${v.whatsapp}.\n\nPedro`,
+    `{nome}, vou parar por aqui. Fica nosso contato: ${v.whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.\n\nPedro`,
+  ];
+  for (const t of textos) {
+    const final = garantirRodape(preencherNome(t, "Maria"));
+    const r = validarTextoSaida(final, { exigeRodape: true, permiteWhatsappRbr: true });
+    assert.equal(r.ok, true, r.motivos.join("; "));
+  }
+  // sem nome conhecido nao sobra virgula solta nem variavel
+  assert.doesNotMatch(preencherNome(textos[1], ""), /\{nome\}|^,/);
+});

@@ -319,3 +319,13 @@ export function statusPorMx(r: ResultadoMx): "mx_ok" | "invalido" | null {
   if (r.nome === "NotFound" || /\b(nxdomain|nodata|enotfound|enodata|no (such )?(domain|records?)|not ?found)\b/i.test(r.mensagem)) return "invalido";
   return null;
 }
+
+// ---- leitura de respostas em dia (trava do envio real) ---------------------------------------------------
+export const LEITURA_MAXIMA_ATRASO_MIN = 30;
+/** Fora do modo teste o robo so envia com a leitura ligada e recente: sem ela nao ve "sair", devolucao nem reclamacao. Devolve o motivo de recusa ou null. */
+export function leituraEmDia(leituraLiberada: boolean, ultimaLeituraEm: string | null, agora: Date): string | null {
+  if (!leituraLiberada) return "leitura de respostas desligada (PROSPECCAO_LEITURA_LIBERADA): sem ela o robo nao enxerga sair, devolucao nem reclamacao";
+  if (!ultimaLeituraEm) return "a leitura de respostas ainda nao rodou nesta caixa";
+  const min = (agora.getTime() - new Date(ultimaLeituraEm).getTime()) / 60_000;
+  return !(min >= 0) || min > LEITURA_MAXIMA_ATRASO_MIN ? `a leitura de respostas esta atrasada (${Math.round(min)} min)` : null;
+}
