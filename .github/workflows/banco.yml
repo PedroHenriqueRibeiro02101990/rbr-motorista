@@ -1,0 +1,54 @@
+# Mudanças no banco (Supabase "ERP RBR") pelo GitHub. Passo a passo: docs/BANCO-PELO-GITHUB.md
+#  - Em todo PR/merge: só CONFERE os arquivos novos (sem banco, sem segredo).
+#  - Só aplica quando o Pedro dispara à mão (Actions > banco > Run workflow). Esse toque é a aprovação.
+#    Funciona em repositório público ou privado, inclusive no plano grátis (não usa "revisor obrigatório").
+#  - "ensaio" roda tudo numa transação e desfaz. "aplicar" ensaia tudo de novo e só então grava.
+name: banco
+on:
+  pull_request:
+    paths: ['supabase/migrations/**', 'supabase/rollback/**', 'scripts/migracoes.mjs', '.github/workflows/banco.yml']
+  push:
+    branches: [main]
+    paths: ['supabase/migrations/**']
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'ensaio = só testa e desfaz. aplicar = grava no banco. iniciar = cria a tabela de controle (só na 1ª vez).'
+        type: choice
+        options: [ensaio, aplicar, iniciar]
+        default: ensaio
+
+permissions:
+  contents: read
+
+jobs:
+  conferir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/migracoes.mjs conferir
+
+  banco:
+    needs: conferir
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: banco-producao
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Rodar
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ACAO: ${{ github.event.inputs.acao }}
+        run: |
+          case "$ACAO" in
+            ensaio) node scripts/migracoes.mjs aplicar --ensaio ;;
+            *) node scripts/migracoes.mjs "$ACAO" ;;
+          esac
