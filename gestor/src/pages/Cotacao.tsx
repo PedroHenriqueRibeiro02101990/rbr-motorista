@@ -2260,6 +2260,17 @@ export default function Cotacao() {
         setFormError(composicao.erro)
         return
       }
+      // Antes de mandar ao cliente (WhatsApp ou e-mail): origem, destino e frete não podem estar vazios nem abaixo do piso.
+      if (modo !== 'baixar') {
+        if (!form.cidade_origem.trim() || !form.uf_origem.trim() || !form.cidade_destino.trim() || !form.uf_destino.trim()) {
+          setFormError('Preencha cidade e UF de origem e de destino antes de enviar a proposta ao cliente.')
+          return
+        }
+        if (freteAbaixoDoPiso) {
+          setFormError(`O frete do motorista (${formatMoney(composicao.frete)}) está abaixo do piso mínimo ANTT (${formatMoney(pisoReferencia)}). Ajuste antes de enviar a proposta ao cliente.`)
+          return
+        }
+      }
     } else {
       const erroDestinos = validarDestinos()
       if (erroDestinos) {
