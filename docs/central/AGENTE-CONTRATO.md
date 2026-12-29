@@ -36,6 +36,9 @@ Qualquer outra coisa é recusada pelo banco.
 
 ### importar_base
 - Ler o arquivo gerado pela LISTAS no PC e enviar em **lotes de 5000** por `central_importar_base(linhas, lote)`, usando o **mesmo** `lote` do comando em todas as chamadas.
+- **Arquivos:** os mais recentes de `PARA-IMPORTAR` (`rbr-enriquecida-v2-*.csv` e `rbr-gigantes-enriquecida-v2-*.csv`).
+- **Cada linha vai com TODAS as colunas do CSV**, com o nome do cabeçalho como chave (desde 08/12/2026 o banco grava também `melhor_email`, `melhor_email_mx`, `email_contador`, `email_verificado`, `site_no_ar`, `site_cita_empresa`, `site_atualizado`, `site_titulo`, `whatsapp`, `instagram`, `facebook`, `linkedin`, `emails_site`, `telefones_site`, `vende_b2b`, `interestadual`, `exporta`, `mais_de_uma_unidade`, `unidades_sp`, `frota_propria`, `vagas_logistica`, `veiculo_provavel`, `site_encontrado`, `site_confianca`, `spf`, `cnpjs_no_dominio`, `cep_site`, `endereco_site`). Coluna que o banco não conhece é ignorada. Não filtrar colunas no agente.
+- O banco cria o comando sozinho (job `central-importar-auto`, a cada 10 min) quando `CENTRAL_IMPORTAR_AUTO = sim` e a LISTAS terminou `ok` depois do último envio. A nota é calculada depois, pelo job `radar-nota-pendente`.
 - Depois de cada lote, `central_comando_atualizar(id, 'executando', null, {lotes_total, lotes_feitos, enviadas, repetidas, erros})`. As contagens vêm do retorno (`novos`, `repetidos`, `ignorados`).
 - Ao fim: `feito` com o resumo. Erro de rede: tentar de novo o mesmo lote (é seguro repetir: não duplica).
 - Só existe um `importar_base` aberto por vez.

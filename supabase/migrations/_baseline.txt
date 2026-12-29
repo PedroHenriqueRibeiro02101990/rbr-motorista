@@ -47,3 +47,7 @@
 20261222-1600-inss-retido-no-financeiro.sql
 20261222-1700-convite-cadastro-motorista.sql
 20261222-1800-link-motorista-enviado.sql
+# PR 113: aplicadas à mão em 08/12 e 11/12/2026 (conferido no banco em 29/12)
+20261208-1900-importacao-auto-base-completa.sql
+20261208-2100-listas-ao-ligar-pc.sql
+20261211-1000-desliga-listas-ao-ligar.sql
