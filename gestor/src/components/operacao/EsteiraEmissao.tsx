@@ -1,5 +1,7 @@
 import DevolverOperacao from './DevolverOperacao'
 import AvisoJanelaEmissao from './AvisoJanelaEmissao'
+import ErroFiscalExplicado from './ErroFiscalExplicado'
+import { explicarErroFiscal } from '../../lib/erroFiscal'
 
 // Painel do Fiscal (visuais Fiscal-Servico e Fiscal-Erro): esteira de emissão com o estado de cada etapa, o que deu errado e "Algo errado?".
 // Só leitura do que a tela já carrega; emitir, reemitir e cancelar continuam nos cartões de documento abaixo (lógica intacta).
@@ -112,7 +114,7 @@ export default function EsteiraEmissao({ operacaoId, status, docs, onDevolvida }
               <div className="min-w-0">
                 <div className="text-[14px] font-extrabold">{e.rotulo}</div>
                 <div className="text-[12px]" style={{ color: erro ? '#b42318' : 'var(--rbr-muted)' }}>
-                  {erro ? (d?.mensagem_erro ?? 'Rejeitado') : ok ? `${d?.numero_documento ? `nº ${d.numero_documento} · ` : ''}emitido` : d ? 'Em andamento' : e.vazio}
+                  {erro ? (explicarErroFiscal(d?.mensagem_erro)?.titulo ?? 'Rejeitado') : ok ? `${d?.numero_documento ? `nº ${d.numero_documento} · ` : ''}emitido` : d ? 'Em andamento' : e.vazio}
                 </div>
               </div>
             </div>
@@ -126,9 +128,9 @@ export default function EsteiraEmissao({ operacaoId, status, docs, onDevolvida }
               O QUE DEU ERRADO
             </div>
             {comErro.map((x) => (
-              <div key={x.e.tipo} className="rounded-xl px-3.5 py-3 text-[13px]" style={{ background: '#fbe3e1', color: '#7d1a12' }}>
-                <b>{x.e.rotulo} com problema.</b> {x.d?.mensagem_erro ?? 'Sem mensagem do órgão.'}
-              </div>
+              x.d?.mensagem_erro
+                ? <ErroFiscalExplicado key={x.e.tipo} mensagem={x.d.mensagem_erro} operacaoId={operacaoId} rotuloDoc={x.e.rotulo} />
+                : <div key={x.e.tipo} className="rounded-xl px-3.5 py-3 text-[13px]" style={{ background: '#fbe3e1', color: '#7d1a12' }}><b>{x.e.rotulo} com problema.</b> Sem mensagem do órgão.</div>
             ))}
             <div className="text-[12px]" style={{ color: 'var(--rbr-muted)' }}>
               As etapas anteriores seguem válidas. Reemitir pelo cartão do documento abaixo usa o mesmo pedido.
