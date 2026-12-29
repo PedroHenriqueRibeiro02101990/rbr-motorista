@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types supabase/functions/_shared/prospeccaoConexao.test.ts
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { anotador, classificarFalha, testarImapCru, type ConexaoCrua } from "./prospeccaoConexao.ts";
+import { anotador, classificarFalha, conversaSimples, testarImapCru, type ConexaoCrua } from "./prospeccaoConexao.ts";
 import { interpretarDiagnostico, type Diagnostico } from "./prospeccaoCaixa.ts";
 
 test("classifica: senha so quando houve recusa", () => {
@@ -52,4 +52,13 @@ test("teste simples: diz em que ponto parou", async () => {
 test("tela: conexao fechada nao manda conferir a senha", () => {
   const d: Diagnostico = { conexao_nuvem_ok: true, smtp_ok: true, imap_ok: false, imap_falha: "fechada", idle_suportado: null, append_ok: null, flags_ok: null, mover_ok: null, cabecalhos_preservados: null, servidor_guarda_enviados: null, pastas: null };
   assert.match(interpretarDiagnostico(d).achados.find((x) => x.item === "Leitura (IMAP)")!.explicacao, /sem recusar a senha/);
+});
+test("conversa simples: nunca manda ID e entra com LOGIN", async () => {
+  const chamadas: unknown[][] = [];
+  const cli = { commands: new Map<string, (...a: unknown[]) => Promise<unknown>>([["ID", async () => {}], ["AUTHENTICATE", async () => {}], ["LOGIN", async (...a) => { chamadas.push(a); return a[1]; }]]) };
+  assert.equal(conversaSimples(cli), cli);
+  assert.equal(cli.commands.has("ID"), false);
+  assert.equal(await cli.commands.get("AUTHENTICATE")!("con", "caixa@x", { password: "SEGREDO" }), "caixa@x");
+  assert.deepEqual(chamadas, [["con", "caixa@x", "SEGREDO"]]);
+  assert.throws(() => conversaSimples({ commands: new Map() }));
 });

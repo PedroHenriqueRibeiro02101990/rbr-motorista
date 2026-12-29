@@ -98,3 +98,14 @@ export async function testarImapCru(abrir: () => Promise<ConexaoCrua>, usuario: 
   } catch (e) { return { ok: false, etapa, caminho, erro: limpar(e instanceof Error ? e.message : String(e)) }; }
   finally { clearTimeout(relogio); try { (c as ConexaoCrua | null)?.close(); } catch { /* ja fechada */ } }
 }
+
+/** A Hostinger fecha a conexao quando recebe o comando ID antes do login (provado em 29/12/2026 pelo "Testar caixa"; o imapflow manda ID sempre que o servidor
+ *  anuncia). Aqui o cliente fica com a mesma conversa do testarImapCru, que entrou: sem ID e com LOGIN no lugar de AUTHENTICATE. */
+export function conversaSimples<T>(cliente: T): T {
+  const cmds = (cliente as unknown as { commands: Map<string, (con: unknown, ...a: unknown[]) => Promise<unknown>> }).commands;
+  const login = cmds.get("LOGIN");
+  if (!login) throw new Error("biblioteca IMAP sem o comando LOGIN");
+  cmds.delete("ID");
+  cmds.set("AUTHENTICATE", (con, usuario, cred) => login(con, usuario, (cred as { password: string }).password));
+  return cliente;
+}
