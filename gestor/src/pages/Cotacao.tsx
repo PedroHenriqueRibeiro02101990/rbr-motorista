@@ -2243,6 +2243,7 @@ export default function Cotacao() {
   // modo 'whatsapp': em vez de só baixar, tenta compartilhar o PDF já anexado (celular/Windows
   // com Web Share API pra arquivo); sem suporte, abre a conversa no WhatsApp Web e baixa o PDF
   // pra anexar na hora — mesmo padrão já usado no envio de fatura.
+  const avisoPisoVisto = useRef<string | null>(null)
   async function emitirPdf(modo: 'baixar' | 'whatsapp' | 'email' = 'baixar') {
     if (!form || !editingId) return
     setFormError(null)
@@ -2266,8 +2267,10 @@ export default function Cotacao() {
           setFormError('Preencha cidade e UF de origem e de destino antes de enviar a proposta ao cliente.')
           return
         }
-        if (freteAbaixoDoPiso) {
-          setFormError(`O frete do motorista (${formatMoney(composicao.frete)}) está abaixo do piso mínimo ANTT (${formatMoney(pisoReferencia)}). Ajuste antes de enviar a proposta ao cliente.`)
+        // Abaixo do piso: aviso forte; só segue no segundo clique (o CIOT será rejeitado se o frete não subir antes de fechar).
+        if (freteAbaixoDoPiso && avisoPisoVisto.current !== editingId) {
+          avisoPisoVisto.current = editingId
+          setFormError(`Atenção: o frete do motorista (${formatMoney(composicao.frete)}) está abaixo do piso mínimo ANTT (${formatMoney(pisoReferencia)}). Para enviar assim mesmo, clique em enviar de novo. A operação só poderá ser criada depois de ajustar o frete.`)
           return
         }
       }
