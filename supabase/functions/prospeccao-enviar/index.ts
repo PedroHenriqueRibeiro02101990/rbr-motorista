@@ -15,7 +15,7 @@ import {
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
 } from "../_shared/prospeccaoCaixa.ts";
-import { garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
+import { camposDaAssinatura, garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
 import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdge.ts";
 
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
@@ -25,13 +25,12 @@ type EmailSaidaRow = { id: string; conversa_id: string; caixa_id: string; para: 
 
 const SEG_LEGIVEL: Record<string, string> = { alimentos: "alimentos", bebidas: "bebidas", plasticos: "plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
 const SEG_FRASE: Record<string, string> = { alimentos: "distribuição de alimentos", bebidas: "distribuição de bebidas", plasticos: "produtos plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
+/** Contato sem nome: tira "{nome}, " (sem deixar virgula solta) e poe a 1a letra em maiuscula. */
+const abrirTexto = (txt: string, nome: string | null): string => { const s = preencherNome(txt, nome); return s.charAt(0).toUpperCase() + s.slice(1); };
 const variaveis = (e: Emp, c: Con) => ({
   segmento_legivel: SEG_LEGIVEL[e.segmento] ?? e.segmento, segmento_frase: SEG_FRASE[e.segmento] ?? e.segmento, cidade: e.cidade ?? "sua região",
   nome: c.nome ?? "", empresa: e.nome_fantasia ?? e.razao_social, veiculo: e.veiculo_provavel ?? "",
-  // campos fixos dos modelos (WhatsApp oficial da RBR confirmado pelo Pedro; so a pedro@ envia prospeccao)
-  apresentacao: "aqui é o Pedro, da RBR Cargo", assinante: "Pedro | RBR Cargo", whatsapp: "(11) 95397-7966",
 });
-
 /** A mesma empresa nao pode ser abordada pelo robo e pela prospeccao manual (ficha/vendedor). Devolve o motivo ou null. */
 async function abordadaPorOutroCaminho(cnpj: string, email: string): Promise<string | null> {
   const em = email.trim().toLowerCase();
@@ -40,7 +39,7 @@ async function abordadaPorOutroCaminho(cnpj: string, email: string): Promise<str
     admin.from("prospeccao_trabalho").select("cnpj", { count: "exact", head: true }).eq("cnpj", cnpj),
     admin.from("prospeccao_toques").select("id", { count: "exact", head: true }).eq("cnpj", cnpj).neq("canal", "nota").neq("resultado", "anotacao"),
   ]);
-  // a marca "robo_email" e a do proprio robo (ela so serve para a fila do vendedor nao pegar a empresa); o resto e pedido real de nao contatar
+  // a marca "robo_email" e a do proprio robo (so serve para a fila do vendedor nao pegar a empresa no meio da sequencia); o resto e pedido real de nao contatar
   if ((nc ?? []).some((n: { motivo: string | null }) => n.motivo !== "robo_email")) return "empresa ou e-mail na lista nao contatar da prospeccao";
   if (tr) return "empresa ja esta na prospeccao manual (vendedor)";
   if (tq) return "empresa ja foi contatada pela prospeccao manual";
@@ -95,9 +94,11 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
       experimentoId = x.id;
     }
     if (!experimentoId && expCadencia && toque >= 2 && jornadaDe(e.id).exp) experimentoId = expCadencia.id;
-    const assuntoFinal = preencherModelo(preencherNome(assunto, v.nome), v), corpoFinal = garantirRodape(preencherModelo(preencherNome(corpo, v.nome), v));
+    // {whatsapp}/{assinante}/{apresentacao} dependem da caixa que vai enviar (escolhida so no envio): ficam no texto aprovado e sao preenchidos la.
+    // O rodape de descadastro e garantido AQUI (aparece na tela de aprovacao); a validacao usa os campos da RBR so como amostra.
+    const assuntoFinal = preencherModelo(assunto, v), corpoFinal = garantirRodape(preencherModelo(abrirTexto(corpo, c.nome), v));
     // regras fixas do texto (sem valor de frete, sem prazo de coleta, sem "time comercial"/"agenciador", sem telefone inventado, com rodape de sair)
-    const val = validarTextoSaida(`${assuntoFinal}\n${corpoFinal}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+    const val = validarTextoSaida(preencherModelo(`${assuntoFinal}\n${corpoFinal}`, camposDaAssinatura(null)), { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
     if (!val.ok) { await logarSemRepetir("enviar", `validador_reprovou_toque${toque}`, val.motivos.join("; ")); return false; }
     const { error } = await admin.from("prospeccao_mensagens").insert({
       empresa_id: e.id, contato_id: c.id, toque, assunto: assuntoFinal, corpo: corpoFinal, status: statusNovo,
@@ -326,6 +327,17 @@ Deno.serve(async (req) => {
         // problema desta mensagem (nao do momento): descarta e tenta a proxima
         await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: motivo ?? manualAgora }).eq("id", m.id);
         await logar("enviar", "descartada_na_reconferencia", { empresa_id: e.id, resultado: motivo ?? manualAgora ?? "", caixa_id: caixa.id });
+        continue;
+      }
+
+      // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
+      const campos = camposDaAssinatura(caixa.assinatura);
+      const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao)\}/g, (_x, k: keyof typeof campos, pos: number) => (pos === 0 ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
+      m.assunto = preencherCampos(m.assunto); m.corpo = preencherCampos(m.corpo);
+      const valFinal = validarTextoSaida(`${m.assunto}\n${m.corpo}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
+      if (!valFinal.ok) {
+        await admin.from("prospeccao_mensagens").update({ status: "descartado", erro: `validador no envio: ${valFinal.motivos.join("; ")}` }).eq("id", m.id);
+        await logar("enviar", "descartada_validador_no_envio", { empresa_id: e.id, resultado: valFinal.motivos.join("; "), caixa_id: caixa.id });
         continue;
       }
 

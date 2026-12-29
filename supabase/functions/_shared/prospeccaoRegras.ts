@@ -271,7 +271,7 @@ export function decidirClassificacao(regra: Classe, ia: { classe: Classe; confia
 }
 
 // ---- modelos editaveis ---------------------------------------------------------------------------------
-export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo"] as const;
+export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo", "whatsapp", "assinante", "apresentacao"] as const;
 export function validarModelo(assunto: string, corpo: string): string | null {
   for (const txt of [assunto, corpo]) {
     if (/<\/?[a-z][\s\S]*?>/i.test(txt)) return "O texto nao pode conter HTML.";

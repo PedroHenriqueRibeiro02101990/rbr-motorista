@@ -9,7 +9,7 @@ insert into public.parametros_sistema (chave, valor, descricao) values
   ('PROSPECCAO_ROBO_CAIXA', '"pedro@rbrcargo.com.br"'::jsonb, 'Prospecção: endereço da única caixa que o robô usa para envio frio (as outras só leem e respondem).')
 on conflict (chave) do nothing;
 
--- 2) Textos. O código preenche {nome}, {apresentacao}, {assinante}, {whatsapp} e acrescenta sozinho o rodapé "responda sair".
+-- 2) Textos. {nome} é preenchido na criação; {apresentacao}, {assinante} e {whatsapp} no envio, conforme a assinatura da caixa (pedro@ = Pedro, WhatsApp (11) 95101-2846 pelo código no ar). O rodapé "responda sair" é acrescentado sozinho.
 update public.prospeccao_modelos set ativo = true, assunto = 'frete saindo de São Paulo', corpo =
 '{nome}, {apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.
 
@@ -19,15 +19,15 @@ Vocês despacham carga rodoviária? Se não for com você, me indica quem cuida 
 update public.prospeccao_modelos set ativo = true, corpo =
 '{nome}, vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.
 
-Pedro' where tipo = 'toque2';
+{assinante}' where tipo = 'toque2';
 update public.prospeccao_modelos set ativo = true, corpo =
 '{nome}, se aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.
 
-Pedro' where tipo = 'toque3';
+{assinante}' where tipo = 'toque3';
 update public.prospeccao_modelos set ativo = true, corpo =
 '{nome}, vou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.
 
-Pedro' where tipo = 'toque4';
+{assinante}' where tipo = 'toque4';
 update public.prospeccao_modelos set ativo = true, assunto = 'Re: cotação', corpo =
 '{nome}, obrigado pelo retorno. Para montar a cotação me passa origem, destino, tipo de carga, peso e o veículo que costumam usar. Assim que eu tiver, te respondo por aqui.
 

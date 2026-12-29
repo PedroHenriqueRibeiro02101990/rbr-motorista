@@ -5,6 +5,7 @@ import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
 import { ImapFlow } from "npm:imapflow@1.0.171";
+import { conversaSimples, type anotador } from "./prospeccaoConexao.ts";
 import { avisoDeAbuso, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
 import { enviarComCopia, type CaixaCfg, type ResultadoCopia } from "./prospeccaoCaixa.ts";
 
@@ -155,8 +156,8 @@ function anexadorImap(smtp: Smtp) {
     },
   };
 }
-export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string }): ImapFlow {
-  return new ImapFlow({ host: o.host, port: o.porta, secure: o.porta === 993, auth: { user: o.usuario, pass: o.senha }, logger: false, socketTimeout: 40_000 });
+export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string; logger?: ReturnType<typeof anotador>["logger"] }): ImapFlow {
+  return conversaSimples(new ImapFlow({ host: o.host, port: o.porta, secure: o.porta === 993, auth: { user: o.usuario, pass: o.senha }, logger: o.logger ?? false, socketTimeout: 40_000 }));
 }
 
 /** Pessoas da equipe pelo nome (gestor_rbr). "Jos% Carlos" cobre com e sem acento. */

@@ -2,6 +2,7 @@
 // Sem Deno e sem rede: IMAP e SMTP entram como interfaces (ImapLike / SmtpLike) para os testes usarem simulacoes. Testes em prospeccaoCaixa.test.ts.
 // A Hostinger NAO publica varios limites (por minuto, conexoes, IDLE, pastas, retencao...): nada aqui assume nada disso; o diagnostico descobre.
 import { ALIAS_DESCADASTRO, TETO_ABSOLUTO_DIA, diaDaRampa, intervaloEntreEnviosMin, limiteDaRampa, type CabecalhoMsg, type LinhaRampa } from "./prospeccaoRegras.ts";
+import { FRASE_ENVIO, FRASE_LEITURA, type Falha } from "./prospeccaoConexao.ts";
 
 // ---- pastas ---------------------------------------------------------------------------------------------
 export interface PastaImap { path: string; specialUse?: string | null; flags?: readonly string[] }
@@ -186,6 +187,7 @@ export async function enviarComCopia(
 export interface Diagnostico {
   conexao_nuvem_ok: boolean | null; smtp_ok: boolean | null; imap_ok: boolean | null; idle_suportado: boolean | null; append_ok: boolean | null; flags_ok: boolean | null;
   mover_ok: boolean | null; cabecalhos_preservados: Record<string, boolean> | null; servidor_guarda_enviados: boolean | null; pastas: PastasDescobertas | null;
+  smtp_falha?: Falha | null; imap_falha?: Falha | null;
 }
 export type Cor = "verde" | "amarelo" | "vermelho";
 export interface Achado { item: string; cor: Cor; explicacao: string }
@@ -195,8 +197,8 @@ export function interpretarDiagnostico(d: Diagnostico): { resumo: Cor; achados: 
   const a: Achado[] = [];
   const add = (item: string, ok: boolean | null, okTxt: string, ruimTxt: string, corRuim: Cor) => a.push({ item, cor: ok === null ? "amarelo" : ok ? "verde" : corRuim, explicacao: ok === null ? "Não foi possível testar." : ok ? okTxt : ruimTxt });
   add("Conexão a partir da nuvem", d.conexao_nuvem_ok, "O servidor da Hostinger aceitou a conexão vinda da nuvem (onde os robôs rodam).", "A Hostinger não aceitou a conexão vinda da nuvem. Sem isso os robôs não funcionam; fale com o suporte ou use outro servidor de envio.", "vermelho");
-  add("Envio (SMTP)", d.smtp_ok, "A caixa consegue enviar e-mails.", "Não foi possível enviar: confira a senha da caixa.", "vermelho");
-  add("Leitura (IMAP)", d.imap_ok, "A caixa consegue ser lida.", "Não foi possível ler a caixa: confira a senha da caixa.", "vermelho");
+  add("Envio (SMTP)", d.smtp_ok, "A caixa consegue enviar e-mails.", FRASE_ENVIO[d.smtp_falha ?? "outro"], "vermelho");
+  add("Leitura (IMAP)", d.imap_ok, "A caixa consegue ser lida.", FRASE_LEITURA[d.imap_falha ?? "outro"], "vermelho");
   add("Aviso instantâneo (IDLE)", d.idle_suportado, "O servidor aceita IDLE (opcional; o robô continua lendo a cada poucos minutos).", "Sem IDLE: o robô lê por consulta a cada 3 a 5 minutos. Sem problema.", "amarelo");
   add("Cópia em Enviados (APPEND)", d.append_ok, "Dá para gravar a cópia dos e-mails enviados.", "Não deu para gravar a cópia em Enviados: os e-mails saem, mas não aparecem na pasta Enviados.", "amarelo");
   add("Marcar como lido (flags)", d.flags_ok, "Dá para marcar mensagens como lidas.", "Não deu para marcar como lido por IMAP.", "amarelo");
