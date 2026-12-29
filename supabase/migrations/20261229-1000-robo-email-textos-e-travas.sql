@@ -9,7 +9,7 @@ insert into public.parametros_sistema (chave, valor, descricao) values
   ('PROSPECCAO_ROBO_CAIXA', '"pedro@rbrcargo.com.br"'::jsonb, 'Prospecção: endereço da única caixa que o robô usa para envio frio (as outras só leem e respondem).')
 on conflict (chave) do nothing;
 
--- 2) Textos. {nome} é preenchido na criação; {apresentacao}, {assinante} e {whatsapp} no envio, conforme a assinatura da caixa (pedro@ = Pedro, WhatsApp (11) 95101-2846 pelo código no ar). O rodapé "responda sair" é acrescentado sozinho.
+-- 2) Textos. {nome} é preenchido na criação; {apresentacao}, {assinante} e {whatsapp} no envio, conforme a assinatura da caixa (pedro@ = nome Pedro; o WhatsApp do robô é sempre o oficial da RBR, (11) 95397-7966). O rodapé "responda sair" é acrescentado sozinho.
 update public.prospeccao_modelos set ativo = true, assunto = 'frete saindo de São Paulo', corpo =
 '{nome}, {apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.
 

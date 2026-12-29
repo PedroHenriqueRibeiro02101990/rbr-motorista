@@ -376,8 +376,8 @@ test("envio real so com a leitura de respostas ligada e recente", () => {
   assert.equal(leituraEmDia(true, "2026-12-30T12:50:00Z", agora), null);
 });
 
-test("textos propostos de toque 1 a 4 passam no validador com os campos da assinatura da pedro@, com rodape automatico", () => {
-  const c = camposDaAssinatura("Pedro | RBR Cargo");
+test("textos propostos de toque 1 a 4 passam no validador com o nome da pedro@ e o WhatsApp oficial da RBR, com rodape automatico", () => {
+  const c = { ...camposDaAssinatura("Pedro | RBR Cargo"), whatsapp: "(11) 95397-7966" };
   const modelos = [
     "{nome}, {apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nVocês despacham carga rodoviária? Se não for com você, me indica quem cuida da logística?\n\n{assinante} | WhatsApp {whatsapp}",
     "{nome}, vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.\n\n{assinante}",

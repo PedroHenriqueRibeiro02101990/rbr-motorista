@@ -15,7 +15,7 @@ import {
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
 } from "../_shared/prospeccaoCaixa.ts";
-import { camposDaAssinatura, garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
+import { WHATSAPP_RBR, camposDaAssinatura, garantirRodape, grupoVariantePorEmpresa, preencherNome, usarVariante, validarTextoSaida } from "../_shared/prospeccaoAgente.ts";
 import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdge.ts";
 
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
@@ -331,7 +331,8 @@ Deno.serve(async (req) => {
       }
 
       // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
-      const campos = camposDaAssinatura(caixa.assinatura);
+      // no robo de prospeccao o WhatsApp e sempre o oficial da RBR (decisao 29/12); nome e apresentacao seguem a assinatura da caixa
+      const campos = { ...camposDaAssinatura(caixa.assinatura), whatsapp: WHATSAPP_RBR };
       const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao)\}/g, (_x, k: keyof typeof campos, pos: number) => (pos === 0 ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
       m.assunto = preencherCampos(m.assunto); m.corpo = preencherCampos(m.corpo);
       const valFinal = validarTextoSaida(`${m.assunto}\n${m.corpo}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
