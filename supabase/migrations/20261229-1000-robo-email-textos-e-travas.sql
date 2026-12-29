@@ -44,19 +44,33 @@ delete from public.prospeccao_mensagens where status = 'rascunho' and toque = 1 
 update public.prospeccao_empresas e set status = 'qualificado'
  where e.status = 'em_aprovacao' and not exists (select 1 from public.prospeccao_mensagens m where m.empresa_id = e.id);
 
--- 4) Abordagem em dobro: toda empresa que o robô aborda entra na lista "não contatar" com a marca 'robo_email', então a fila do vendedor nunca a pega.
---    (O robô ignora essa marca; ele mesmo confere a fila do vendedor e os toques manuais antes de cada envio.)
+-- 4) Abordagem em dobro. Marca PRÓPRIA do robô dentro da lista "não contatar" (motivo 'robo_email'), só enquanto o robô está no meio da sequência
+--    (em_aprovacao / em_contato): a fila do vendedor não pega a empresa. Em qualquer outro estado a marca SOME e a empresa volta à fila:
+--      respondeu / quente (quem respondeu com interesse aparece para o vendedor e vira cotação), repouso (sequência acabou sem resposta), descartado, cliente.
+--    Só descadastrado (sair ou reclamação) vira bloqueio de vez (motivo 'sair').
+--    (O robô ignora a marca 'robo_email' ao conferir; ele mesmo confere fila do vendedor e toques manuais antes de cada envio.)
+-- inicio:robo_marca
 create or replace function public.prospeccao_robo_marcar_empresa() returns trigger language plpgsql security definer set search_path = public as $$
 begin
-  if new.status in ('em_aprovacao','em_contato','repouso') and new.cnpj ~ '^[0-9]{14}$' then
+  if new.cnpj !~ '^[0-9]{14}$' then return new; end if;
+  if new.status in ('em_aprovacao','em_contato') then
     insert into public.prospeccao_nao_contatar (tipo, valor, motivo) values ('cnpj', new.cnpj, 'robo_email') on conflict (tipo, valor) do nothing;
+  elsif new.status = 'descadastrado' then
+    insert into public.prospeccao_nao_contatar (tipo, valor, motivo) values ('cnpj', new.cnpj, 'sair')
+      on conflict (tipo, valor) do update set motivo = 'sair' where public.prospeccao_nao_contatar.motivo = 'robo_email';
+  else
+    delete from public.prospeccao_nao_contatar where tipo = 'cnpj' and valor = new.cnpj and motivo = 'robo_email';
   end if;
   return new;
 end $$;
+-- fim:robo_marca
 revoke all on function public.prospeccao_robo_marcar_empresa() from public, anon, authenticated;
 drop trigger if exists prospeccao_robo_marcar_empresa on public.prospeccao_empresas;
 create trigger prospeccao_robo_marcar_empresa after insert or update of status on public.prospeccao_empresas
   for each row execute function public.prospeccao_robo_marcar_empresa();
 insert into public.prospeccao_nao_contatar (tipo, valor, motivo)
-  select 'cnpj', cnpj, 'robo_email' from public.prospeccao_empresas where status in ('em_contato','repouso') and cnpj ~ '^[0-9]{14}$'
+  select 'cnpj', cnpj, 'robo_email' from public.prospeccao_empresas where status = 'em_contato' and cnpj ~ '^[0-9]{14}$'
+on conflict (tipo, valor) do nothing;
+insert into public.prospeccao_nao_contatar (tipo, valor, motivo)
+  select 'cnpj', cnpj, 'sair' from public.prospeccao_empresas where status = 'descadastrado' and cnpj ~ '^[0-9]{14}$'
 on conflict (tipo, valor) do nothing;
