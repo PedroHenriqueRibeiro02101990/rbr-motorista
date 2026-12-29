@@ -6,6 +6,7 @@
 //
 // Entrada: { mes: "AAAA-MM" }. Saída: { sucesso, arquivos: [{ nome, xml }], faltas: [número do CT-e] }
 
+import { loginDeTeste, MSG_LOGIN_DE_TESTE } from "../_shared/recusaTeste.ts";
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
@@ -36,6 +37,7 @@ Deno.serve(async (req: Request) => {
     const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_ANON_KEY")!, {
       global: { headers: { Authorization: req.headers.get("Authorization") ?? "" } },
     });
+    if (await loginDeTeste(db)) return resposta({ sucesso: false, erro: MSG_LOGIN_DE_TESTE }, 403);
     const { data: papel } = await db.rpc("current_papel");
     if (papel !== "gestor_rbr") return resposta({ sucesso: false, erro: "Só a RBR baixa os XMLs." }, 403);
 

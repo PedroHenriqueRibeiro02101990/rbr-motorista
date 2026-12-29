@@ -13,9 +13,9 @@ on:
   workflow_dispatch:
     inputs:
       acao:
-        description: 'ensaio = só testa e desfaz. aplicar = grava no banco. iniciar = cria a tabela de controle (só na 1ª vez).'
+        description: 'ensaio = só testa e desfaz. aplicar = grava no banco. iniciar = cria a tabela de controle (só na 1ª vez). limpar-teste-ensaio = lista o que a limpeza dos testes apagaria. limpar-teste = apaga os testes do Muse (banco e arquivos). limpar-teste-e-numeracao = igual, e devolve a numeração S-xxxx.'
         type: choice
-        options: [ensaio, aplicar, iniciar]
+        options: [ensaio, aplicar, iniciar, limpar-teste-ensaio, limpar-teste, limpar-teste-e-numeracao]
         default: ensaio
 
 permissions:
@@ -50,5 +50,8 @@ jobs:
         run: |
           case "$ACAO" in
             ensaio) node scripts/migracoes.mjs aplicar --ensaio ;;
+            limpar-teste-ensaio) node scripts/limpar-teste.mjs ensaio ;;
+            limpar-teste) node scripts/limpar-teste.mjs apagar ;;
+            limpar-teste-e-numeracao) node scripts/limpar-teste.mjs apagar --numeracao ;;
             *) node scripts/migracoes.mjs "$ACAO" ;;
           esac
