@@ -4,8 +4,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
-import { ImapFlow } from "npm:imapflow@1.0.171";
-import { conversaSimples, type anotador } from "./prospeccaoConexao.ts";
+import { ImapSimples } from "./prospeccaoImap.ts";
 import { avisoDeAbuso, motivoParadaAutomatica, type SinaisParada } from "./prospeccaoRegras.ts";
 import { enviarComCopia, type CaixaCfg, type ResultadoCopia } from "./prospeccaoCaixa.ts";
 
@@ -151,13 +150,15 @@ function anexadorImap(smtp: Smtp) {
   return {
     async anexar(pasta: string, raw: Uint8Array) {
       const c = abrirImap({ host: smtp.copia!.imapHost, porta: smtp.copia!.imapPorta, usuario: smtp.usuario, senha: smtp.senha });
-      await c.connect();
-      try { await c.append(pasta, raw as unknown as Buffer, ["\\Seen"]); } finally { try { await c.logout(); } catch { /* ignora */ } }
+      await c.conectar();
+      try { await c.anexar(pasta, raw, ["\\Seen"]); } finally { await c.sair(); }
     },
   };
 }
-export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string; logger?: ReturnType<typeof anotador>["logger"] }): ImapFlow {
-  return conversaSimples(new ImapFlow({ host: o.host, port: o.porta, secure: o.porta === 993, auth: { user: o.usuario, pass: o.senha }, logger: o.logger ?? false, socketTimeout: 40_000 }));
+/** Unico jeito de abrir uma caixa por IMAP (ler, diagnostico e copia em Enviados). So com TLS desde o inicio (993): a senha nunca sai em texto aberto. */
+export function abrirImap(o: { host: string; porta: number; usuario: string; senha: string }): ImapSimples {
+  if (o.porta !== 993) throw new Error("A leitura so funciona na porta 993 (conexao segura).");
+  return new ImapSimples({ abrir: () => Deno.connectTls({ hostname: o.host, port: o.porta }), usuario: o.usuario, senha: o.senha });
 }
 
 /** Pessoas da equipe pelo nome (gestor_rbr). "Jos% Carlos" cobre com e sem acento. */
