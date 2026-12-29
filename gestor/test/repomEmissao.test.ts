@@ -1,7 +1,7 @@
 // node --test gestor/test/repomEmissao.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { RESOLVIDO_VAZIO, interpretarRecusa, montarContrato, montarVale, serieNumeroDaChave, tipoCargaAntt, type ResolvidoRepom } from '../src/lib/repomEmissao.ts'
+import { RESOLVIDO_VAZIO, interpretarRecusa, lancadoPorFora, montarContrato, montarVale, serieNumeroDaChave, tipoCargaAntt, type ResolvidoRepom } from '../src/lib/repomEmissao.ts'
 import type { DetalheOperacao } from '../src/lib/operacaoDetalhe.ts'
 
 const chave = '35261269115969000104570010000012341000012343'
@@ -69,4 +69,10 @@ test('vale sem roteiro e sem pedágio falta os dois', () => {
 test('503 vira aviso de integração desligada; outro erro mantém o texto', () => {
   assert.equal(interpretarRecusa(503, 'Integração Repom desligada').desligada, true)
   assert.equal(interpretarRecusa(422, 'Valor acima do máximo').desligada, false)
+})
+
+test('CIOT lançado fora da Repom conta como emitido; cancelado, de outro veículo ou número incompleto não conta', () => {
+  const nada = { ciot: null, vpo: null }
+  assert.deepEqual(lancadoPorFora({ ciot: '100000000001', ciot_status: 'emitido', vpo_idvpo: '123' }, nada), { ciot: true, vpo: true })
+  for (const l of [{ ciot: '100000000001', ciot_status: 'cancelado' }, { ciot: '100000000001', ciot_status: 'refazer_troca_veiculo' }, { ciot: '123' }, null]) assert.deepEqual(lancadoPorFora(l, nada), { ciot: false, vpo: false })
 })

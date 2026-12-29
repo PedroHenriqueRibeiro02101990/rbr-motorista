@@ -252,7 +252,20 @@ function lerDocumentoDemo(a) {
     return { path: x.path, sucesso: true, tipo, campos_faltantes: [], origem_leitura: 'texto', normalizado: { tipo, ...alta(tipo === 'crlv' ? { placa: 'RTU5V67', renavam: '00891749372', chassi: '9BWZZZ377VT004251', especie_tipo: 'TRACAO CAMINHAO TRATOR', marca_modelo: 'MODELO EXEMPLO', quantidade_eixos: 3, tara: 8900, cmt: 74000, uf: 'SP', exercicio: 2026, nome_proprietario: 'Ivan Exemplo da Silva', cpf_cnpj_proprietario: '52998224725' } : tipo === 'cnh' ? { nome: 'Ivan Exemplo da Silva', cpf: '52998224725', data_nascimento: '1984-03-12', numero_registro: '02650306461', categoria: 'AE', validade: '2030-08-10', ear: 'sim' } : {}) } } }) }
 }
 // Funções da nuvem: a prévia só faz de conta. Nenhum e-mail sai daqui.
-const semEmitir = (a) => a.previa ? { regras: [] } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
+// Conferência antes de emitir: os mesmos campos que a função devolve, com dados inventados.
+function payloadDemo(id) {
+  const o = FX.operacoes.find((x) => x.id === id); const c = FX.cotacoes.find((x) => x.id === o?.cotacao_id); if (!c) return {}
+  const m = FX.pessoas.find((x) => x.id === o.pessoa_alocada_id)
+  const lado = (l, nome, cnpj, cid, uf) => ({ [`nome_${l}`]: nome, [`cnpj_${l}`]: cnpj, [`telefone_${l}`]: '1140000000', [`logradouro_${l}`]: 'Rua Exemplo', [`numero_${l}`]: '100', [`bairro_${l}`]: 'Distrito Industrial', [`municipio_${l}`]: cid, [`uf_${l}`]: uf, [`cep_${l}`]: '13300000' })
+  return {
+    ...lado('emitente', 'RBR Cargo (exemplo)', '00000000000100', 'São Paulo', 'SP'), inscricao_estadual_emitente: '000000000000', ...lado('remetente', 'Indústria Exemplo Ltda', '11111111000101', c.cidade_origem, c.uf_origem), ...lado('destinatario', 'Comércio Modelo S.A.', '22222222000102', c.cidade_destino, c.uf_destino),
+    municipio_inicio: c.cidade_origem, uf_inicio: c.uf_origem, municipio_fim: c.cidade_destino, uf_fim: c.uf_destino, cfop: c.uf_origem === c.uf_destino ? '5353' : '6353', nfes: [{ chave_nfe: '35261211111111000101550010000012011000000000' }], valor_total_carga: 240000, quantidades: [{ quantidade: 15000 }], produto_predominante: 'Máquinas', natureza_operacao: 'Prestação de serviço de transporte', valor_total: c.valor_total, tomador: '4', cnpj_tomador: '33333333000103', icms_situacao_tributaria: '90_simples_nacional', contato_responsavel_tecnico: 'RBR Cargo', email_responsavel_tecnico: 'fiscal@exemplo.invalid',
+    municipios_carregamento: [{ nome: c.cidade_origem }], municipios_descarregamento: [{ nome: c.cidade_destino, conhecimentos_transporte: [{ chave_cte: '35261200000000000100570010000000311000000310' }] }], tipo_carga: 'Carga geral', descricao_produto: 'Máquinas', codigo_ncm_produto: '84798999', peso_bruto: 15000,
+    modal_rodoviario: { rntrc: '00000000', registro_nacional_transporte: '00000000', placa_veiculo: 'ABC1D23', tara_veiculo: 8900, tipo_rodado_veiculo: '03', tipo_carroceria_veiculo: '00', uf_licenciamento_veiculo: 'SP', condutores: [{ nome: m?.nome, cpf: '00000000000' }], contratantes: [{ nome: 'Cliente da cotação', cnpj: '33333333000103' }] }, seguros_carga: [{ nome_seguradora: 'Seguradora Exemplo', numero_apolice: '000000', responsavel_seguro: '1' }],
+    prestador: { cnpj: '00000000000100', inscricao_municipal: '00000000', codigo_municipio: '3550308' }, optante_simples_nacional: true, servico: { item_lista_servico: '16.02', discriminacao: `Transporte de carga em ${c.cidade_origem}`, codigo_municipio: '3550308', valor_servicos: c.valor_total, aliquota: 0.05, valor_iss: c.valor_total * 0.05 },
+  }
+}
+const semEmitir = (a) => a.previa ? { sucesso: true, previa: true, bloqueios: [], avisos: [], regras: [], payload: payloadDemo(a.operacao_id) } : { sucesso: false, erro: 'Esta é a prévia: nenhum documento é emitido aqui.' }
 export const FUNCOES = {
   'link-motorista': linkMotoristaDemo,
   'convite-cadastro': conviteDemo,
@@ -264,7 +277,7 @@ export const FUNCOES = {
   'financeiro-ia': (a) => (a.acao === 'ler_documento' ? lerDocumento(a.documento_id) : { sucesso: true }),
   'eventos-fiscais': (a) => { const d = FX.documentacao_operacao.find((x) => x.operacao_id === a.operacao_id && x.tipo === 'mdfe'); if (d) Object.assign(d, { encerrado_em: h(0), encerramento_origem: 'manual' }); return { sucesso: true } },
   ...criarRepomDemo((op, campos) => { const l = FX.operacao_ciot_vpo.find((x) => x.operacao_id === op); if (l) Object.assign(l, campos); else FX.operacao_ciot_vpo.push({ operacao_id: op, ...campos }) }),
-  'emitir-cte': semEmitir, 'emitir-mdfe': semEmitir, 'averbar-seguro': semEmitir, 'cancelar-documento-fiscal': semEmitir,
+  'emitir-cte': semEmitir, 'emitir-mdfe': semEmitir, 'emitir-nfse-intramunicipal': semEmitir, 'averbar-seguro': semEmitir, 'cancelar-documento-fiscal': semEmitir,
   'prospeccao-enviar-ficha': (a) => { if (a.caixa) return enviarCaixa(a); const m = MINHAS.find((x) => x.cnpj === a.cnpj); if (m) m.tentativas = (m.tentativas ?? 0) + 1; (a.cnpj === '3' ? MSGS : MSGS_OUTRAS).push({ cnpj: a.cnpj, quando: h(0), direcao: 'nos', canal: 'email', de: null, texto: `${a.assunto}\n\n${a.corpo}` }); modoConv = 'modelo'; return { ok: true, teste: false, de: 'pedro@rbrcargo.com.br' } },
 }
 /** Cliente ou cotação nova: fica na memória da aba. Como no banco, a cotação tira o lead do mesmo CNPJ de "Em conversa". */

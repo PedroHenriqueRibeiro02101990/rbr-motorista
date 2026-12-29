@@ -28,6 +28,7 @@ import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { FILTROS_VAZIOS, SEM_MOTORISTA, passaFiltrosLista, temFiltro, type FiltrosLista } from '../lib/listaOperacoes'
 import { ABAS, abaValida, type IdAba, type SinalAba } from '../lib/abasOperacao'
 import { esperaAssumir } from '../lib/quadros'
+import { STATUS_DOC_LABEL } from '../lib/statusDocumento'
 import { mostrarToast } from '../lib/toast'
 import { QuadroOperacao } from './Quadros'
 import { assumirOperacao } from '../lib/assumirOperacao'
@@ -1010,7 +1011,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                     </button>
                   </div>
                 )}
-                <div role="tablist" aria-label="Seções da operação" className="flex gap-1 overflow-x-auto -mb-3 pt-1">
+                <div role="tablist" aria-label="Seções da operação" className="flex gap-1 overflow-x-auto -mb-3 pt-1 rbr-sem-barra">
                   {ABAS.map((a) => {
                     const ativa = aba === a.id
                     const sinal = sinaisAbas?.[a.id]
@@ -1450,11 +1451,11 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
                 <div className="font-bold mb-1">Há documento fiscal emitido</div>
                 {bloqueioCancel.documentos.map((d, i) => (
                   <div key={i}>
-                    {d.tipo === 'mdfe' ? 'MDF-e' : d.tipo === 'cte' ? 'CT-e' : d.tipo.toUpperCase()} {d.numero ?? ''} · {d.status}
+                    {d.tipo === 'mdfe' ? 'MDF-e' : d.tipo === 'cte' ? 'CT-e' : d.tipo.toUpperCase()} {d.numero ?? ''} · {STATUS_DOC_LABEL[d.status] ?? d.status}
                   </div>
                 ))}
                 <div className="mt-1">{bloqueioCancel.ordem}</div>
-                <Link to="/fiscal" className="underline font-bold">
+                <Link to={cancelando ? `/fiscal?op=${cancelando.id}` : "/fiscal"} className="underline font-bold">
                   Ir para Fiscal
                 </Link>
                 {cancelando && (

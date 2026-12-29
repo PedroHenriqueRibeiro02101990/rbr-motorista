@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
-import { numeroOperacao, posicoesDoLote } from './numeroServico'
-import { codigoCurto } from './painelOperacao'
+import { numeroNaTela, numeroOperacao, posicoesDoLote } from './numeroServico'
 
 // Número único (S-0412) de cada operação: o da cotação de origem, com sufixo -1, -2... quando a cotação virou lote de viagens.
 // Uma consulta em lotes pequenos (a URL do banco tem limite de tamanho). Operação sem cotação, ou erro de leitura: cai no código curto antigo.
@@ -45,15 +44,18 @@ export async function numerosDasOperacoes(ids: string[]): Promise<Map<string, st
   return saida
 }
 
-// Devolve uma função: número da operação (S-0412 ou S-0412-2), ou o código curto antigo enquanto carrega ou se não houver cotação.
+// Devolve uma função: número da operação (S-0412 ou S-0412-2). O que já foi lido fica guardado e aparece na hora na próxima tela;
+// na primeira vez mostra "…" até a leitura voltar. O código curto antigo só aparece se a operação não tiver cotação ou a leitura falhar.
+const guardados = new Map<string, string>()
 export function useNumerosOperacoes(ids: string[]): (id: string) => string {
   const chave = useMemo(() => [...new Set(ids.filter(Boolean))].sort().join(','), [ids])
-  const [mapa, setMapa] = useState<Map<string, string>>(new Map())
+  const [lida, setLida] = useState('')
   useEffect(() => {
     if (!chave) return
     let vivo = true
-    void numerosDasOperacoes(chave.split(',')).then((m) => { if (vivo) setMapa(m) }, () => undefined)
+    void numerosDasOperacoes(chave.split(',')).then((m) => { for (const [id, n] of m) guardados.set(id, n) }, () => undefined).then(() => { if (vivo) setLida(chave) })
     return () => { vivo = false }
   }, [chave])
-  return useCallback((id: string) => mapa.get(id) ?? codigoCurto(id), [mapa])
+  const terminou = lida === chave
+  return useCallback((id: string) => numeroNaTela(id, guardados, terminou), [terminou, chave]) // eslint-disable-line react-hooks/exhaustive-deps
 }

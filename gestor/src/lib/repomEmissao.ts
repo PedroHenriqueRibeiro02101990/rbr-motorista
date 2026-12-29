@@ -143,6 +143,12 @@ export function interpretarRecusa(status: number | null, erro: string | null | u
     : { desligada: false, texto: erro?.trim() || 'A Repom não aceitou o pedido.' }
 }
 
+/** Vale e CIOT que já constam na operação e não saíram desta integração (lançados à mão). Cancelado ou "refazer" não conta: precisa de outro. */
+export function lancadoPorFora(l: { ciot?: string | null; ciot_status?: string | null; vpo_idvpo?: string | null } | null | undefined, daRepom: { ciot: RegistroRepom | null; vpo: RegistroRepom | null }): { ciot: boolean; vpo: boolean } {
+  const ciotVale = (l?.ciot ?? '').replace(/\D/g, '').length === 12 && !['cancelado', 'refazer_troca_veiculo'].includes(l?.ciot_status ?? '')
+  return { ciot: ciotVale && !daRepom.ciot, vpo: !!l?.vpo_idvpo?.trim() && !daRepom.vpo }
+}
+
 export const nomeConfirmacaoValido = (nome: string) => nome.trim().length >= 3
 
 // ---------- "O que enviamos e de onde vem" (mesma tabela da demonstração da efrete) ----------

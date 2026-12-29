@@ -303,7 +303,7 @@ export default function ConferenciaEmissaoModal({
   const podeEmitir = !carregando && !erroCarga && bloqueios.length === 0
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: 'rgba(18,23,61,0.55)' }}>
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center p-3" style={{ background: 'rgba(18,23,61,0.55)' }}>
       <div className="bg-white rounded-xl w-full max-w-2xl max-h-[92vh] flex flex-col" style={{ boxShadow: '0 20px 60px rgba(18,23,61,0.35)' }}>
         <div className="px-5 pt-4 pb-3 border-b" style={{ borderColor: 'var(--rbr-border)' }}>
           {contexto && <div className="text-[11px] font-bold text-[color:var(--rbr-muted)] mb-0.5">{contexto}</div>}

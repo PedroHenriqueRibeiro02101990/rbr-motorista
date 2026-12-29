@@ -19,6 +19,7 @@ function casa(l: Linha, coluna: string, filtro: string): boolean {
   if (filtro.startsWith('eq.')) return v === filtro.slice(3)
   if (filtro.startsWith('neq.')) return v !== filtro.slice(4)
   if (filtro.startsWith('in.(')) return filtro.slice(4, -1).split(',').map((x) => x.replace(/^"|"$/g, '')).includes(v)
+  if (filtro.startsWith('ilike.')) return v.toLowerCase().includes(filtro.slice(6).replace(/%/g, '').toLowerCase())
   if (filtro === 'not.is.null') return l[coluna] != null
   const cmp = /^(gte|gt|lte|lt)\.(.*)$/.exec(filtro)
   if (cmp) {
@@ -27,6 +28,13 @@ function casa(l: Linha, coluna: string, filtro: string): boolean {
     return cmp[1] === 'gte' ? d >= 0 : cmp[1] === 'gt' ? d > 0 : cmp[1] === 'lte' ? d <= 0 : d < 0
   }
   return true
+}
+
+/** or=(a.ilike.%x%,b.eq.1,c.in.(1,2)): basta uma condição valer. A coluna que a linha não tem não conta, senão a busca acharia tudo. */
+function casaOu(l: Linha, expr: string): boolean {
+  const partes = expr.replace(/^\(|\)$/g, '').match(/(?:[^,(]|\([^)]*\))+/g) ?? []
+  if (!partes.every((p) => /^\w+\.(ilike|eq|in)\./.test(p))) return true
+  return partes.some((p) => { const i = p.indexOf('.'), c = p.slice(0, i); return c in l && casa(l, c, p.slice(i + 1)) })
 }
 
 function ordenar(linhas: Linha[], ordem: string | null) {
@@ -71,7 +79,7 @@ export async function ativarDemo(): Promise<void> {
         if (metodo === 'PATCH' && alvo) { Object.assign(alvo, JSON.parse(String(init?.body ?? '{}')), { updated_at: new Date().toISOString() }); aoGravar(url.pathname.split('/').pop() ?? '', alvo) }
         return (cab.get('accept') ?? '').includes('vnd.pgrst.object') ? resp(alvo ?? {}) : resp(alvo ? [alvo] : [], 201)
       }
-      const linhas = ((FX as Record<string, Linha[]>)[url.pathname.split('/').pop() ?? ''] ?? []).filter((l) => [...url.searchParams].every(([k, v]) => casa(l, k, v)))
+      const linhas = ((FX as Record<string, Linha[]>)[url.pathname.split('/').pop() ?? ''] ?? []).filter((l) => [...url.searchParams].every(([k, v]) => (k === 'or' ? casaOu(l, v) : casa(l, k, v))))
       const total = linhas.length
       ordenar(linhas, url.searchParams.get('order'))
       const limite = Number(url.searchParams.get('limit'))
