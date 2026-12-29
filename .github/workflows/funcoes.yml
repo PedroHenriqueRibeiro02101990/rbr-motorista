@@ -82,7 +82,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: github.event.inputs.acao == 'publicar'
         with:
-          version: latest
+          version: 3.8.0
       - name: Publicar
         if: github.event.inputs.acao == 'publicar'
         working-directory: ../codigo
@@ -93,7 +93,7 @@ jobs:
           [ -f supabase/config.toml ] || printf 'project_id = "rbr"\n' > supabase/config.toml
           FLAG=""
           [ "${{ steps.estado.outputs.verify_jwt }}" = "false" ] && FLAG="--no-verify-jwt"
-          supabase functions deploy "$FUNCAO" --remote kwscmegsfbtvlnyxougt --use-api --yes $FLAG
+          supabase functions deploy "$FUNCAO" --remote=kwscmegsfbtvlnyxougt --use-api --yes $FLAG
       - name: Conferir depois
         if: github.event.inputs.acao == 'publicar'
         env:
