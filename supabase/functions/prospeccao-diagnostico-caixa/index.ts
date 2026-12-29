@@ -8,10 +8,10 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
-import { Buffer } from "node:buffer";
 import { abrirImap, admin, auditar, enviarEmail, lerCaixas, logar, senhaDaCaixa, type Smtp } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, descobrirPastas, interpretarDiagnostico, type Diagnostico } from "../_shared/prospeccaoCaixa.ts";
-import { anotador, classificarFalha, testarImapCru } from "../_shared/prospeccaoConexao.ts";
+import { classificarFalha } from "../_shared/prospeccaoConexao.ts";
+import { ErroImap } from "../_shared/prospeccaoImap.ts";
 import { novoMessageId } from "../_shared/prospeccaoRegras.ts";
 
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
@@ -45,10 +45,8 @@ Deno.serve(async (req) => {
   let portaSmtp: number | null = null;
 
   try {
-    // 1) nuvem: TCP ate SMTP e IMAP
-    const [tcpSmtp, tcpImap] = await Promise.all([tcp(caixa.smtp_host, caixa.smtp_porta), tcp(caixa.imap_host, caixa.imap_porta)]);
-    d.conexao_nuvem_ok = tcpSmtp && tcpImap;
-    if (!d.conexao_nuvem_ok) obs.push(`Conexão TCP: SMTP ${tcpSmtp ? "ok" : "FALHOU"}, IMAP ${tcpImap ? "ok" : "FALHOU"}.`);
+    // 1) nuvem: TCP ate o SMTP. O do IMAP sai da propria leitura (passo 3): abrir e largar uma conexao ali logo antes do login podia atrapalhar o teste
+    const tcpSmtp = await tcp(caixa.smtp_host, caixa.smtp_porta);
 
     // 2) SMTP (465 primeiro; 587 so se a 465 falhar)
     for (const porta of caixa.smtp_porta === 465 ? [465, 587] : [caixa.smtp_porta]) {
@@ -59,40 +57,45 @@ Deno.serve(async (req) => {
       } catch (e) { d.smtp_ok = false; d.smtp_falha = classificarFalha(e); obs.push(`SMTP [${d.smtp_falha}] porta ${porta}: ${limpar(e instanceof Error ? e.message : String(e))}`); }
     }
 
-    // 3) IMAP
-    const nota = anotador();
-    const imap = abrirImap({ host: caixa.imap_host, porta: caixa.imap_porta, usuario: caixa.endereco, senha, logger: nota.logger });
-    imap.on("error", () => { /* o motivo ja vai no caminho; sem isto um erro solto derrubaria o teste */ });
+    // 3) IMAP, pelo mesmo cliente que a leitura e a copia em Enviados usam
+    const imap = abrirImap({ host: caixa.imap_host, porta: caixa.imap_porta, usuario: caixa.endereco, senha });
+    const msgErro = (e: unknown) => limpar(e instanceof Error ? e.message : String(e));
     try {
-      await com(imap.connect(), 20_000, "IMAP connect");
+      await imap.conectar();
       d.imap_ok = true;
-      d.idle_suportado = (imap.capabilities as Map<string, unknown>).has("IDLE");
-      const lista = await imap.list();
-      d.pastas = descobrirPastas(lista.map((l) => ({ path: l.path, specialUse: (l as { specialUse?: string }).specialUse ?? null, flags: [...((l as { flags?: Set<string> }).flags ?? [])] })));
+      d.idle_suportado = imap.tem("IDLE");
+      if (imap.caminho.some((l) => l.startsWith("caiu"))) obs.push("IMAP: a primeira tentativa caiu e a segunda entrou.");
+      d.pastas = descobrirPastas(await imap.listar());
+      await imap.abrirPasta(caixa.pasta_entrada); // somente leitura: prova que a entrada abre, sem ler nenhuma mensagem
 
-      // 3a) APPEND, flags e mover em pastas de teste (criadas e apagadas aqui)
+      // 3a) APPEND, leitura de volta, flags e mover em pastas de teste (criadas e apagadas aqui)
       const tag = crypto.randomUUID().slice(0, 8);
       const nomeA = `RBR-Diag-${tag}-A`, nomeB = `RBR-Diag-${tag}-B`;
       const criadas: string[] = [];
       try {
-        const criar = async (nome: string) => { for (const p of [nome, `INBOX.${nome}`]) { try { await imap.mailboxCreate(p); criadas.push(p); return p; } catch { /* tenta o proximo */ } } throw new Error("nao consegui criar pasta de teste"); };
+        const criar = async (nome: string) => { let erro: unknown; for (const p of [nome, `INBOX.${nome}`]) { try { await imap.criarPasta(p); criadas.push(p); return p; } catch (e) { erro = e; } } throw new Error(`nao consegui criar pasta de teste (${msgErro(erro)})`); };
         const pa = await criar(nomeA), pb = await criar(nomeB);
-        const msg = `From: ${caixa.endereco}\r\nTo: ${caixa.endereco}\r\nSubject: diagnostico\r\nMessage-ID: <diag-${tag}@rbrcargo.com.br>\r\nDate: ${new Date().toUTCString()}\r\n\r\nteste`;
-        try { await imap.append(pa, Buffer.from(msg), []); d.append_ok = true; } catch (e) { d.append_ok = false; obs.push(`APPEND: ${limpar(e instanceof Error ? e.message : String(e))}`); }
+        // 1,2 MB com acento: passa do tamanho de um pedaco (1 MB) e obriga a leitura a juntar as partes
+        const linha = "Olá, cotação de frete: São Paulo até Goiânia, 12 pallets, não refrigerado.\r\n";
+        const msg = new TextEncoder().encode(`From: ${caixa.endereco}\r\nTo: ${caixa.endereco}\r\nSubject: diagnostico\r\nMessage-ID: <diag-${tag}@rbrcargo.com.br>\r\nDate: ${new Date().toUTCString()}\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\n${linha.repeat(15_000)}`);
+        try { await imap.anexar(pa, msg); d.append_ok = true; } catch (e) { d.append_ok = false; obs.push(`APPEND: ${msgErro(e)}`); }
         if (d.append_ok) {
-          const lock = await imap.getMailboxLock(pa);
-          let uid = 0;
-          try {
-            const achados = await imap.search({ all: true }, { uid: true });
-            uid = (achados as number[])[0] ?? 0;
-            if (uid) {
-              try { await imap.messageFlagsAdd(String(uid), ["\\Seen"], { uid: true }); const m = await imap.fetchOne(String(uid), { flags: true }, { uid: true }); d.flags_ok = !!(m && (m as { flags?: Set<string> }).flags?.has("\\Seen")); } catch (e) { d.flags_ok = false; obs.push(`Flags: ${limpar(e instanceof Error ? e.message : String(e))}`); }
-              try { await imap.messageMove(String(uid), pb, { uid: true }); d.mover_ok = true; } catch (e) { d.mover_ok = false; obs.push(`Mover: ${limpar(e instanceof Error ? e.message : String(e))}`); }
-            }
-          } finally { lock.release(); }
+          await imap.abrirPasta(pa, false);
+          const uid = (await imap.todas())[0] ?? 0;
+          if (!uid) obs.push("A mensagem gravada na pasta de teste não apareceu.");
+          else {
+            try {
+              const { bytes } = await imap.baixar(uid, 5_000_000);
+              const igual = bytes.length === msg.length && bytes.every((x, i) => x === msg[i]);
+              if (!igual) throw new Error(`voltou diferente (${bytes.length} de ${msg.length} bytes)`);
+              obs.push(`Leitura completa: mensagem de ${Math.round(msg.length / 1024)} KB com acentos voltou idêntica.`);
+            } catch (e) { d.imap_ok = false; d.imap_falha = "programa"; obs.push(`IMAP [programa]: leitura completa: ${msgErro(e)}`); }
+            try { await imap.marcar(uid, "\\Seen"); d.flags_ok = (await imap.flags(uid)).includes("\\Seen"); } catch (e) { d.flags_ok = false; obs.push(`Flags: ${msgErro(e)}`); }
+            try { await imap.mover(uid, pb); await imap.abrirPasta(pb); d.mover_ok = (await imap.todas()).length === 1; } catch (e) { d.mover_ok = false; obs.push(`Mover: ${msgErro(e)}`); }
+          }
         }
-      } catch (e) { obs.push(`Pastas de teste: ${limpar(e instanceof Error ? e.message : String(e))}`); }
-      finally { for (const p of criadas) { try { await imap.mailboxDelete(p); } catch { /* ignora */ } } }
+      } catch (e) { obs.push(`Pastas de teste: ${msgErro(e)}`); }
+      finally { for (const p of criadas) { try { await imap.apagarPasta(p); } catch (e) { obs.push(`Não apaguei a pasta de teste ${p}: ${msgErro(e)}. Pode apagar no webmail.`); } } }
 
       // 3b) cabecalhos: envia para a PROPRIA caixa e le de volta
       if (d.smtp_ok) {
@@ -107,16 +110,14 @@ Deno.serve(async (req) => {
           let achouUid = 0, cabecalhos = "";
           for (let i = 0; i < 9 && !achouUid; i++) {
             await espera(5_000);
-            const lock = await imap.getMailboxLock(caixa.pasta_entrada);
-            try {
-              const r = (await imap.search({ header: { "message-id": id } }, { uid: true })) as number[];
-              if (r.length) {
-                achouUid = r[0];
-                const m = await imap.fetchOne(String(achouUid), { headers: true }, { uid: true });
-                cabecalhos = new TextDecoder().decode((m as { headers?: Uint8Array }).headers ?? new Uint8Array()).replace(/\r?\n[ \t]+/g, " ");
-                await imap.messageDelete(String(achouUid), { uid: true }); // limpa o teste
-              }
-            } finally { lock.release(); }
+            await imap.abrirPasta(caixa.pasta_entrada);
+            const r = await imap.procurarMessageId(id);
+            if (r.length) {
+              achouUid = r[0];
+              cabecalhos = new TextDecoder().decode((await imap.cabecalhos(String(achouUid)))[0]?.cabecalhos ?? new Uint8Array()).replace(/\r?\n[ \t]+/g, " ");
+              await imap.abrirPasta(caixa.pasta_entrada, false);
+              await imap.apagar(achouUid); // limpa o teste (so esta mensagem)
+            }
           }
           if (achouUid) {
             d.cabecalhos_preservados = {
@@ -126,29 +127,23 @@ Deno.serve(async (req) => {
             // o servidor ja guarda a copia em Enviados sozinho?
             const enviados = caixa.pasta_enviados ?? d.pastas.enviados;
             if (enviados) {
-              const lock = await imap.getMailboxLock(enviados);
-              try {
-                const r = (await imap.search({ header: { "message-id": id } }, { uid: true })) as number[];
-                d.servidor_guarda_enviados = r.length > 0;
-                if (r.length) await imap.messageDelete(String(r[0]), { uid: true });
-              } finally { lock.release(); }
+              await imap.abrirPasta(enviados);
+              const r = await imap.procurarMessageId(id);
+              d.servidor_guarda_enviados = r.length > 0;
+              if (r.length) { await imap.abrirPasta(enviados, false); await imap.apagar(r[0]); }
             } else obs.push("Pasta Enviados não encontrada: não deu para saber se o servidor guarda a cópia sozinho.");
           } else obs.push("A mensagem de teste não chegou em 45 segundos: não deu para provar os cabeçalhos.");
-        } catch (e) { obs.push(`Teste de cabeçalhos: ${limpar(e instanceof Error ? e.message : String(e))}`); }
+        } catch (e) { obs.push(`Teste de cabeçalhos: ${msgErro(e)}`); }
       }
     } catch (e) {
-      const conectou = d.imap_ok === true;
+      // entrou e falhou depois = nosso programa; nao entrou = o que o servidor disse
+      d.imap_falha = d.imap_ok ? "programa" : e instanceof ErroImap ? e.falha : classificarFalha(e);
       d.imap_ok = false;
-      d.imap_falha = classificarFalha(e, nota.caminho);
-      const linhas = [`${limpar(e instanceof Error ? e.message : String(e))}`, `Caminho: ${nota.caminho.map(limpar).join(" > ") || "nem conectou"}`];
-      // Sem recusa de senha: segunda tentativa simples, sem a biblioteca, para dizer em que ponto o servidor fecha. Com recusa nao repete (evita bloqueio).
-      if (!conectou && d.imap_falha !== "senha" && caixa.imap_porta === 993) {
-        const cru = await testarImapCru(() => Deno.connectTls({ hostname: caixa.imap_host, port: caixa.imap_porta }), caixa.endereco, senha);
-        d.imap_falha = cru.ok ? "programa" : classificarFalha(new Error(cru.erro ?? ""), cru.caminho);
-        linhas.push(`Segunda tentativa (simples): ${cru.ok ? "entrou" : `parou em ${cru.etapa}: ${cru.erro}`}`, `Caminho: ${cru.caminho.map(limpar).join(" > ") || "nem conectou"}`);
-      }
-      obs.push(`IMAP [${d.imap_falha}]: ${linhas[0]}`, ...linhas.slice(1));
-    } finally { try { await imap.logout(); } catch { /* ignora */ } }
+      obs.push(`IMAP [${d.imap_falha}]: ${msgErro(e)}`);
+    } finally { await imap.sair(); }
+    d.conexao_nuvem_ok = tcpSmtp && imap.conectou;
+    if (!d.conexao_nuvem_ok) obs.push(`Conexão: SMTP ${tcpSmtp ? "ok" : "FALHOU"}, IMAP ${imap.conectou ? "ok" : "FALHOU"}.`);
+    if (!d.imap_ok) obs.push(`Caminho: ${imap.caminho.map(limpar).join(" > ") || "nem conectou"}`);
   } catch (e) { obs.push(`Erro inesperado: ${limpar(e instanceof Error ? e.message : String(e))}`); }
 
   const { resumo, achados } = interpretarDiagnostico(d);
