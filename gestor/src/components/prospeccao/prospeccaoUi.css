@@ -42,6 +42,8 @@
 .pr-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .pr-btn.pri { background: var(--pr-navy); color: var(--pr-surface); border-color: var(--pr-navy); }
 .pr-btn.ouro { background: var(--pr-gold); color: #fff; border-color: var(--pr-gold); }
+.pr-btn.pri:hover:not(:disabled) { background: var(--pr-navy); filter: brightness(1.15); }
+.pr-btn.ouro:hover:not(:disabled) { background: var(--pr-gold); filter: brightness(0.93); }
 .pr-btn.perigo { color: var(--pr-bad); }
 .pr-btn:focus-visible, .pr-input:focus-visible, .pr-item:focus-visible { outline: 2px solid var(--pr-gold); outline-offset: 2px; }
 .pr-input { width: 100%; font-size: 13px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--pr-border); background: var(--pr-surface); color: var(--pr-text); }

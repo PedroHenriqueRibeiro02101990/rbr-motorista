@@ -29,6 +29,34 @@ export type LinhaDiagnostico = {
   conexao_nuvem_ok: boolean | null; smtp_ok: boolean | null; imap_ok: boolean | null; idle_suportado: boolean | null; append_ok: boolean | null; flags_ok: boolean | null
   mover_ok: boolean | null; cabecalhos_preservados: Record<string, boolean> | null; servidor_guarda_enviados: boolean | null
   pastas_descobertas: { entrada: string; enviados: string | null; spam: string | null; lixo: string | null } | null
+  observacoes?: string | null
+}
+// Motivo da falha: a funcao grava "IMAP [fechada]: ..." nas observacoes. Mesmas frases de supabase/functions/_shared/prospeccaoConexao.ts (o teste confere).
+type Falha = 'senha' | 'fechada' | 'desligada' | 'programa' | 'tempo' | 'certificado' | 'outro'
+const FRASE_LEITURA: Record<Falha, string> = {
+  senha: 'O servidor recusou a senha na leitura: confira a senha da caixa.',
+  fechada: 'O servidor fechou a conexão de leitura sem recusar a senha. Trocar a senha não deve resolver; veja os detalhes técnicos.',
+  desligada: 'O servidor respondeu que a leitura por IMAP não está liberada. Confira na Hostinger se o IMAP está ativo nesta caixa.',
+  programa: 'O servidor aceita a senha e a leitura; a falha é na forma como o nosso sistema conecta. Não precisa mexer na caixa.',
+  tempo: 'O servidor demorou demais para responder na leitura. Tente de novo em alguns minutos.',
+  certificado: 'A conexão segura com o servidor de leitura falhou (certificado). Não é a senha.',
+  outro: 'Não foi possível ler a caixa. Veja os detalhes técnicos.',
+}
+const FRASE_ENVIO: Record<Falha, string> = {
+  senha: 'O servidor recusou a senha no envio: confira a senha da caixa.',
+  fechada: 'O servidor fechou a conexão de envio sem recusar a senha. Veja os detalhes técnicos.',
+  desligada: 'O servidor respondeu que o envio não está liberado para esta caixa.',
+  programa: 'Não foi possível enviar. Veja os detalhes técnicos.',
+  tempo: 'O servidor demorou demais para responder no envio. Tente de novo em alguns minutos.',
+  certificado: 'A conexão segura com o servidor de envio falhou (certificado). Não é a senha.',
+  outro: 'Não foi possível enviar. Veja os detalhes técnicos.',
+}
+function motivoDaFalha(obs: string | null | undefined, tipo: 'IMAP' | 'SMTP'): Falha {
+  const linhas = (obs ?? '').split('\n').filter((l) => l.startsWith(tipo))
+  const ultima = linhas[linhas.length - 1] ?? ''
+  const m = ultima.match(/^\w+ \[(\w+)\]/)?.[1]
+  if (m && m in FRASE_LEITURA) return m as Falha
+  return /unexpected close/i.test(ultima) ? 'fechada' : 'outro' // testes gravados antes desta versao
 }
 const CAB_ROTULO: Record<string, string> = { message_id: 'Message-ID', in_reply_to: 'In-Reply-To', references: 'References', list_unsubscribe: 'List-Unsubscribe', list_unsubscribe_post: 'List-Unsubscribe-Post' }
 export function interpretarDiagnostico(d: LinhaDiagnostico): { resumo: Cor; achados: Achado[] } {
@@ -36,8 +64,8 @@ export function interpretarDiagnostico(d: LinhaDiagnostico): { resumo: Cor; acha
   const add = (item: string, ok: boolean | null, okTxt: string, ruimTxt: string, corRuim: Cor) =>
     a.push({ item, cor: ok === null ? 'amarelo' : ok ? 'verde' : corRuim, explicacao: ok === null ? 'Não foi possível testar.' : ok ? okTxt : ruimTxt })
   add('Conexão a partir da nuvem', d.conexao_nuvem_ok, 'O servidor da Hostinger aceitou a conexão vinda da nuvem (onde os robôs rodam).', 'A Hostinger não aceitou a conexão vinda da nuvem. Sem isso os robôs não funcionam; fale com o suporte ou use outro servidor de envio.', 'vermelho')
-  add('Envio (SMTP)', d.smtp_ok, 'A caixa consegue enviar e-mails.', 'Não foi possível enviar: confira a senha da caixa.', 'vermelho')
-  add('Leitura (IMAP)', d.imap_ok, 'A caixa consegue ser lida.', 'Não foi possível ler a caixa: confira a senha da caixa.', 'vermelho')
+  add('Envio (SMTP)', d.smtp_ok, 'A caixa consegue enviar e-mails.', FRASE_ENVIO[motivoDaFalha(d.observacoes, 'SMTP')], 'vermelho')
+  add('Leitura (IMAP)', d.imap_ok, 'A caixa consegue ser lida.', FRASE_LEITURA[motivoDaFalha(d.observacoes, 'IMAP')], 'vermelho')
   add('Aviso instantâneo (IDLE)', d.idle_suportado, 'O servidor aceita IDLE (opcional; o robô continua lendo a cada poucos minutos).', 'Sem IDLE: o robô lê por consulta a cada 3 a 5 minutos. Sem problema.', 'amarelo')
   add('Cópia em Enviados (APPEND)', d.append_ok, 'Dá para gravar a cópia dos e-mails enviados.', 'Não deu para gravar a cópia em Enviados: os e-mails saem, mas não aparecem na pasta Enviados.', 'amarelo')
   add('Marcar como lido (flags)', d.flags_ok, 'Dá para marcar mensagens como lidas.', 'Não deu para marcar como lido por IMAP.', 'amarelo')

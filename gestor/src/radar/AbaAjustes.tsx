@@ -11,7 +11,7 @@ type Rampa = { dia_inicio: number; limite: number }
 type Bloq = { id: string; tipo: 'email' | 'dominio'; valor: string; motivo: string; criado_em: string }
 const PAPEL: Record<string, string> = { agente_1: 'Agente 1', agente_2: 'Agente 2 · assina como Pedro', reserva: 'Fora da prospecção, protege a operação' }
 const AVISO_SAIDA: Record<string, string> = {
-  PROSPECCAO_MODO_TESTE: 'Atenção: sem o modo teste, o agente envia para empresas de verdade.',
+  PROSPECCAO_MODO_TESTE: 'Atenção: sem o modo teste, os e-mails enviados por pessoas e pelo robô (se ligados) vão para empresas de verdade.',
   PROSPECCAO_APROVACAO_OBRIGATORIA: 'Atenção: sem aprovação obrigatória, o agente aprova e envia sozinho.',
 }
 
@@ -108,7 +108,7 @@ export default function AbaAjustes() {
       <AvisoErro erro={exemplos ? null : dados.erro} />
       {d.parada?.parada_motivo && <div className="note" style={{ background: 'var(--badbg)' }}><Ic n="info" /><div><b>O agente parou sozinho{d.parada.parada_em ? ` em ${quando(d.parada.parada_em)}` : ''}:</b> {d.parada.parada_motivo}. Para religar, ligue o envio abaixo.</div></div>}
       <div className="split">
-        <div className="card pad"><h3 style={{ marginBottom: 6 }}>Chaves de liberação</h3><p className="xs faint" style={{ marginBottom: 6 }}>Só o Pedro altera. Para ligar envio, leitura ou resposta automática, digite LIGAR para confirmar. Tudo fica na auditoria.</p>
+        <div className="card pad"><h3 style={{ marginBottom: 6 }}>Chaves de liberação</h3><p className="xs faint" style={{ marginBottom: 6 }}>Só o Pedro altera. Para ligar envios, leitura ou resposta automática, digite LIGAR para confirmar. Tudo fica na auditoria.</p>
           {CHAVES_AJUSTES.map((c, i) => {
             const v = valorFlag(c.chave)
             return (
