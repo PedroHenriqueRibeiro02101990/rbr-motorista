@@ -13,11 +13,13 @@ Programa pequeno no Muse (`MUSE-FREELLM/ponte_muse.py`, repositorio `rbr-robos`)
 - Pega atomica (`pendente` -> `lendo`): PC e Muse nao atendem o mesmo pedido em dobro; pedido preso 180 s volta para a fila.
 - Teste: `node --test supabase/functions/_shared/prospeccaoSugestao.test.ts`.
 
-## Para colocar no ar (cada passo precisa do ok do Pedro)
-1. Aplicar `20261223-0100-agente-muse-papel.sql` (so cria o valor do papel).
-2. Publicar a edge function `prospeccao-sugestao`.
-3. Criar o usuario em Authentication (e-mail e senha escolhidos pelo Pedro, senha so no cofre de senhas do Muse) e a linha em `pessoas` com `papel = 'agente_muse'` e `auth_user_id` do usuario (SQL, pelo Claude do PC). Nenhuma outra permissao.
-4. Muse instala `ponte_muse.py`, preenche `ponte-config.json` (url, anon_key publica, e-mail, senha, freellm_chave) fora do repositorio.
-5. Conferir no log do Muse e na tela da ficha da Prospeccao.
+## Para colocar no ar (pelo GitHub, sem computador; cada passo precisa do ok do Pedro)
+Atualizado 29/12/2026 (fluxo `docs/BANCO-PELO-GITHUB.md`). O PR 151 (papel `testador`) cria outro valor de papel e outras tabelas; nao toca em `agente_muse` nem em `prospeccao-sugestao`, entao nao se atrapalham.
+1. Merge deste PR (so o papel `agente_muse` + a trava na funcao + testes). Depois: Actions > banco > `ensaio` e `aplicar` (entra o `20261223-0100-agente-muse-papel.sql`).
+2. Publicar a edge function `prospeccao-sugestao` (Actions de funcoes / Claude do CMD). Sem isso o Muse recebe 403 e nada muda para ninguem.
+3. Pedro cria o usuario em Supabase > Authentication > Add user: e-mail `muse.freellm@rbrcargo.com.br`, "Auto Confirm User", senha so no cofre de senhas do Muse.
+4. Claude copia `docs/FREELLM-NO-MUSE-pessoa.sql` para `supabase/migrations` (PR curto) e o Pedro faz merge + `ensaio` + `aplicar`. (Separado do passo 1 porque o valor novo do enum so pode ser usado depois de gravado.)
+5. Muse instala `ponte_muse.py` (rbr-robos, pasta MUSE-FREELLM) com a chave publica do Supabase, o login do passo 3 e as chaves das IAs gratis (cofre de senhas do Muse). Nota da tarefa no cofre muda de `rascunho` para `nova`.
+6. Conferir o log do Muse e a ficha da Prospeccao.
 
 Nao entra: leitura de fotos (CNH/CRLV), caixa de e-mail, conversa de prospeccao. Foto so depois de analise e ok do Pedro.
