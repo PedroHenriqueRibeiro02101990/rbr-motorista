@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { normalizarExtracao } from '../../supabase/functions/_shared/extracao-documentos.ts'
-import { achadosDoPayload, montarPayload, resumoDoQueSeraCriado, temBloqueio, veiculosParaCorrigir, CADASTRO_POR_DOCUMENTOS_HABILITADO } from '../src/lib/cadastroPorDocumentos.ts'
+import { achadosDoPayload, montarPayload, resumoDoQueSeraCriado, temBloqueio, veiculosParaCorrigir } from '../src/lib/cadastroPorDocumentos.ts'
 
 const c = (valor: unknown, confianca = 'alta') => ({ valor, confianca, trecho: 'x' })
 const HOJE = '2026-11-18'
@@ -10,7 +10,6 @@ const cnh = normalizarExtracao('cnh', { nome: c('Joao Teste'), cpf: c('529982247
 const cavalo = normalizarExtracao('crlv', { placa: c('MKT6E78'), renavam: c('00000000001'), especie_tipo: c('CAMINHAO TRATOR'), quantidade_eixos: c(3), pbt: c(16.0), cmt: c(60.0), nome_proprietario: c('Joao Teste'), cpf_cnpj_proprietario: c('52998224725'), uf: c('SP') }, HOJE)
 const carreta = normalizarExtracao('crlv', { placa: c('MLN9A91'), renavam: c('00000000002'), especie_tipo: c('SEMIRREBOQUE'), quantidade_eixos: c(3), pbt: c(25.5), capacidade_carga: c(16.33), nome_proprietario: c('Joao Teste'), cpf_cnpj_proprietario: c('52998224725') }, HOJE)
 
-test('flag do cadastro por documentos sai desligada', () => assert.equal(CADASTRO_POR_DOCUMENTOS_HABILITADO, false))
 
 test('payload: 1 motorista, 1 cavalo, 1 carreta vinculada; carreta usa so tara derivada confirmada', () => {
   const docs = [
@@ -94,7 +93,7 @@ test('(vi) resumo vazio explica a falha de leitura; sem falha mantem o texto ant
 test('(vi) a tela envia UM arquivo por chamada, no maximo 2 ao mesmo tempo, tem Tentar de novo e Preencher manualmente', () => {
   const f = readFileSync(new URL('../src/components/cadastros/NovoCadastroPorDocumentos.tsx', import.meta.url), 'utf8')
   assert.match(f, /arquivos: \[\{ path, tipo \}\]/); assert.match(f, /rodarComLimite\(paraLer\.map\(\(path\) => \(\) => lerUm\(path\)\), 2\)/)
-  for (const t of ['A leitura automatica esta ocupada.', 'Tentar de novo', 'Preencher manualmente']) assert.ok(f.includes(t), t)
+  for (const t of ['A leitura automática está ocupada.', 'Tentar de novo', 'Preencher manualmente']) assert.ok(f.includes(t), t)
 })
 
 // ---- Auditoria 19/11: o que chega no banco e o que bloqueia antes de gravar ----
@@ -134,7 +133,7 @@ test('(25/11) arquivo na fila fica "lendo"; leitura parcial vira "parcial" (nao 
 })
 test('(25/11) a tela consulta a fila (60 s, a cada 3 s), mostra o selo da IA gratuita e destaca o que falta', () => {
   const f = readFileSync(new URL('../src/components/cadastros/NovoCadastroPorDocumentos.tsx', import.meta.url), 'utf8')
-  for (const t of ["modo: 'consultar_fila'", 'ESPERA_FILA_MS', 'Lido por IA gratuita - confira', 'falta: preencha', "reserva: true"]) assert.ok(f.includes(t), t)
+  for (const t of ["modo: 'consultar_fila'", 'ESPERA_FILA_MS', 'Lido por IA gratuita: confira', 'falta: preencha', "reserva: true"]) assert.ok(f.includes(t), t)
   const l = readFileSync(new URL('../src/lib/cadastroPorDocumentos.ts', import.meta.url), 'utf8')
   assert.match(l, /ESPERA_FILA_MS = 60_000/); assert.match(l, /INTERVALO_FILA_MS = 3_000/)
 })

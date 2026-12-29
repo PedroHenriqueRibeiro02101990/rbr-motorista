@@ -122,8 +122,9 @@ export function fluxoDaOcorrencia(t: TipoOcorrencia): { avisaGestor: true; avisa
 // E02: faixas de margem (vendedor vê só a cor e a palavra); piso fixo de 26%.
 export function faixaDeMargem(margemPct: number): { cor: 'vermelho' | 'amarelo' | 'verde'; palavra: 'No limite' | 'Médio' | 'Bom'; abaixoDoPiso: boolean } {
   const abaixoDoPiso = margemPct < 26
-  if (margemPct < 29) return { cor: 'vermelho', palavra: 'No limite', abaixoDoPiso }
-  if (margemPct <= 32) return { cor: 'amarelo', palavra: 'Médio', abaixoDoPiso }
+  // Decisão do Pedro 11/12/2026: verde a partir do padrão de 40% sobre o custo (= 28,6% de lucro líquido).
+  if (abaixoDoPiso) return { cor: 'vermelho', palavra: 'No limite', abaixoDoPiso }
+  if (margemPct < (40 / 140) * 100 - 0.05) return { cor: 'amarelo', palavra: 'Médio', abaixoDoPiso }
   return { cor: 'verde', palavra: 'Bom', abaixoDoPiso }
 }
 // E02: sugere afrouxar o nível após 15 cotações aprovadas sem ajuste.

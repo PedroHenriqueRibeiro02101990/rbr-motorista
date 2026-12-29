@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { STATUS_OPERACAO_LABEL } from '@rbr/shared/format'
-import { codigoCurto } from '../lib/painelOperacao'
+import { useNumerosOperacoes } from '../lib/numeroServicoDb'
 import { destinosDoServico, type DestinoServico, type OpDoServico, type SecaoServico } from '../lib/navegacaoServico'
 
 // Botões Cotação | Operação | Fiscal do mesmo serviço, no cabeçalho dos três painéis. Trocar de botão abre o painel
@@ -17,12 +17,13 @@ export default function NavegacaoServico({
   atual: SecaoServico
   cotacaoId: string | null
   operacaoId: string | null
-  confirmarSaida?: () => boolean
+  confirmarSaida?: () => boolean | Promise<boolean>
 }) {
   const navigate = useNavigate()
   // Só o painel da cotação precisa saber quais operações ela gerou; os outros já conhecem a sua.
   const [ops, setOps] = useState<OpDoServico[] | null>(null)
   const [escolhendo, setEscolhendo] = useState<DestinoServico | null>(null)
+  const numeroDe = useNumerosOperacoes((ops ?? []).map((o) => o.id))
 
   useEffect(() => {
     if (operacaoId || !cotacaoId) return
@@ -43,15 +44,15 @@ export default function NavegacaoServico({
 
   const destinos = destinosDoServico({ atual, cotacaoId, operacaoId, ops: operacaoId || !cotacaoId ? [] : ops })
 
-  function ir(url: string) {
-    if (confirmarSaida && !confirmarSaida()) return
+  async function ir(url: string) {
+    if (confirmarSaida && !(await confirmarSaida())) return
     setEscolhendo(null)
     navigate(url)
   }
 
   function aoClicar(d: DestinoServico) {
     if (d.atual) return
-    if (d.url) ir(d.url)
+    if (d.url) void ir(d.url)
     else if (d.escolhas.length > 0) setEscolhendo(escolhendo?.secao === d.secao ? null : d)
   }
 
@@ -59,7 +60,7 @@ export default function NavegacaoServico({
 
   return (
     <div className="flex flex-col gap-1.5">
-      <nav aria-label="Seções deste serviço" className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#e9ecf4' }}>
+      <nav aria-label="Seções deste serviço" className="flex items-center gap-1 flex-wrap p-1 rounded-xl self-start" style={{ background: '#f1f3f6' }}>
         {destinos.map((d) => {
           const desligado = !d.atual && !d.url && d.escolhas.length === 0
           return (
@@ -73,8 +74,8 @@ export default function NavegacaoServico({
               className="text-[13px] font-bold px-4 py-1.5 rounded-lg disabled:opacity-45 disabled:cursor-not-allowed"
               style={
                 d.atual
-                  ? { background: '#1c2559', color: '#fff' }
-                  : { color: '#4a5275' }
+                  ? { background: '#fff', color: 'var(--ac-texto)', boxShadow: '0 1px 2px rgba(16,24,40,.14)' }
+                  : { color: 'var(--mudo)' }
               }
             >
               {d.rotulo}
@@ -96,7 +97,7 @@ export default function NavegacaoServico({
               onClick={() => ir(escolhendo.secao === 'fiscal' ? `/fiscal?op=${o.id}` : `/operacoes?op=${o.id}`)}
               className="text-left text-xs rounded-lg px-2.5 py-1.5 hover:bg-[color:var(--rbr-muted-bg)]"
             >
-              <b className="font-mono">{codigoCurto(o.id)}</b>
+              <b className="font-mono">{numeroDe(o.id)}</b>
               <span className="text-[color:var(--rbr-muted)]"> · {STATUS_OPERACAO_LABEL[o.status as keyof typeof STATUS_OPERACAO_LABEL] ?? o.status}</span>
             </button>
           ))}

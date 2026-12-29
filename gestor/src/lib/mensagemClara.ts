@@ -6,6 +6,7 @@ const PADRAO = 'Não consegui concluir agora. Tente de novo em instantes; se rep
 
 const REGRAS: [RegExp, string][] = [
   [/failed to fetch|networkerror|load failed|fetcherror|network request failed/i, 'Sem conexão com o servidor. Confira a internet e tente de novo.'],
+  [/\b50[0234]\b|service unavailable|unavailable|overloaded|resource_exhausted|quota/i, 'O serviço de leitura/servidor está indisponível no momento. Nada foi perdido: tente de novo em alguns minutos.'],
   [/relay ?error|functionsrelay/i, 'O servidor está indisponível no momento. Tente de novo em instantes.'],
   [/non-2xx|functionshttperror|edge function returned/i, 'O servidor recusou o pedido. Tente de novo; se repetir, avise o suporte.'],
   [/jwt expired|invalid jwt|jwt malformed|not authenticated|auth session missing/i, 'Sua sessão expirou. Entre de novo no sistema.'],

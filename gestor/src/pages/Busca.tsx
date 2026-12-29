@@ -4,15 +4,17 @@ import { supabase } from '@rbr/shared/supabaseClient'
 import { Aviso, Carregando } from '../components/financeiro/ui'
 import { mensagemClara } from '../lib/mensagemClara'
 import { MIN_BUSCA, ocultos, termoDeBusca, textoOcultos } from '../lib/busca'
+import { numeroDoTermo, numeroServico } from '../lib/numeroServico'
+import { numerosDasOperacoes } from '../lib/numeroServicoDb'
 
 // F04 · Busca global. Procura em clientes, cotações e operações usando as políticas da própria pessoa (só aparece o que a função dela
 // deixa ver). A contagem do que existe vem de busca_contagens (só números) e vira "N resultados ocultos pela sua função".
 // Esta versão casa o texto digitado com nome, CNPJ e cidades; a interpretação de frase livre por IA ainda não foi feita.
 
 type Cliente = { id: string; razao_social: string | null; nome_fantasia: string | null; cnpj: string | null }
-type Cotacao = { id: string; cidade_origem: string | null; cidade_destino: string | null; status: string | null; cliente_id: string | null }
+type Cotacao = { id: string; numero_servico: number | null; cidade_origem: string | null; cidade_destino: string | null; status: string | null; cliente_id: string | null }
 type Operacao = { id: string; status: string; cotacao_id: string | null; cliente_id: string | null }
-type Resultado = { termo: string; clientes: Cliente[]; cotacoes: Cotacao[]; operacoes: Operacao[]; ocultosClientes: number; ocultosCotacoes: number }
+type Resultado = { numeros: Map<string, string>; termo: string; clientes: Cliente[]; cotacoes: Cotacao[]; operacoes: Operacao[]; ocultosClientes: number; ocultosCotacoes: number }
 
 type ChamaRpc = (fn: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>
 
@@ -38,9 +40,10 @@ export default function Busca() {
     try {
       const p = `%${termo}%`
       const rpc = supabase.rpc as unknown as ChamaRpc
+      const numeroBuscado = numeroDoTermo(termo)
       const [cli, cot, cont] = await Promise.all([
         supabase.from('clientes').select('id, razao_social, nome_fantasia, cnpj').or(`razao_social.ilike.${p},nome_fantasia.ilike.${p},cnpj.ilike.${p}`).limit(20),
-        supabase.from('cotacoes').select('id, cidade_origem, cidade_destino, status, cliente_id').or(`cidade_origem.ilike.${p},cidade_destino.ilike.${p}`).limit(20),
+        supabase.from('cotacoes').select('id, numero_servico, cidade_origem, cidade_destino, status, cliente_id').or(numeroBuscado != null ? `cidade_origem.ilike.${p},cidade_destino.ilike.${p},numero_servico.eq.${numeroBuscado}` : `cidade_origem.ilike.${p},cidade_destino.ilike.${p}`).limit(20),
         rpc.call(supabase, 'busca_contagens', { p_termo: termo }),
       ])
       if (cli.error || cot.error) throw cli.error ?? cot.error
@@ -56,7 +59,9 @@ export default function Busca() {
         if (error) throw error
         operacoes = (data ?? []) as Operacao[]
       }
+      const numeros = await numerosDasOperacoes(operacoes.map((o) => o.id)).catch(() => new Map<string, string>())
       setRes({
+        numeros,
         termo,
         clientes,
         cotacoes,
@@ -97,14 +102,14 @@ export default function Busca() {
     <div className="grid gap-4 lg:grid-cols-[minmax(0,760px)_300px] items-start">
     <div className="flex flex-col gap-4">
       <div>
-        <h1 className="text-[30px] leading-tight text-[color:var(--rbr-navy-dark)]">Busca</h1>
-        <div className="text-[13px] mt-1" style={{ color: '#4a5275' }}>
+        <h1 className="text-[20px] leading-tight font-bold text-[color:var(--tinta)]">Busca</h1>
+        <div className="text-[13px] mt-1" style={{ color: 'var(--mudo)' }}>
           Cada pessoa encontra só o que é da sua função.
         </div>
       </div>
-      <form onSubmit={(e) => void buscar(e)} className="flex items-center gap-2.5 bg-white border-[1.5px] rounded-xl px-3 py-2.5" style={{ borderColor: '#1c2559' }}>
+      <form onSubmit={(e) => void buscar(e)} className="flex items-center gap-2.5 bg-white border-[1.5px] rounded-xl px-3 py-2.5" style={{ borderColor: 'var(--rbr-navy)' }}>
         <input value={texto} onChange={(e) => setTexto(e.target.value)} className="flex-1 min-w-0 outline-none text-[14px] font-semibold bg-transparent" placeholder="Cliente, CNPJ ou cidade (ex.: Santos)" aria-label="Buscar" autoFocus />
-        <button type="submit" disabled={carregando} className="text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] text-white disabled:opacity-60" style={{ background: '#1c2559' }}>
+        <button type="submit" disabled={carregando} className="text-[12px] font-bold px-3.5 py-1.5 rounded-[10px] text-white disabled:opacity-60" style={{ background: 'var(--rbr-navy)' }}>
           {carregando ? 'Buscando…' : 'Buscar'}
         </button>
       </form>
@@ -124,8 +129,8 @@ export default function Busca() {
           </div>
           {vazio && <div className="px-4 py-6 text-sm text-center" style={{ color: 'var(--rbr-muted)' }}>Nada encontrado para "{res.termo}".</div>}
           {res.clientes.map((c) => linha('Cliente', COR_CLI, c.nome_fantasia ?? c.razao_social ?? 'Cliente', c.cnpj ?? 'contrato, contatos e histórico', `/cadastros?aba=clientes&q=${encodeURIComponent(c.nome_fantasia ?? c.razao_social ?? '')}`, `c-${c.id}`))}
-          {res.cotacoes.map((c) => linha('Cotação', COR_COT, `${c.cidade_origem} → ${c.cidade_destino}`, c.status ?? '', '/cotacao', `k-${c.id}`))}
-          {res.operacoes.map((o) => linha('Operação', COR_OP, `Operação ${o.id.slice(0, 8)}`, o.status, `/operacoes?op=${o.id}`, `o-${o.id}`))}
+          {res.cotacoes.map((c) => linha('Cotação', COR_COT, `${numeroServico(c.numero_servico)} · ${c.cidade_origem} → ${c.cidade_destino}`, c.status ?? '', '/cotacao', `k-${c.id}`))}
+          {res.operacoes.map((o) => linha('Operação', COR_OP, `Operação ${res.numeros.get(o.id) ?? o.id.slice(0, 8)}`, o.status, `/operacoes?op=${o.id}`, `o-${o.id}`))}
           {textoOculto && (
             <div className="px-4 py-2.5 text-[12px] font-bold" style={{ background: '#fff4d9', color: '#7a5200' }}>
               {aviso(ocultosTotal)}
@@ -133,7 +138,7 @@ export default function Busca() {
           )}
         </div>
       )}
-      <div className="rounded-2xl px-4 py-3 text-[12px]" style={{ background: '#eef0fa', color: '#1c2559', border: '1px solid #d5d9e6' }}>
+      <div className="rounded-2xl px-4 py-3 text-[12px]" style={{ background: '#eef0fa', color: 'var(--rbr-navy)', border: '1px solid #d5d9e6' }}>
         <b>O que a busca faz:</b> acha e leva até a tela. Ainda não interpreta frase livre nem responde com IA. Toda a visibilidade é a do banco: a busca não abre brecha.
       </div>
     </div>

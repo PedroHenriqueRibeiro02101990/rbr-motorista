@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
-import { type ResultadoOperacao, GRUPO_LABEL, brl, erroMsg, fmtMes, hojeISO } from '../../lib/financeiro'
+import { type ResultadoOperacao, GRUPO_LABEL, brl, erroMsg, fmtMes, hojeISO, lerParametro } from '../../lib/financeiro'
+import { sinaisResultado, type Destino, type Sinal } from '../../lib/indicadores'
 import { Aviso, Card, Carregando, Chips, Vazio, inputClass, inputStyle } from './ui'
 
 interface LinhaDre {
@@ -24,7 +26,12 @@ const BLOCOS: { grupos: string[]; sinal: 1 | -1; subtotal?: string }[] = [
 ]
 const FORA = ['investimento', 'retirada_socios', 'emprestimo']
 
-export default function Resultado({ versao }: { versao: number }) {
+export default function Resultado({ versao, ir }: { versao: number; ir: (aba: string, filtro?: string) => void }) {
+  const navigate = useNavigate()
+  const [margemMin, setMargemMin] = useState<number | null>(null)
+  useEffect(() => {
+    void lerParametro<number>('margem_cotacao_min').then((v) => setMargemMin(v == null ? null : Number(v)))
+  }, [])
   const ano = Number(hojeISO().slice(0, 4))
   const [de, setDe] = useState(`${ano}-01`)
   const [ate, setAte] = useState(hojeISO().slice(0, 7))
@@ -152,12 +159,26 @@ export default function Resultado({ versao }: { versao: number }) {
     const receita = porMes.reduce((s, x) => s + x.receita, 0)
     const variaveis = porMes.reduce((s, x) => s + x.variaveis, 0)
     const fixos = porMes.reduce((s, x) => s + x.fixos, 0)
-    const n = Math.max(1, porMes.length)
+    // Mês sem nenhum movimento não entra na média.
+    const n = Math.max(1, porMes.filter((x) => x.receita || x.variaveis || x.fixos).length)
     const mcPct = receita > 0 ? (receita - variaveis) / receita : null
     const fixoMensal = fixos / n
     const pontoEquilibrio = mcPct && mcPct > 0 ? fixoMensal / mcPct : null
     return { porMes, receita, variaveis, fixos, mcPct, fixoMensal, receitaMensal: receita / n, pontoEquilibrio }
   }, [linhas, meses])
+
+  const sinais = useMemo(
+    () =>
+      sinaisResultado(
+        equilibrio.porMes,
+        (linhas ?? []).filter((l) => l.tipo === 'despesa' && (l.natureza === 'variavel' || l.natureza === 'fixa')).map((l) => ({ mes: l.mes, categoria: l.categoria_nome, natureza: l.natureza, valor: l.valor })),
+        (ops ?? []).map((o) => ({ cliente: o.cliente_nome ?? 'Sem cliente', receita: Number(o.receita_real ?? 0), margem: o.margem_real != null ? Number(o.margem_real) : null })),
+        `${hojeISO().slice(0, 7)}-01`,
+        margemMin,
+      ),
+    [equilibrio, linhas, ops, margemMin],
+  )
+  const agir = (para: Destino) => (para === 'prospeccao' ? navigate('/prospeccao') : para === 'pagar' ? ir('pagar', 'todos') : setVisao(para))
 
   const pct = (v: number, base: number) => (base ? `${((v / base) * 100).toFixed(1).replace('.', ',')}%` : '—')
 
@@ -212,6 +233,8 @@ export default function Resultado({ versao }: { versao: number }) {
               <Resumo label="Lucro líquido" valor={brl(lucroLiq)} sub={pct(lucroLiq, receitaTotal)} ruim={lucroLiq < 0} />
               <Resumo label="Retiradas e investimentos" valor={brl(saidasFora)} sub="fora do resultado" />
             </div>
+
+            {ops && sinais.length > 0 && <OndeMelhorar sinais={sinais} agir={agir} />}
 
             <Card titulo="Custos fixos × variáveis e ponto de equilíbrio">
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
@@ -449,3 +472,33 @@ function Resumo({ label, valor, sub, ruim }: { label: string; valor: string; sub
   )
 }
 
+
+const TOM: Record<Sinal['tom'], { cor: string; rotulo: string }> = {
+  ruim: { cor: 'var(--rbr-danger)', rotulo: 'Precisa agir' },
+  atencao: { cor: '#B7791F', rotulo: 'Atenção' },
+  bom: { cor: 'var(--rbr-positive)', rotulo: 'Está bom' },
+}
+
+function OndeMelhorar({ sinais, agir }: { sinais: Sinal[]; agir: (para: Destino) => void }) {
+  return (
+    <Card titulo="Onde melhorar">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2.5">
+        {sinais.map((s) => (
+          <div key={s.id} className="rounded-xl border p-3.5 flex flex-col gap-1.5" style={{ borderColor: 'var(--rbr-border)' }}>
+            <div className="flex items-center gap-1.5 text-xs font-semibold" style={{ color: TOM[s.tom].cor }}>
+              <span aria-hidden className="w-2 h-2 rounded-full" style={{ background: TOM[s.tom].cor }} />
+              {s.area} · {TOM[s.tom].rotulo}
+            </div>
+            <div className="text-[14px] font-bold leading-snug">{s.titulo}</div>
+            <div className="text-[13px] leading-relaxed text-[color:var(--rbr-muted)]">{s.detalhe}</div>
+            {s.acao && (
+              <button type="button" onClick={() => agir(s.acao!.para)} className="self-start text-[13px] font-bold min-h-8" style={{ color: 'var(--ac-texto)' }}>
+                {s.acao.rotulo} ›
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </Card>
+  )
+}

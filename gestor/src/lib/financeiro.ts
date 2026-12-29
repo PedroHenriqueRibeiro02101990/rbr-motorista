@@ -1,3 +1,4 @@
+import { mensagemClara } from './mensagemClara'
 import { supabase } from '@rbr/shared/supabaseClient'
 import type { Database, Json } from '@rbr/shared/database.types'
 
@@ -35,12 +36,12 @@ export const FORMA_LABEL: Record<string, string> = {
 export const SITUACAO: Record<string, { label: string; bg: string; fg: string }> = {
   vencido: { label: 'Vencido', bg: '#FBE9E9', fg: '#B42318' },
   vence_hoje: { label: 'Vence hoje', bg: '#FDF1DC', fg: '#8A5A00' },
-  a_vencer: { label: 'A vencer', bg: '#EAEDF6', fg: '#1E2761' },
+  a_vencer: { label: 'A vencer', bg: '#F1F2F6', fg: '#4B5563' },
   parcial: { label: 'Parcial', bg: '#FDF1DC', fg: '#8A5A00' },
   previsto: { label: 'Previsto', bg: '#F1F2F6', fg: '#6B7280' },
   pago: { label: 'Pago', bg: '#E7F5EC', fg: '#15803D' },
   cancelado: { label: 'Cancelado', bg: '#F1F2F6', fg: '#9CA3AF' },
-  aguardando_pagamento: { label: 'Aguardando', bg: '#EAEDF6', fg: '#1E2761' },
+  aguardando_pagamento: { label: 'Aguardando', bg: '#F1F2F6', fg: '#4B5563' },
   cancelada: { label: 'Cancelada', bg: '#F1F2F6', fg: '#9CA3AF' },
 }
 
@@ -142,11 +143,14 @@ export const valorParaInput = (n: number | null | undefined) =>
 
 export const digitos = (s: string | null | undefined) => (s ?? '').replace(/\D/g, '')
 
+// Mensagem para a tela do Financeiro: sempre em português claro (erro técnico, JSON ou HTTP vira frase simples).
 export function erroMsg(e: unknown): string {
   if (!e) return 'Erro desconhecido.'
-  if (typeof e === 'string') return e
-  const m = (e as { message?: string }).message
-  return m ?? String(e)
+  const bruto = typeof e === 'string' ? e : ((e as { message?: string }).message ?? String(e))
+  // Resposta JSON crua (ex.: {"error":{"code":503,...}}) nunca vai para a tela.
+  const pareceJson = /^\s*[{[]/.test(bruto)
+  const clara = mensagemClara(bruto)
+  return pareceJson && clara === bruto ? 'O servidor devolveu um erro. Tente de novo em instantes; se repetir, avise o suporte.' : clara
 }
 
 // ---------------------------------------------------------------- regras de prazo

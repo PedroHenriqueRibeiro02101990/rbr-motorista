@@ -5,6 +5,7 @@ import { Aviso, Botao, Campo, Card, Carregando, Kpi, Vazio, inputClass, inputSty
 import { useConfirmacao } from '../Confirmacao'
 import { ModalMotivo } from '../operacao/ConformidadeOperacao'
 import { abrirDossie } from '../../lib/dossie'
+import { plural } from '../../lib/plural'
 
 // Tarefa 10: painel de pendências de conformidade (10.7), alertas abertos (10.2), retenções (10.4), incidentes (10.5)
 // e os parâmetros editáveis das regras.
@@ -40,7 +41,7 @@ export function PainelConformidade({ compacto = false }: { compacto?: boolean })
   const total = itens.reduce((s, i) => s + i[1], 0)
   if (compacto && total === 0) return null
   return (
-    <Card titulo="Pendências de conformidade" acao={<span className="text-xs text-[color:var(--rbr-muted)]">{total} pendente(s)</span>}>
+    <Card titulo="Pendências de conformidade" acao={<span className="text-xs text-[color:var(--rbr-muted)]">{plural(total, 'pendente', 'pendentes')}</span>}>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
         {itens.map(([l, n, to, ruim]) => (
           <Link key={l} to={to}>

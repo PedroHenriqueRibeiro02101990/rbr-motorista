@@ -4,6 +4,7 @@ import { brl, dataBr, msgErro } from '../../lib/novoDb'
 import { Aviso, Botao, Campo, Card, Kpi, Modal, inputClass, inputStyle } from '../financeiro/ui'
 import { useConfirmacao } from '../Confirmacao'
 import RiscoComercial, { type ClienteRisco } from './RiscoComercial'
+import { plural } from '../../lib/plural'
 
 type Qualidade = {
   operacoes: number | null
@@ -69,9 +70,9 @@ function situacaoTexto(h: Historico): { texto: string; tom: keyof typeof TOM } {
     case 'em_dia':
       return { texto: 'Em dia', tom: 'bom' }
     case 'pago_com_atraso':
-      return { texto: `Pago com ${d} dia(s) de atraso`, tom: 'atencao' }
+      return { texto: `Pago com ${plural(d, 'dia', 'dias')} de atraso`, tom: 'atencao' }
     case 'em_atraso':
-      return { texto: `Em atraso há ${d} dia(s)`, tom: 'ruim' }
+      return { texto: `Em atraso há ${plural(d, 'dia', 'dias')}`, tom: 'ruim' }
     case 'a_vencer':
       return { texto: 'A vencer', tom: 'neutro' }
     case 'cancelada':

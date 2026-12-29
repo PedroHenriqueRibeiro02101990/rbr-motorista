@@ -52,8 +52,8 @@ function detalhe(docs: Record<string, unknown>[], extra: Record<string, unknown>
   } as unknown as DetalheOperacao
 }
 
-test('etapas principais seguem o desenho: motorista, GR, CT-e, averbações, CIOT, MDF-e, liberação', () => {
-  assert.deepEqual(ETAPAS_PRINCIPAIS, ['motorista', 'gr', 'documento', 'averbacao_allianz', 'ciot', 'mdfe', 'averbacao_sompo', 'liberar'])
+test('etapas principais seguem o desenho: motorista, nota do cliente, GR, CT-e, averbações, CIOT, MDF-e, liberação', () => {
+  assert.deepEqual(ETAPAS_PRINCIPAIS, ['motorista', 'nota', 'gr', 'documento', 'averbacao_allianz', 'ciot', 'mdfe', 'averbacao_sompo', 'liberar'])
 })
 
 test('separarEtapas: AET fica recolhida e a lista não abre quando a atual é uma principal', () => {

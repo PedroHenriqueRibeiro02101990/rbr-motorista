@@ -58,8 +58,8 @@ function Campo({
   )
 }
 
+/** Mora em Configurações, dentro de um item que já abre e fecha: aqui o formulário vem direto. */
 export default function ParametrosFiscaisPanel() {
-  const [aberto, setAberto] = useState(false)
   const [pf, setPf] = useState<ParametrosFiscais | null>(null)
   const [loading, setLoading] = useState(true)
   const [salvando, setSalvando] = useState(false)
@@ -149,48 +149,11 @@ export default function ParametrosFiscaisPanel() {
   }
 
   return (
-    <div className="bg-white border rounded-[20px] p-[18px] flex flex-col gap-3" style={{ borderColor: 'var(--rbr-border)' }}>
-      <button
-        onClick={() => setAberto((a) => !a)}
-        className="flex items-center justify-between gap-3 w-full text-left"
-      >
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-[15px] font-bold text-[color:var(--rbr-navy-dark)]">Parâmetros Fiscais</span>
-          <span
-            className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
-            style={{
-              background: pf.ativo ? 'var(--rbr-positive)' : 'var(--rbr-muted-bg)',
-              color: pf.ativo ? '#fff' : 'var(--rbr-muted)',
-            }}
-          >
-            {pf.provedor} · {pf.ambiente} · {pf.ativo ? 'ativo' : 'inativo'}
-          </span>
-          {pendencias.length > 0 && (
-            <span
-              className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full"
-              style={{ background: 'var(--rbr-warning-bg)', color: 'var(--rbr-navy-dark)' }}
-            >
-              {pendencias.length} pendência{pendencias.length > 1 ? 's' : ''}
-            </span>
-          )}
-        </div>
-        <span className="text-xs font-bold text-[color:var(--rbr-navy)]">{aberto ? 'Fechar' : 'Configurar'}</span>
-      </button>
+    <div className="flex flex-col gap-3">
+      <div className="text-[12px]" style={{ color: 'var(--mudo)' }}>
+        Emissor {pf.provedor}, em {pf.ambiente === 'producao' ? 'produção' : pf.ambiente}, {pf.ativo ? 'ligado' : 'desligado'}.
+      </div>
 
-      {!aberto && pendencias.length > 0 && (
-        <ul className="flex flex-col gap-1 pl-1">
-          {pendencias.map((p) => (
-            <li key={p.campo} className="text-[11px] text-[color:var(--rbr-muted)]">
-              <span className="font-bold" style={{ color: 'var(--rbr-navy-dark)' }}>
-                {p.label}:
-              </span>{' '}
-              {p.motivo}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {aberto && (
         <div className="flex flex-col gap-5">
           {pendencias.length > 0 && (
             <div
@@ -464,7 +427,6 @@ export default function ParametrosFiscaisPanel() {
             </button>
           </div>
         </div>
-      )}
     </div>
   )
 }

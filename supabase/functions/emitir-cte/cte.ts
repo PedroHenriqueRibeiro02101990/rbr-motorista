@@ -157,6 +157,18 @@ function enderecoCompleto(e: EnderecoNf | null | undefined): e is EnderecoNf {
 // cotação, com os dados do cadastro dele). null mantém o comportamento anterior (remetente).
 const TOMADOR: Record<string, string> = { remetente: "0", destinatario: "3", terceiro: "4" };
 
+// NT 2026.005: alíquotas de teste de 2026 do IBS (0,1%) e da CBS (0,9%) para o grupo gTribSN do optante do Simples.
+export const ALIQUOTA_IBS_SN_2026 = 0.1;
+export const ALIQUOTA_CBS_SN_2026 = 0.9;
+// CST e cClassTrib do grupo IBSCBS (o schema exige os dois antes do gTribSN; Focus rejeitou com erro 112 sem eles).
+// 000 / 000001 = tributação integral, o que um CT-e de optante do Simples (CRT 1) autorizado no teste da SVRS usou
+// (fonte secundária, guidisdfe.com.br). Conferir com o contador/Focus.
+export const CST_IBSCBS_SN = "000";
+export const CLASS_TRIB_IBSCBS_SN = "000001";
+export function valorSn(base: unknown, aliquotaPct: number): number {
+  return Math.round(Number(base ?? 0) * aliquotaPct) / 100;
+}
+
 export function montarCte(d: DadosCte): ResultadoCte {
   const { op, pf, cotacao, ibge, cliente } = d;
   const cnpjCliente = digitos(cliente?.cnpj);
@@ -493,6 +505,18 @@ export function montarCte(d: DadosCte): ResultadoCte {
 
     valor_total: op.valor_total_cotacao,
     valor_receber: op.valor_total_cotacao,
+    // Reforma Tributária (NT 2026.004, implantada em 14/12/2026): a SEFAZ compara vRec com vTotDFe (rejeição 531 se a
+    // tag faltar). Em 2026 vTotDFe = vTPrest (IBS/CBS ainda não somam; a soma começa em 2027).
+    valor_total_dfe: op.valor_total_cotacao,
+    // NT 2026.005 (Simples Nacional x IBS/CBS, produção em 14/12/2026): emitente optante SEM regime regular precisa do
+    // grupo gTribSN (rejeição 1101: "gTribSN obrigatório para optante sem regime regular"). Alíquotas de teste de 2026
+    // (IBS 0,1% e CBS 0,9%) sobre o valor da prestação; informativo, o recolhimento segue no DAS.
+    ibs_cbs_situacao_tributaria: CST_IBSCBS_SN,
+    ibs_cbs_classificacao_tributaria: CLASS_TRIB_IBSCBS_SN,
+    ibs_aliquota_simples_nacional: ALIQUOTA_IBS_SN_2026,
+    ibs_valor_simples_nacional: valorSn(op.valor_total_cotacao, ALIQUOTA_IBS_SN_2026),
+    cbs_aliquota_simples_nacional: ALIQUOTA_CBS_SN_2026,
+    cbs_valor_simples_nacional: valorSn(op.valor_total_cotacao, ALIQUOTA_CBS_SN_2026),
     // Componente do valor da prestação (como nos CT-e reais): o frete inteiro.
     componentes_valor: op.valor_total_cotacao ? [{ nome: "Frete", valor: op.valor_total_cotacao }] : undefined,
     // Valor da carga = soma das NF-e do cliente (é o que a averbação recebe pelo XML do CT-e).

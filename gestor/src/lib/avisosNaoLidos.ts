@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
+import { avisosQueValem, type AvisoAberto } from './cargasDoDia'
 
 // Lote 3: fonte única do número do sino, do selo do menu, do Início e da Central de avisos.
 // O gestor lê as notificações de TODAS as pessoas (política gestor_acesso_total), mas só consegue marcar como lidas as próprias
@@ -22,14 +23,28 @@ export function minhaPessoaId(): Promise<string | null> {
   return pessoaId
 }
 
-export async function contarAvisosNaoLidos(): Promise<number> {
+/** Avisos que ainda pedem algo. O de uma carga que já terminou não conta mais, mesmo sem ninguém marcar como lido. */
+export async function lerAvisosAbertos(): Promise<AvisoAberto[]> {
   const { data } = await supabase.auth.getSession()
-  if (!data.session) return 0
+  if (!data.session) return []
   const eu = await minhaPessoaId()
-  if (!eu) return 0
-  const { count } = await supabase.from('notificacoes').select('id', { count: 'exact', head: true }).eq('pessoa_id', eu).neq('status_entrega', 'confirmado_lido')
-  return count ?? 0
+  if (!eu) return []
+  const r = await supabase.from('notificacoes').select('id, tipo, referencia_id, conteudo, criado_em').eq('pessoa_id', eu).neq('status_entrega', 'confirmado_lido').order('criado_em', { ascending: false }).limit(200)
+  return avisosQueValem((r.data ?? []) as AvisoAberto[], await statusDasCargas((r.data ?? []) as AvisoAberto[]))
 }
+export async function statusDasCargas(avisos: { referencia_id: string | null }[]): Promise<Map<string, string>> {
+  const ids = [...new Set(avisos.flatMap((a) => (a.referencia_id ? [a.referencia_id] : [])))]
+  if (!ids.length) return new Map()
+  const { data } = await supabase.from('operacoes').select('id, status').in('id', ids)
+  return new Map((data ?? []).map((o) => [o.id, o.status as string]))
+}
+export async function resolverAviso(id: string): Promise<void> {
+  const { error } = await (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ error: { message: string } | null }>).call(supabase, 'marcar_aviso_lido', { p_aviso: id })
+  if (error) throw new Error(error.message)
+  window.dispatchEvent(new Event('avisos-atualizados'))
+}
+
+export const contarAvisosNaoLidos = async (): Promise<number> => (await lerAvisosAbertos()).length
 
 export function useAvisosNaoLidos(): number {
   const [n, setN] = useState(0)
