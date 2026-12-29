@@ -16,7 +16,7 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
     create schema auth; create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
     create function public.current_papel() returns text language sql as $$ select null::text $$;
     create table public.prospeccao_base (cnpj text primary key, razao_social text, nome_fantasia text, segmento_rbr text, cnae_principal text, municipio text, uf text, site_encontrado text, telefone1 text,
-      veiculo_provavel text, pontuacao int, classe text, gigante boolean default false, melhor_email text, melhor_email_mx boolean, email_verificado text, email_receita text, email_contador boolean, restricao text, dominio_email text);
+      veiculo_provavel text, site_confianca text, site_cita_empresa boolean, site_no_ar boolean, pontuacao int, classe text, gigante boolean default false, melhor_email text, melhor_email_mx boolean, email_verificado text, email_receita text, email_contador boolean, restricao text, dominio_email text);
     create table public.prospeccao_empresas (id uuid primary key default gen_random_uuid(), razao_social text, nome_fantasia text, cnpj text unique, cnae text, segmento text, cidade text, uf text, site text, telefone text, veiculo_provavel text, criterios jsonb, pontuacao int, classe text, penalidade_risco boolean, status text, origem_contato text);
     create table public.prospeccao_contatos (id uuid primary key default gen_random_uuid(), empresa_id uuid, nome text, email text, tipo_email text, validacao_status text, validado_em timestamptz, origem_contato text);
     create table public.prospeccao_trabalho (cnpj text primary key);
@@ -28,7 +28,7 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
     ${mig.slice(mig.indexOf("create or replace function public.prospeccao_robo_fila_base"), mig.indexOf("revoke all on function public.prospeccao_robo_fila_base"))}
   `);
   const base = (cnpj: string, nota: number, email: string, extra = "") => db.exec(
-    `insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, veiculo_provavel, email_receita, email_contador) values ('${cnpj}','Empresa ${cnpj}','metalurgia',${nota},'${nota >= 70 ? "A" : "B"}','${email}',true,'valido','graneleiro/aberta','contador@x.com',false) ${extra}`);
+    `insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, veiculo_provavel, email_receita, email_contador, site_encontrado, site_confianca, site_cita_empresa, site_no_ar) values ('${cnpj}','Empresa ${cnpj}','metalurgia',${nota},'${nota >= 70 ? "A" : "B"}','${email}',true,'valido','graneleiro/aberta','contador@x.com',false, '${email.split("@")[1]}', 'confirmado_site', true, true) ${extra}`);
   await base("00000000000001", 60, "contato@baixa.com.br");
   await base("00000000000002", 88, "vendas@alta.com.br");
   await base("00000000000003", 75, "vendas2@alta.com.br");          // mesmo dominio da 2: sai (fica 1 por dominio)
@@ -38,10 +38,12 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
   await db.exec(`update public.prospeccao_base set email_receita='x@contabil.com.br', email_contador=true where cnpj='00000000000006'`);
   await base("00000000000007", 77, "x@vendedor.com.br");            // ja com vendedor
   await base("00000000000008", 70, "empresa8@gmail.com"); await base("00000000000009", 65, "empresa9@gmail.com");   // dominio publico: as duas entram
+  await base("00000000000010", 99, "x@outrafirma.com.br"); await db.exec(`update public.prospeccao_base set site_encontrado='advocacia.com.br' where cnpj='00000000000010'`);   // site de OUTRA firma: sem prova, fica fora
+  await base("00000000000011", 98, "y@provavel.com.br"); await db.exec(`update public.prospeccao_base set site_confianca='provavel' where cnpj='00000000000011'`);   // site so "provavel": sem prova
   await db.exec(`insert into public.clientes (cnpj) values ('00.000.000/0000-04'); insert into public.prospeccao_nao_contatar (tipo, valor, motivo) values ('cnpj','00000000000005','sair'); insert into public.prospeccao_trabalho values ('00000000000007')`);
 
   const sim = (await db.query(`select public.prospeccao_robo_fila_base(10, true) r`)).rows[0].r as { simulacao: boolean; entrariam: number; amostra: { nota: number }[] };
-  assert.equal(sim.simulacao, true); assert.equal(sim.entrariam, 4);
+  assert.equal(sim.simulacao, true); assert.equal(sim.entrariam, 4); assert.equal((sim as unknown as { sem_prova_para_conferir: number }).sem_prova_para_conferir, 2);
   assert.deepEqual(sim.amostra.map((a) => a.nota), [88, 70, 65, 60]);                                  // maior nota primeiro
   assert.equal((await db.query(`select count(*)::int n from public.prospeccao_empresas`)).rows[0].n, 0); // simular nao grava
 

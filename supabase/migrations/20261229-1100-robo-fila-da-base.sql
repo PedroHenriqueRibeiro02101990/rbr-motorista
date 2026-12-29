@@ -24,13 +24,20 @@ begin
   end if;
 
   create temporary table if not exists _fila_robo (cnpj text primary key, email text, ord int) on commit drop;
-  truncate _fila_robo;
+  create temporary table if not exists _cand_robo (cnpj text primary key, email text, pontuacao int, gigante boolean, forte boolean) on commit drop;
+  truncate _fila_robo; truncate _cand_robo;
   -- OBS: email_contador e cnpjs_no_dominio descrevem o e-mail da RECEITA (email_receita), não o "melhor e-mail" achado no site; por isso
   -- o contador só exclui quando o melhor e-mail É o da Receita. Domínio repetido: fica UMA empresa por domínio (a de maior nota) e domínio que já está na lista do robô sai.
-  insert into _fila_robo (cnpj, email, ord)
-  select x.cnpj, x.email, row_number() over (order by x.pontuacao desc nulls last, x.gigante desc, x.cnpj)
+  -- PROVA de que o e-mail é da empresa (um site de outra firma pode ter e-mail "válido" que não é dela): só entra na carga quem tem a prova FORTE =
+  --   site confirmado (confirmado_site / confirmado_registro / confirmado_receita) E o domínio do e-mail é o do site. O resto fica FORA, para conferência (contado no retorno).
+  insert into _cand_robo (cnpj, email, pontuacao, gigante, forte)
+  select x.cnpj, x.email, x.pontuacao, x.gigante,
+         (x.site_confianca like 'confirmado%' and x.site_cita_empresa is true and x.site_no_ar is true
+          and (x.host = x.edom or x.host like '%.' || x.edom or x.edom like '%.' || x.host))
     from (
-      select b.cnpj, lower(btrim(b.melhor_email)) as email, b.pontuacao, b.gigante,
+      select b.cnpj, lower(btrim(b.melhor_email)) as email, b.pontuacao, b.gigante, b.site_confianca, b.site_cita_empresa, b.site_no_ar,
+             split_part(lower(regexp_replace(regexp_replace(coalesce(b.site_encontrado, ''), '^https?://', ''), '^www\.', '')), '/', 1) as host,
+             split_part(lower(btrim(b.melhor_email)), '@', 2) as edom,
              row_number() over (partition by case when public.prospeccao_dominio_publico(split_part(lower(btrim(b.melhor_email)), '@', 2)) then lower(btrim(b.melhor_email)) else split_part(lower(btrim(b.melhor_email)), '@', 2) end
                                 order by b.pontuacao desc nulls last, b.gigante desc, b.cnpj) as rk
         from public.prospeccao_base b
@@ -50,14 +57,18 @@ begin
          and not exists (select 1 from public.prospeccao_bloqueio bl where (bl.tipo = 'email' and bl.valor = lower(btrim(b.melhor_email))) or (bl.tipo = 'dominio' and bl.valor = split_part(lower(btrim(b.melhor_email)), '@', 2)))
          and not exists (select 1 from public.clientes c where c.deleted_at is null and regexp_replace(coalesce(c.cnpj, ''), '\D', '', 'g') = b.cnpj)   -- cliente atual
     ) x
-   where x.rk = 1
-   order by x.pontuacao desc nulls last, x.gigante desc, x.cnpj
-   limit v_limite;
+   where x.rk = 1;
+
+  insert into _fila_robo (cnpj, email, ord)
+  select c.cnpj, c.email, row_number() over (order by c.pontuacao desc nulls last, c.gigante desc, c.cnpj)
+    from _cand_robo c where c.forte
+   order by c.pontuacao desc nulls last, c.gigante desc, c.cnpj limit v_limite;
 
   select coalesce(jsonb_agg(jsonb_build_object('ord', f.ord, 'nota', b.pontuacao, 'classe', b.classe, 'segmento', b.segmento_rbr, 'cidade', b.municipio, 'email', regexp_replace(f.email, '^(.).*@', '\1***@')) order by f.ord), '[]'::jsonb)
     into v_prev from _fila_robo f join public.prospeccao_base b on b.cnpj = f.cnpj;
   if p_simular then
-    return jsonb_build_object('simulacao', true, 'entrariam', (select count(*) from _fila_robo), 'amostra', v_prev);
+    return jsonb_build_object('simulacao', true, 'entrariam', (select count(*) from _fila_robo), 'com_prova_total', (select count(*) from _cand_robo where forte),
+      'sem_prova_para_conferir', (select count(*) from _cand_robo where not forte), 'amostra', v_prev);
   end if;
 
   with ins as (
@@ -75,7 +86,7 @@ begin
          'verificado', now(), 'base Receita; QEV/Verifalia: valido'
     from ins i join _fila_robo f on f.cnpj = i.cnpj;
   get diagnostics v_n = row_count;
-  return jsonb_build_object('simulacao', false, 'entraram', v_n, 'amostra', v_prev);
+  return jsonb_build_object('simulacao', false, 'entraram', v_n, 'sem_prova_para_conferir', (select count(*) from _cand_robo where not forte), 'amostra', v_prev);
 end $$;
 revoke all on function public.prospeccao_robo_fila_base(int, boolean) from public, anon;
 grant execute on function public.prospeccao_robo_fila_base(int, boolean) to authenticated, service_role;
