@@ -1,4 +1,28 @@
-# Pendências para o Pedro (front aprovado)
+# Pendências para o Pedro
+
+## Rodada de 29/12/2026 (a mais recente; as antigas estão abaixo)
+
+### Subiu
+- PR 147: migrations do banco pelo GitHub, com a aprovação do Pedro.
+- PR 144: atalho da carga para o Fiscal, anexos, veículo pelo arquivo. Migration e as funções `prospeccao-enviar-ficha` e `prospeccao-ler` no ar.
+- PR 148: erros de emissão em português simples.
+- PR 146: validação de e-mails na nuvem. Migration e função no ar, **desligada**; só foi feita a simulação.
+- PR 119: calculadora; `calcular-cotacao-rota` republicada, igual à main.
+- PR 113 (importação de empresas) e PR 114 (cópia de segurança das funções).
+- PR 150: está na main, mas **ainda não está no Gestor** (item 1).
+
+### Depende de você
+1. **Publicar o PR 150 no Gestor.** A Vercel recusou por limite diário em 29/12 ("retry in 24 hours"). Depois disso, o próximo merge que mexer no Gestor leva o 150 junto; sem merge, é preciso publicar de novo a main pelo painel da Vercel. Merge só de documentação não resolve, porque a Vercel pula o Gestor.
+2. **Testar no Gestor, com login real, os 4 itens do PR 144** (não testados): atalho da carga para o Fiscal; botão Anexar na ficha; "+ Adicionar veículo" pelo CRLV; janela de confirmação com a carga rolada.
+3. **Validação de e-mails:** para ligar, guardar no Vault `PROSPECCAO_QEV_KEY`, `PROSPECCAO_VERIFALIA_USER` e `PROSPECCAO_VERIFALIA_PASS`, tirar essas chaves do PC (para não gastar a cota em dobro) e mandar ligar `CENTRAL_VALIDAR_EMAIL_NUVEM`.
+4. **Migration `20261125-0100-leituras-pendentes.sql`:** está marcada como histórico, mas nunca foi aplicada no banco. Decidir se aplica ou descarta.
+
+### Parado, sem decisão
+- PRs 145, 124 e 111, e os antigos de outubro e novembro.
+- PRs 151, 152 e 153, abertos em 29/12, fora do roteiro. O 151 diz substituir o 124.
+- `emitir-cte`: não publicar pela main; a versão no ar está à frente.
+
+# Rodadas antigas: front aprovado
 
 Branch: feat/front-aprovado (nunca main). Decisões e dúvidas anotadas aqui; nada trava a execução.
 
