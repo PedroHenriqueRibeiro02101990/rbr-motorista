@@ -25,6 +25,9 @@ test('mensagem desconhecida cai no guia genérico, que manda para o Pedro', () =
   assert.equal(e.id, 'desconhecido')
   assert.equal(e.quem, 'pedro')
 })
+test('emitir é só no Fiscal: nenhum passo manda emitir pela operação', () => {
+  for (const m of ['Rejeição 684', 'Rejeição 731', 'Rejeição 611']) assert.match(explicarErroFiscal(m, { operacaoId: 'x' })!.destino!.para, /^\/fiscal/)
+})
 test('botão leva ao lugar certo e some sem operação', () => {
   assert.equal(explicarErroFiscal('Rejeição 611', { operacaoId: 'abc' })?.destino?.para, '/fiscal?op=abc')
   assert.equal(explicarErroFiscal('Rejeição 611')?.destino, undefined)
