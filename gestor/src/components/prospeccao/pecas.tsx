@@ -222,7 +222,7 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   }
   async function outra() {
     setOcupado(true)
-    try { await pedirSugestao(i.cnpj, tipo); aviso('Pedido feito. A IA responde quando o Agente do PC estiver ligado.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+    try { await pedirSugestao(i.cnpj, tipo); aviso(tipo === 'primeiro_contato' ? 'Pedido feito. A IA escreve o primeiro contato em instantes.' : 'Pedido feito. A IA responde quando o Agente do PC estiver ligado.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
   async function dispensar() {
     setDispensou(true); setEdit(null)
