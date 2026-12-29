@@ -128,7 +128,7 @@ export async function enviarEmail(smtp: Smtp, e: EmailSaida, modoTeste: boolean)
   }
   const compositor = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" });
   const info = await compositor.sendMail({
-    from: { name: smtp.nome ?? "Pedro | RBR Cargo", address: smtp.usuario }, replyTo: smtp.usuario,
+    from: { name: smtp.nome || "RBR Cargo", address: smtp.usuario }, replyTo: smtp.usuario,
     to: para, cc, subject: assunto, text: e.texto, messageId: e.messageId, inReplyTo: e.inReplyTo, references: e.references, headers: e.headers,
     attachments: (e.anexos ?? []).map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
     // sem html, sem rastreador de abertura, sem encurtador de link

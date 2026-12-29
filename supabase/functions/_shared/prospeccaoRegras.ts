@@ -355,3 +355,9 @@ export function respostaDePessoa(em: { aprovado_por: string | null; motivo_ia: s
 export function modoTesteDaResposta(em: { aprovado_por: string | null; motivo_ia: string | null }, f: { modoTeste: boolean; modoTestePessoa: boolean }): boolean {
   return respostaDePessoa(em) ? f.modoTestePessoa : f.modoTeste;
 }
+
+/** Os textos automaticos terminam com "Pedro". Quando saem por outra caixa, o nome no fim passa a ser o de quem e dono dela ("Nome | RBR Cargo"). Pela caixa do Pedro nada muda. */
+export function assinarPelaCaixa(texto: string, assinaturaDaCaixa: string | null | undefined): string {
+  const nome = String(assinaturaDaCaixa ?? "").split(/[|\n]/)[0].trim() || "RBR Cargo";
+  return texto.replace(/\nPedro\s*$/, () => `\n${nome}`);
+}

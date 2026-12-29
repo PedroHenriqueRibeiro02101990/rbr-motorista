@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { garantirRodape } from "./prospeccaoAgente.ts";
-import { modoTesteDaResposta } from "./prospeccaoRegras.ts";
+import { assinarPelaCaixa, modoTesteDaResposta } from "./prospeccaoRegras.ts";
 import { PASSOS, explicar, montarSql } from "../../../scripts/chaves-equipe.mjs";
 
 type Linha = Record<string, any>;
@@ -21,8 +21,8 @@ const falso = (codigo: string) => `data:text/javascript,${encodeURIComponent(cod
   },
 });
 
-let banco: Record<string, Linha[]> = {}, saiu: { para: string[]; assunto: string }[] = [], rpcs: string[] = [];
-let ultimoAssunto = "";
+let banco: Record<string, Linha[]> = {}, saiu: { para: string[]; assunto: string; de: string; texto: string }[] = [], rpcs: string[] = [];
+let ultimo: Linha = {};
 const rpc = async (nome: string) => {
   rpcs.push(nome);
   if (nome === "prospeccao_segredo") return { data: "x", error: null };
@@ -60,8 +60,8 @@ function tabela(nome: string) {
 }
 g.__cliente = () => ({ from: tabela, rpc });
 g.__correio = (o: Linha) => ({ close() {}, async sendMail(m: Linha) {
-  if (o.streamTransport) { ultimoAssunto = m.subject; return { message: new Uint8Array() }; }
-  saiu.push({ para: m.envelope.to, assunto: ultimoAssunto });
+  if (o.streamTransport) { ultimo = m; return { message: new Uint8Array() }; }
+  saiu.push({ para: m.envelope.to, assunto: ultimo.subject, de: ultimo.from.name, texto: ultimo.text });
 } });
 const portas: Record<string, (r: Request) => Promise<Response>> = {};
 let carregando = "";
@@ -131,6 +131,21 @@ test("a leitura, o agente e o analista não usam a chave das pessoas", () => {
   assert.equal(modoTesteDaResposta({ aprovado_por: null, motivo_ia: null }, { modoTeste: true, modoTestePessoa: false }), true); // sem dono = robô
 });
 
+test("cada caixa sai com o nome do dono: remetente, rodapé e texto automático, sem nome nem WhatsApp do Pedro", async () => {
+  const flags = { PROSPECCAO_ENVIO_LIBERADO: "sim", PROSPECCAO_MODO_TESTE: "sim", PROSPECCAO_MODO_TESTE_PESSOA: "nao" };
+  const auto = { para: "a@empresa.exemplo", motivo_ia: "confirmacao_descadastro", corpo_texto: "Combinado, tirei você da nossa lista.\n\nPedro" };
+  preparar(flags, [PESSOA, auto]);
+  Object.assign(banco.prospeccao_caixas[0], { endereco: "comercial@rbr.exemplo", nome_exibicao: "Fulano Souza | RBR Cargo", assinatura: "Fulano Souza | RBR Cargo" });
+  await chamar("prospeccao-enviar"); await chamar("prospeccao-enviar-ficha", { caixa: true });
+  assert.equal(saiu.length, 3);
+  for (const s of saiu) { assert.equal(s.de, "Fulano Souza | RBR Cargo"); assert.match(s.texto, /\n--\nFulano Souza \| RBR Cargo\ncomercial@rbr\.exemplo\nwww/); assert.doesNotMatch(s.texto, /Pedro|95101-2846/); }
+  assert.match(saiu[1].texto, /lista\.\n\nFulano Souza\n/);
+  preparar(flags, [auto]); await chamar("prospeccao-enviar");                                      // pela caixa do Pedro, igual a hoje
+  assert.equal(saiu[0].texto, "Combinado, tirei você da nossa lista.\n\nPedro\n\n--\nPedro | RBR Cargo\npedro@rbr.exemplo\nwww.rbrcargo.com.br");
+  assert.equal(assinarPelaCaixa("Falei com o Pedro\n\nPedro", "Beltrano | RBR Cargo"), "Falei com o Pedro\n\nBeltrano");
+  assert.match(readFileSync(new URL("../prospeccao-ler/index.ts", import.meta.url), "utf8"), /texto: assinarPelaCaixa\(preencherModelo\(mm\.corpo, vars\), smtp\.nome\)/);
+});
+
 // ---- banco -----------------------------------------------------------------------------------------------
 type Db = { exec(sql: string): Promise<any>; query(sql: string, p?: unknown[]): Promise<{ rows: Linha[] }> };
 let PGlite: (new () => Db) | null = null;
@@ -143,9 +158,10 @@ async function montar() {
   const db = new PGlite!();
   await db.exec(`create role anon; create role authenticated; create role service_role bypassrls;
     create type papel_pessoa as enum ('gestor_rbr','vendedor','titular_motorista');
-    create table pessoas(id uuid primary key, nome text, papel papel_pessoa, auth_user_id uuid unique);
+    create table pessoas(id uuid primary key, nome text, papel papel_pessoa, auth_user_id uuid unique, email text default 'particular@login.exemplo', celular text, deleted_at timestamptz);
     create table parametros_sistema(chave text primary key, valor jsonb, descricao text);
-    create table prospeccao_caixas(id uuid primary key, endereco text, segredo_senha text);
+    create table prospeccao_caixas(id uuid primary key, endereco text, segredo_senha text, nome_exibicao text, assinatura text default 'Pedro | RBR Cargo');
+    create table comercial_caixa_pessoas(caixa_id uuid, pessoa_id uuid); create table comercial_perfil(pessoa_id uuid, nome text, cargo text, telefone text, whatsapp text, email text, frase text);
     create function meu_uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid', true), '')::uuid $$;
     create function current_pessoa_id() returns uuid language sql stable security definer as $$ select id from pessoas where auth_user_id = meu_uid() $$;
     create function prospeccao_eh_pedro() returns boolean language sql stable security definer as $$ select coalesce(current_pessoa_id() = '${id(1)}', false) $$;
@@ -153,8 +169,10 @@ async function montar() {
     create function prospeccao_segredo(text) returns text language sql as $$ select 'x' $$;
     create function registrar_meu_cadastro(p uuid) returns void language sql security definer as $$ insert into pessoas values (p, 'Novo', 'titular_motorista', meu_uid()) $$;
     grant select, insert, update, delete on pessoas to authenticated, service_role;
-    insert into pessoas values ('${id(1)}','P','gestor_rbr','${login(1)}'),('${id(2)}','A','gestor_rbr','${login(2)}'),('${id(3)}','B','gestor_rbr','${login(3)}'),('${id(4)}','M','titular_motorista',null);
-    insert into parametros_sistema values ('PROSPECCAO_MODO_TESTE','"sim"'),('PROSPECCAO_ENVIO_LIBERADO','"nao"'),('PROSPECCAO_ENVIO_FICHA_LIBERADO','"nao"');`);
+    insert into pessoas values ('${id(1)}','P','gestor_rbr','${login(1)}'),('${id(2)}','Fulano Souza','gestor_rbr','${login(2)}'),('${id(3)}','José  Beltrano ','gestor_rbr','${login(3)}'),('${id(4)}','M','titular_motorista',null);
+    insert into parametros_sistema values ('PROSPECCAO_MODO_TESTE','"sim"'),('PROSPECCAO_ENVIO_LIBERADO','"nao"'),('PROSPECCAO_ENVIO_FICHA_LIBERADO','"nao"'),('PROSPECCAO_ADMIN_PESSOA_ID','"${id(1)}"');
+    insert into prospeccao_caixas values ('${id(1)}','pedro@rbrcargo.com.br','s','Pedro | RBR Cargo','Pedro | RBR Cargo'),('${id(2)}','comercial@rbrcargo.com.br','s','Pedro | RBR Cargo','Pedro | RBR Cargo'),('${id(3)}','operacional@rbrcargo.com.br','s','RBR Cargo Operacional','RBR Cargo');
+    insert into comercial_caixa_pessoas values ('${id(1)}','${id(1)}'),('${id(2)}','${id(2)}'),('${id(3)}','${id(3)}');`);
   return db;
 }
 const como = async (db: Db, n: number, sql: string, papel = "authenticated") => { await db.exec(`select set_config('t.uid','${n ? login(n) : ""}',false); set role ${papel};`); try { await db.exec(sql); } finally { await db.exec("reset role; select set_config('t.uid','',false);"); } };
@@ -169,12 +187,28 @@ test("banco: ninguém troca o próprio vínculo de login; convite, app e ediçã
   await nega(2, `update pessoas set papel = 'titular_motorista' where id = '${id(1)}'`);
   await nega(2, `update pessoas set papel = 'gestor_rbr' where id = '${id(4)}'`);
   await nega(2, `insert into pessoas values ('${id(5)}','X','vendedor','${login(5)}')`);
-  await como(db, 2, `update pessoas set nome = 'A2', auth_user_id = auth_user_id where id = '${id(2)}'; insert into pessoas values ('${id(5)}','X','titular_motorista',null); update pessoas set papel = 'vendedor' where id = '${id(5)}'`);
+  await como(db, 2, `update pessoas set nome = 'Fulano Lima', auth_user_id = auth_user_id where id = '${id(2)}'; insert into pessoas values ('${id(5)}','X','titular_motorista',null); update pessoas set papel = 'vendedor' where id = '${id(5)}'`);
   await como(db, 0, `update pessoas set auth_user_id = '${login(4)}' where id = '${id(4)}'`, "service_role");       // convite (acesso-app)
   await como(db, 6, `select registrar_meu_cadastro('${id(6)}')`);                                                  // app do motorista
   await como(db, 1, `update pessoas set papel = 'vendedor' where id = '${id(3)}'`);                                 // Pedro pode
   await db.exec(ler(`rollback/rollback-${NOME}`)); assert.equal(await chave(db, "PROSPECCAO_MODO_TESTE_PESSOA"), undefined);
   await db.exec(ler(`migrations/${NOME}`)); await db.exec(ler(`migrations/${NOME}`));                               // reaplica sem erro
+});
+
+test("banco: comercial@ e operacional@ assinam com o nome do cadastro, a do Pedro não muda, e a tela mostra o que o envio usa", { skip: !PGlite }, async () => {
+  const db = await montar(); await db.exec(ler(`migrations/${NOME}`));
+  const cx = async () => (await db.query("select split_part(endereco,'@',1) c, nome_exibicao n, assinatura a from prospeccao_caixas order by 1")).rows;
+  const certo = [{ c: "comercial", n: "Fulano Souza | RBR Cargo", a: "Fulano Souza | RBR Cargo" }, { c: "operacional", n: "Beltrano | RBR Cargo", a: "Beltrano | RBR Cargo" }, { c: "pedro", n: "Pedro | RBR Cargo", a: "Pedro | RBR Cargo" }];
+  assert.deepEqual(await cx(), certo);
+  const ass = async (n: number) => (await db.query(`select comercial_assinatura('${id(n)}') s`)).rows[0].s;
+  assert.equal(await ass(3), "Beltrano | RBR Cargo\noperacional@rbrcargo.com.br\nwww.rbrcargo.com.br"); assert.equal(await ass(4), null);
+  await db.exec(`select set_config('t.uid','${login(3)}',false)`);
+  assert.equal((await db.query("select comercial_perfil_ler()->>'email' e")).rows[0].e, "operacional@rbrcargo.com.br");
+  await db.exec(`insert into comercial_perfil values ('${id(3)}','Beltrano','Operação',null,'(11) 90000-0000',null,null)`);
+  assert.equal(await ass(3), "Beltrano\nOperação | RBR Cargo\nWhatsApp (11) 90000-0000\nwww.rbrcargo.com.br");
+  await db.exec(ler(`rollback/rollback-${NOME}`)); assert.deepEqual(await cx(), certo); assert.equal(await ass(2), null);
+  const db2 = await montar(); await db2.exec(`update pessoas set nome = 'Só' where id = '${id(2)}'`);
+  await assert.rejects(db2.exec(ler(`migrations/${NOME}`)), /duas palavras/);
 });
 
 test("ação chaves-equipe: só mexe nas chaves das pessoas, na ordem certa, e a tela mostra o estado certo", { skip: !PGlite }, async () => {

@@ -10,7 +10,7 @@ import {
 } from "../_shared/prospeccaoEdge.ts";
 import {
   cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  modoTesteDaResposta, partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  assinarPelaCaixa, modoTesteDaResposta, partesSP, preencherModelo, proximoToque, respostaDePessoa, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
@@ -205,7 +205,7 @@ async function enviarManuais(f: Flags, caixas: CaixaRow[], comCred: Set<string>,
     if (!smtp) { await admin.from("prospeccao_emails").update({ message_id: null }).eq("id", em.id); continue; }
     const cab = cabecalhosCaixa({ messageId, emResposta: em.in_reply_to ? { messageId: em.in_reply_to, referencias: em.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para, cc, assunto: em.assunto, texto: `${em.corpo_texto ?? ""}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, teste);
+      await enviarEmail(smtp, { para, cc, assunto: em.assunto, texto: `${respostaDePessoa(em) ? em.corpo_texto ?? "" : assinarPelaCaixa(em.corpo_texto ?? "", caixa.assinatura)}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, teste);
       await admin.from("prospeccao_emails").update({ status_envio: "enviado", recebido_em: agora.toISOString(), erro: null }).eq("id", em.id);
       await admin.from("prospeccao_conversas").update({ status: "aguardando_cliente", atualizado_em: agora.toISOString() }).eq("id", em.conversa_id);
       await admin.from("prospeccao_caixas").update({ proximo_envio_apos: new Date(agora.getTime() + intervaloDaCaixaSeg(caixa, 0) * 1000).toISOString(), recuo_nivel: proximoNivelRecuo(caixa.recuo_nivel, "envio_ok") }).eq("id", caixa.id);
