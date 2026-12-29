@@ -9,8 +9,9 @@ type Db = { exec(sql: string): Promise<unknown>; query(sql: string): Promise<{ r
 let PGlite: (new () => Db) | null = null;
 try { PGlite = (await import("@electric-sql/pglite" as string)).PGlite; } catch { PGlite = null; }
 const mig = readFileSync(new URL("../../migrations/20261229-1100-robo-fila-da-base.sql", import.meta.url), "utf8");
+const mig2 = readFileSync(new URL("../../migrations/20261230-0900-robo-fila-dominio-so-entre-fortes.sql", import.meta.url), "utf8");
 
-test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e so como qualificado", { skip: !PGlite }, async () => {
+async function montar(migFila: string): Promise<Db> {
   const db = new PGlite!();
   await db.exec(`
     create schema auth; create function auth.role() returns text language sql as $$ select 'service_role'::text $$;
@@ -25,8 +26,13 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
     create table public.prospeccao_bloqueio (id serial, tipo text, valor text);
     create table public.clientes (id serial, cnpj text, deleted_at timestamptz);
     ${mig.slice(mig.indexOf("create or replace function"), mig.indexOf("revoke all on function public.prospeccao_dominio_publico"))}
-    ${mig.slice(mig.indexOf("create or replace function public.prospeccao_robo_fila_base"), mig.indexOf("revoke all on function public.prospeccao_robo_fila_base"))}
+    ${migFila.slice(migFila.indexOf("create or replace function public.prospeccao_robo_fila_base"), migFila.indexOf("revoke all on function public.prospeccao_robo_fila_base"))}
   `);
+  return db;
+}
+
+test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e so como qualificado", { skip: !PGlite }, async () => {
+  const db = await montar(mig);
   const base = (cnpj: string, nota: number, email: string, extra = "") => db.exec(
     `insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, veiculo_provavel, email_receita, email_contador, site_encontrado, site_confianca, site_cita_empresa, site_no_ar) values ('${cnpj}','Empresa ${cnpj}','metalurgia',${nota},'${nota >= 70 ? "A" : "B"}','${email}',true,'valido','graneleiro/aberta','contador@x.com',false, '${email.split("@")[1]}', 'confirmado_site', true, true) ${extra}`);
   await base("00000000000001", 60, "contato@baixa.com.br");
@@ -59,4 +65,17 @@ test("fila do robo: maior nota primeiro, filtros, um por dominio, sem duplicar e
   const de_novo = (await db.query(`select public.prospeccao_robo_fila_base(10, false) r`)).rows[0].r as { entraram: number };
   assert.equal(de_novo.entraram, 0);
   assert.equal((await db.query(`select count(*)::int n from public.prospeccao_empresas`)).rows[0].n, 4);
+});
+
+test("fila do robo (correcao 30/12): empresa SEM prova no mesmo dominio nao toma a vaga de quem TEM prova", { skip: !PGlite }, async () => {
+  const mk = async (m: string) => {
+    const db = await montar(m);
+    const ins = (cnpj: string, nota: number, email: string, site: string, conf: string) => db.exec(
+      `insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, site_encontrado, site_confianca, site_cita_empresa, site_no_ar) values ('${cnpj}','R','atacadistas',${nota},'A','${email}',true,'valido','${site}','${conf}',true,true)`);
+    await ins("00000000000021", 90, "a@dupla.com.br", "outro.com.br", "confirmado_site");   // nota maior, mas o site e de outra firma: sem prova
+    await ins("00000000000022", 80, "b@dupla.com.br", "dupla.com.br", "confirmado_site");   // mesmo dominio, COM prova
+    return ((await db.query(`select public.prospeccao_robo_fila_base(10, true) r`)).rows[0].r as { entrariam: number }).entrariam;
+  };
+  assert.equal(await mk(mig), 0);   // antes: a sem prova tomava a vaga e a com prova saia
+  assert.equal(await mk(mig2), 1);  // agora: entra a com prova
 });
