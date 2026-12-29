@@ -19,6 +19,8 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
   const [teto, setTeto] = useState<number | null>(null)
   // C09: vários destinatários no mesmo caminhão (multi-CT-e) está adiado; só avisa.
   const [destinatarios, setDestinatarios] = useState(0)
+  // Dados do cadastro do motorista e do veículo que o fiscal não confere, mas faltam na hora de pagar e emitir (só aviso).
+  const [cadastro, setCadastro] = useState<Item[]>([])
 
   useEffect(() => {
     let vivo = true
@@ -42,6 +44,27 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
   }, [operacaoId])
 
   useEffect(() => {
+    let vivo = true
+    void (async () => {
+      const { data: op } = await supabase.from('operacoes').select('pessoa_alocada_id, veiculo_id, cavalo_veiculo_id').eq('id', operacaoId).maybeSingle()
+      if (!vivo || !op?.pessoa_alocada_id) return setCadastro([])
+      const [{ data: p }, { data: v }] = await Promise.all([
+        supabase.from('pessoas').select('pix, celular').eq('id', op.pessoa_alocada_id).maybeSingle(),
+        supabase.from('veiculos').select('crlv_foto_url').eq('id', (op.cavalo_veiculo_id ?? op.veiculo_id) as string).maybeSingle(),
+      ])
+      if (!vivo) return
+      const falta: Item[] = []
+      if (!p?.pix) falta.push({ doc: 'Motorista', item: 'cadastro_pix', ok: false, motivo: 'sem chave Pix no cadastro (o pagamento ao motorista precisa dela)', tipo: 'aviso' })
+      if (!p?.celular) falta.push({ doc: 'Motorista', item: 'cadastro_celular', ok: false, motivo: 'sem celular no cadastro (o link da viagem não chega)', tipo: 'aviso' })
+      if (op.veiculo_id && !v?.crlv_foto_url) falta.push({ doc: 'Veículo', item: 'cadastro_crlv', ok: false, motivo: 'sem foto do CRLV no cadastro', tipo: 'aviso' })
+      setCadastro(falta)
+    })()
+    return () => {
+      vivo = false
+    }
+  }, [operacaoId])
+
+  useEffect(() => {
     const hoje = new Date().toISOString().slice(0, 10)
     supabase
       .from('apolices_seguro')
@@ -58,7 +81,7 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
   const apolice: SituacaoApolice | null = nfes && teto ? situacaoApolice(Number(nfes.valor_total), 0, teto) : null
   const doc = tipo === 'cte' ? 'CT-e' : tipo === 'mdfe' ? 'MDF-e' : null
   const relevantes = tipo === 'todos' ? itens : itens.filter((i) => i.doc === 'Geral' || (doc && i.doc === doc) || (tipo === 'mdfe' && i.doc === 'Risco'))
-  const faltam = relevantes.filter((i) => !i.ok)
+  const faltam = [...relevantes.filter((i) => !i.ok), ...(tipo === 'nfse' ? [] : cadastro)]
   const bloqueiam = faltam.filter((i) => i.tipo !== 'aviso')
 
   return (
@@ -67,7 +90,7 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
           ? `Pré-voo: ${bloqueiam.length} pendência(s) antes de emitir`
           : faltam.length
             ? `Pré-voo: ${faltam.length} aviso(s) — não impedem a emissão`
-            : '✓ Pré-voo fiscal ok: nada impede a emissão. Pix, tara e documentos do motorista são conferidos no cadastro dele.'}</div>
+            : '✓ Pré-voo fiscal ok: nada impede a emissão. Cadastro do motorista e do veículo (Pix, celular, CRLV) sem pendência.'}</div>
       {nfes && tipo !== 'nfse' && <div className="mb-1 tabular-nums">{resumoNfes(Number(nfes.quantidade), Number(nfes.valor_total))}</div>}
       {destinatarios > 1 && tipo !== 'nfse' && (
         <div className="mb-1 font-bold" style={{ color: '#8A5A00' }}>
