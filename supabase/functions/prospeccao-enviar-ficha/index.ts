@@ -5,6 +5,7 @@
 // Modo teste (PROSPECCAO_MODO_TESTE): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
 //   ficha: { cnpj, para, assunto, corpo, anexos? } -> { ok, teste?, de?, erro? }
 //   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo, anexos? } (RPC comercial_caixa_email_preparar; mesmas travas)
+import { loginDeTeste, MSG_LOGIN_DE_TESTE } from "../_shared/recusaTeste.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, enviarEmail, lerCaixas, lerFlags, logar, smtpDaCaixa } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, acaoParaErroSmtp } from "../_shared/prospeccaoCaixa.ts";
@@ -23,6 +24,7 @@ Deno.serve(async (req) => {
   const cnpj = String(b.cnpj ?? "");
 
   try {
+    if (await loginDeTeste(usuario)) return resp({ ok: false, erro: MSG_LOGIN_DE_TESTE });
     // sem senha cadastrada nem chega a reservar o envio
     const { data: estado, error: eEst } = await usuario.rpc("prospeccao_trab_envio_estado");
     if (eEst) return resp({ ok: false, erro: "Sem permissão para enviar." });

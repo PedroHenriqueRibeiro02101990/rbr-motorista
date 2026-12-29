@@ -1,6 +1,6 @@
 -- Login 'testador' (Muse): grava SÓ registro de TESTE, nunca emite, envia nem paga. Passo 2 de 2 (o passo 1 criou o papel).
 -- Regras, todas no banco (valem para qualquer caminho de gravação feito com o login dele):
---  1) só grava nas tabelas de tabelas_testador() (sem tabelas fiscais, de pagamento, fatura ou baixa) e só em linha de TESTE;
+--  1) só grava nas tabelas de tabelas_testador() (sem tabelas fiscais, de pagamento, fatura, baixa nem declaração de carga, que é imutável por lei) e só em linha de TESTE;
 --  2) tudo que ele cria nasce eh_teste = true e criado_pelo_testador = true (a marca que a limpeza usa);
 --  3) emitir, enviar e pagar continuam exigindo gestor_rbr nas Edge Functions: NADA em supabase/functions muda;
 --  4) testador_limpeza_apagar() apaga só o que tem a marca, mostra a contagem antes e para se achar registro real pendurado.
@@ -27,7 +27,7 @@ alter table public.pessoas add constraint pj_tem_cnpj check (tipo_pessoa_doc <> 
 -- (documento fiscal), faturas, baixas_financeiras, pagamentos_motorista (dinheiro), notificacoes. Gravação induzida por gatilho (profundidade > 1) não entra na conta.
 create or replace function public.tabelas_testador() returns text[] language sql immutable as $$
   select array['clientes','clientes_locais_entrega','cotacoes','cotacao_custos_adicionais','cotacao_destinos','pre_cotacoes','pre_cotacao_itens',
-    'propostas_publicas','oportunidades','declaracoes_carga','operacoes','operacao_alteracoes','operacao_nfes','operacao_reboques','operacao_fornecedores',
+    'propostas_publicas','oportunidades','operacoes','operacao_alteracoes','operacao_nfes','operacao_reboques','operacao_fornecedores',
     'operacao_checklist_fotos','condicoes_pagamento_operacao','ordens_coleta','links_motorista','links_motorista_eventos','pessoas','veiculos',
     'documentos_pessoais_imagens','contatos_motoristas','lancamentos_financeiros','documentos_financeiros','lancamento_documentos','trilha_auditoria','pedagio_historico',
     'avisos_carga_motorista','incidentes_carga','auditoria_log','cadastro_auditoria']::text[];
@@ -188,6 +188,8 @@ begin
     get diagnostics v_n = row_count; if v_n > 0 then insert into apagados_tmp values ('giro_aportes', 'operacao_id', v_n); end if;
 
     if p_confirmar and p_reajustar_numeracao then
+      -- trava inserção de cotação enquanto ajusta: ninguém pega número no meio (sem risco de repetir).
+      lock table public.cotacoes in share row exclusive mode;
       select max(numero_servico) into v_max from public.cotacoes;
       if v_max is null then perform setval('public.cotacoes_numero_servico_seq', 1, false); else perform setval('public.cotacoes_numero_servico_seq', v_max, true); end if;
     end if;
