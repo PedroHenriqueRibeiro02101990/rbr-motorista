@@ -376,20 +376,32 @@ test("envio real so com a leitura de respostas ligada e recente", () => {
   assert.equal(leituraEmDia(true, "2026-12-30T12:50:00Z", agora), null);
 });
 
-test("textos propostos de toque 1 a 4 passam no validador com o nome da pedro@ e o WhatsApp oficial da RBR, com rodape automatico", () => {
+import { saudacaoDoHorario, blocoAssinatura } from "./prospeccaoRegras.ts";
+test("saudacao pelo horario de Sao Paulo: bom dia ate 11h59, boa tarde depois", () => {
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T10:00:00Z")), "bom dia");   // 07h SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T14:59:00Z")), "bom dia");   // 11h59 SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T15:00:00Z")), "boa tarde"); // 12h SP
+  assert.equal(saudacaoDoHorario(new Date("2026-12-30T20:30:00Z")), "boa tarde"); // 17h30 SP
+});
+test("textos fechados dos toques 1 a 4: saudacao + assinatura em 3 linhas, passam no validador, toque 1 sai como o Pedro aprovou", () => {
   const c = { ...camposDaAssinatura("Pedro | RBR Cargo"), whatsapp: "(11) 95397-7966" };
+  const T1 = "Olá, {saudacao}! Tudo bem?\n\n{apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nHoje vocês trabalham com transportadoras parceiras nas entregas? Se não for com você, pode me indicar quem cuida dessa parte?\n\n{assinatura}";
   const modelos = [
-    "{nome}, {apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nVocês despacham carga rodoviária? Se não for com você, me indica quem cuida da logística?\n\n{assinante} | WhatsApp {whatsapp}",
-    "{nome}, vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.\n\n{assinante}",
-    "{nome}, se aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.\n\n{assinante}",
-    "{nome}, vou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.\n\n{assinante}",
+    T1,
+    "Olá, {saudacao}!\n\nVocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.\n\n{assinatura}",
+    "Olá, {saudacao}!\n\nSe aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.\n\n{assinatura}",
+    "Olá, {saudacao}!\n\nVou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.\n\n{assinatura}",
   ];
+  const valores: Record<string, string> = { ...c, saudacao: "bom dia", assinatura: blocoAssinatura(c.assinante, c.whatsapp) };
+  const preencher = (m: string) => garantirRodape(preencherNome(m, "")).replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) => (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? valores[k].charAt(0).toUpperCase() + valores[k].slice(1) : valores[k]));
   for (const m of modelos) {
-    const final = garantirRodape(preencherNome(m, "Maria")).replace(/\{(whatsapp|assinante|apresentacao)\}/g, (_x, k: keyof typeof c) => c[k]);
+    const final = preencher(m);
     const r = validarTextoSaida(final, { exigeRodape: true, permiteWhatsappRbr: true });
     assert.equal(r.ok, true, r.motivos.join("; "));
+    assert.doesNotMatch(final, /\{|,\s*\n|^,/);
   }
-  assert.doesNotMatch(preencherNome(modelos[1], ""), /\{nome\}|^,/);
+  assert.equal(preencher(T1), 'Olá, bom dia! Tudo bem?\n\nSou o Pedro, da RBR Cargo. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.\n\nHoje vocês trabalham com transportadoras parceiras nas entregas? Se não for com você, pode me indicar quem cuida dessa parte?\n\nPedro\nRBR Cargo\nWhatsApp (11) 95397-7966\n\nSe preferir não receber mais mensagens, responda "sair".');
+  assert.equal(blocoAssinatura("RBR Cargo", "(11) 95397-7966"), "RBR Cargo\nWhatsApp (11) 95397-7966");
 });
 
 import { chamadaAutorizada } from "./prospeccaoRegras.ts";

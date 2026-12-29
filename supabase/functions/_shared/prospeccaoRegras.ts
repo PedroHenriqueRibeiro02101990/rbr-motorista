@@ -271,7 +271,17 @@ export function decidirClassificacao(regra: Classe, ia: { classe: Classe; confia
 }
 
 // ---- modelos editaveis ---------------------------------------------------------------------------------
-export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo", "whatsapp", "assinante", "apresentacao"] as const;
+export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo", "whatsapp", "assinante", "apresentacao", "saudacao", "assinatura"] as const;
+
+/** Saudacao do horario de Sao Paulo no momento do ENVIO: "bom dia" ate 11h59, "boa tarde" depois (a janela de envio vai ate 18h). */
+export function saudacaoDoHorario(agora: Date): string {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(agora));
+  return h < 12 ? "bom dia" : "boa tarde";
+}
+/** Assinatura em linhas: Pedro / RBR Cargo / WhatsApp (11) 95397-7966. Quando quem assina e a propria "RBR Cargo", nao repete a linha. */
+export function blocoAssinatura(assinante: string, whatsapp: string): string {
+  return [assinante, ...(assinante === "RBR Cargo" ? [] : ["RBR Cargo"]), `WhatsApp ${whatsapp}`].join("\n");
+}
 export function validarModelo(assunto: string, corpo: string): string | null {
   for (const txt of [assunto, corpo]) {
     if (/<\/?[a-z][\s\S]*?>/i.test(txt)) return "O texto nao pode conter HTML.";

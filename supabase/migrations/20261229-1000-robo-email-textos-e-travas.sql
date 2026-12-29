@@ -9,33 +9,34 @@ insert into public.parametros_sistema (chave, valor, descricao) values
   ('PROSPECCAO_ROBO_CAIXA', '"pedro@rbrcargo.com.br"'::jsonb, 'Prospecção: endereço da única caixa que o robô usa para envio frio (as outras só leem e respondem).')
 on conflict (chave) do nothing;
 
--- 2) Textos. {nome} é preenchido na criação; {apresentacao}, {assinante} e {whatsapp} no envio, conforme a assinatura da caixa (pedro@ = nome Pedro; o WhatsApp do robô é sempre o oficial da RBR, (11) 95397-7966). O rodapé "responda sair" é acrescentado sozinho.
+-- 2) Textos. {saudacao} (bom dia até 11h59, boa tarde depois, hora de São Paulo no momento do envio), {apresentacao}, {assinatura} (Pedro / RBR Cargo / WhatsApp) e {whatsapp} são preenchidos no envio, conforme a assinatura da caixa (pedro@ = nome Pedro; o WhatsApp do robô é sempre o oficial da RBR, (11) 95397-7966). O rodapé "responda sair" é acrescentado sozinho.
 update public.prospeccao_modelos set ativo = true, assunto = 'frete saindo de São Paulo', corpo =
-'{nome}, {apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.
+'Olá, {saudacao}! Tudo bem?
 
-Vocês despacham carga rodoviária? Se não for com você, me indica quem cuida da logística?
+{apresentacao}. Fazemos frete saindo de São Paulo para qualquer região, com motoristas parceiros credenciados e homologados e pesquisa de risco e seguro em todas as viagens.
 
-{assinante} | WhatsApp {whatsapp}' where tipo = 'toque1';
+Hoje vocês trabalham com transportadoras parceiras nas entregas? Se não for com você, pode me indicar quem cuida dessa parte?
+
+{assinatura}' where tipo = 'toque1';
 update public.prospeccao_modelos set ativo = true, corpo =
-'{nome}, vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.
+'Olá, {saudacao}!
 
-{assinante}' where tipo = 'toque2';
+Vocês cotam frete com mais de uma transportadora? Se sim, posso entrar na lista de cotação de vocês. É só me passar o contato de quem cota.
+
+{assinatura}' where tipo = 'toque2';
 update public.prospeccao_modelos set ativo = true, corpo =
-'{nome}, se aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.
+'Olá, {saudacao}!
 
-{assinante}' where tipo = 'toque3';
+Se aparecer carga urgente, é só avisar: depois de aprovada a proposta a coleta é ágil e o motorista já vem homologado. Responde aqui ou chama no {whatsapp}.
+
+{assinatura}' where tipo = 'toque3';
 update public.prospeccao_modelos set ativo = true, corpo =
-'{nome}, vou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.
+'Olá, {saudacao}!
 
-{assinante}' where tipo = 'toque4';
-update public.prospeccao_modelos set ativo = true, assunto = 'Re: cotação', corpo =
-'{nome}, obrigado pelo retorno. Para montar a cotação me passa origem, destino, tipo de carga, peso e o veículo que costumam usar. Assim que eu tiver, te respondo por aqui.
+Vou parar por aqui. Fica nosso contato: {whatsapp}. Quando aparecer carga e quiserem comparar valor, é só chamar.
 
-Pedro' where tipo = 'resp_cotacao';
-update public.prospeccao_modelos set ativo = true, assunto = 'Re: sua solicitação', corpo =
-'{nome}, obrigado por avisar. Esse tipo de carga a RBR não transporta hoje e prefiro não prometer o que não fazemos. Se aparecer carga de alimentos, bebidas, plásticos, metalúrgicos ou máquinas, é só chamar.
-
-Pedro' where tipo = 'resp_recusa_carga';
+{assinatura}' where tipo = 'toque4';
+-- resp_cotacao e resp_recusa_carga: ficam como estão, DESLIGADAS e sem texto novo (o Pedro aprovou so os 4 toques em 29/12).
 -- demais respostas prontas (sair, agora não, indicação, recebimento, região, seguro, veículos): ativadas como estão. resp_preco FICA desligada (preço o robô nunca responde).
 update public.prospeccao_modelos set ativo = true where tipo in ('resp_sair','resp_agora_nao','resp_indicacao','resp_recebimento','resp_regiao','resp_seguro','resp_veiculos');
 

@@ -9,8 +9,8 @@ import {
   pararAutomaticamente, registrarSaida, smtpDaCaixa, smtpParaAlertas, somarDia, type CaixaRow, type Flags,
 } from "../_shared/prospeccaoEdge.ts";
 import {
-  cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  blocoAssinatura, cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
+  partesSP, preencherModelo, proximoToque, saudacaoDoHorario, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
@@ -332,8 +332,10 @@ Deno.serve(async (req) => {
 
       // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
       // no robo de prospeccao o WhatsApp e sempre o oficial da RBR (decisao 29/12); nome e apresentacao seguem a assinatura da caixa
-      const campos = { ...camposDaAssinatura(caixa.assinatura), whatsapp: WHATSAPP_RBR };
-      const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao)\}/g, (_x, k: keyof typeof campos, pos: number) => (pos === 0 ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
+      const base = { ...camposDaAssinatura(caixa.assinatura), whatsapp: WHATSAPP_RBR };
+      const campos: Record<string, string> = { ...base, saudacao: saudacaoDoHorario(agora), assinatura: blocoAssinatura(base.assinante, base.whatsapp) };
+      // maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro..."); a saudacao ("Ola, bom dia!") fica minuscula
+      const preencherCampos = (txt: string) => txt.replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) => (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
       m.assunto = preencherCampos(m.assunto); m.corpo = preencherCampos(m.corpo);
       const valFinal = validarTextoSaida(`${m.assunto}\n${m.corpo}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [c.email] });
       if (!valFinal.ok) {
