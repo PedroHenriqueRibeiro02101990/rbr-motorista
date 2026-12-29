@@ -27,7 +27,9 @@ export const json = (c: unknown, status = 200) => new Response(JSON.stringify(c)
 
 // ---- configuracao --------------------------------------------------------------------------------------
 export interface Flags {
-  envio: boolean; leitura: boolean; aprovacaoObrigatoria: boolean; respostaAutomatica: boolean; modoTeste: boolean; limiteDiario: number | null;
+  envio: boolean; leitura: boolean; aprovacaoObrigatoria: boolean; respostaAutomatica: boolean; modoTeste: boolean;
+  /** Modo teste do que uma PESSOA envia (ficha, Conversas, resposta escrita na tela). Independente do modo teste do robo. */
+  modoTestePessoa: boolean; limiteDiario: number | null;
 }
 export async function lerFlags(): Promise<Flags> {
   const { data } = await admin.from("parametros_sistema").select("chave, valor").like("chave", "PROSPECCAO\\_%");
@@ -37,7 +39,9 @@ export async function lerFlags(): Promise<Flags> {
   return {
     envio: sim("PROSPECCAO_ENVIO_LIBERADO", false), leitura: sim("PROSPECCAO_LEITURA_LIBERADA", false),
     aprovacaoObrigatoria: sim("PROSPECCAO_APROVACAO_OBRIGATORIA", true), respostaAutomatica: sim("PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA", false),
-    modoTeste: sim("PROSPECCAO_MODO_TESTE", true), limiteDiario: lim == null ? null : Number(lim),
+    modoTeste: sim("PROSPECCAO_MODO_TESTE", true),
+    modoTestePessoa: m.get("PROSPECCAO_MODO_TESTE_PESSOA") !== "nao", // sem a chave ou com valor estranho = teste
+    limiteDiario: lim == null ? null : Number(lim),
   };
 }
 export async function segredo(nome: string): Promise<string | null> {

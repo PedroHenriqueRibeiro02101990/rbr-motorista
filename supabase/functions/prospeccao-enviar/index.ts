@@ -10,7 +10,7 @@ import {
 } from "../_shared/prospeccaoEdge.ts";
 import {
   cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  modoTesteDaResposta, partesSP, preencherModelo, proximoToque, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
@@ -21,7 +21,7 @@ import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdg
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
 type Emp = { id: string; cnpj: string; razao_social: string; nome_fantasia: string | null; classe: "A" | "B" | "C"; segmento: string; cidade: string | null; site: string | null; status: string; repouso_ate: string | null; veiculo_provavel: string | null };
 type Con = { id: string; empresa_id: string; nome: string | null; email: string; tipo_email: "generico" | "pessoal"; validacao_status: string };
-type EmailSaidaRow = { id: string; conversa_id: string; caixa_id: string; para: string; cc: string | null; assunto: string; corpo_texto: string | null; in_reply_to: string | null; referencias: string | null; motivo_ia: string | null };
+type EmailSaidaRow = { id: string; conversa_id: string; caixa_id: string; para: string; cc: string | null; assunto: string; corpo_texto: string | null; in_reply_to: string | null; referencias: string | null; motivo_ia: string | null; aprovado_por: string | null };
 
 const SEG_LEGIVEL: Record<string, string> = { alimentos: "alimentos", bebidas: "bebidas", plasticos: "plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
 const SEG_FRASE: Record<string, string> = { alimentos: "distribuição de alimentos", bebidas: "distribuição de bebidas", plasticos: "produtos plásticos", metalurgia: "produtos metalúrgicos", maquinas: "máquinas e equipamentos" };
@@ -183,13 +183,14 @@ async function efeitoNaCaixa(caixa: CaixaRow, acao: ReturnType<typeof acaoParaEr
 /** Respostas escritas na Caixa de entrada e APROVADAS por uma pessoa (status_envio = aprovado). Mesmas travas do robo: chave de envio, bloqueio, modo teste, caixa sem parada. */
 async function enviarManuais(f: Flags, caixas: CaixaRow[], comCred: Set<string>, bloqueios: { tipo: string; valor: string }[], agora: Date, soConfirmacoes = false) {
   // Com a chave geral desligada so a confirmacao de descadastro sai (ela sempre sai); alertas internos nao passam por aqui.
-  let q = admin.from("prospeccao_emails").select("id, conversa_id, caixa_id, para, cc, assunto, corpo_texto, in_reply_to, referencias, motivo_ia").eq("direcao", "saida").eq("status_envio", "aprovado").is("message_id", null).order("criado_em").limit(3);
+  let q = admin.from("prospeccao_emails").select("id, conversa_id, caixa_id, para, cc, assunto, corpo_texto, in_reply_to, referencias, motivo_ia, aprovado_por").eq("direcao", "saida").eq("status_envio", "aprovado").is("message_id", null).order("criado_em").limit(3);
   if (soConfirmacoes) q = q.eq("motivo_ia", "confirmacao_descadastro");
   const { data } = await q;
   for (const em of (data ?? []) as EmailSaidaRow[]) {
     const caixa = caixas.find((c) => c.id === em.caixa_id);
     if (!caixa || !caixa.ativa || caixa.parada_motivo || !comCred.has(caixa.id)) continue; // continua aprovado, espera a caixa ficar pronta
     if (caixa.proximo_envio_apos && agora < new Date(caixa.proximo_envio_apos)) continue;
+    const teste = modoTesteDaResposta(em, f); // resposta escrita por pessoa segue a chave das pessoas; a do robo (e a confirmacao de descadastro) segue a do robo
     const para = enderecos(em.para), cc = enderecos(em.cc);
     if (para.length === 0) { await admin.from("prospeccao_emails").update({ status_envio: "falhou", erro: "sem destinatario valido" }).eq("id", em.id); continue; }
     if (em.motivo_ia !== "confirmacao_descadastro" && [...para, ...cc].some((p) => emailBloqueado(p, bloqueios))) {
@@ -204,19 +205,19 @@ async function enviarManuais(f: Flags, caixas: CaixaRow[], comCred: Set<string>,
     if (!smtp) { await admin.from("prospeccao_emails").update({ message_id: null }).eq("id", em.id); continue; }
     const cab = cabecalhosCaixa({ messageId, emResposta: em.in_reply_to ? { messageId: em.in_reply_to, referencias: em.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para, cc, assunto: em.assunto, texto: `${em.corpo_texto ?? ""}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
+      await enviarEmail(smtp, { para, cc, assunto: em.assunto, texto: `${em.corpo_texto ?? ""}\n\n--\n${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, teste);
       await admin.from("prospeccao_emails").update({ status_envio: "enviado", recebido_em: agora.toISOString(), erro: null }).eq("id", em.id);
       await admin.from("prospeccao_conversas").update({ status: "aguardando_cliente", atualizado_em: agora.toISOString() }).eq("id", em.conversa_id);
       await admin.from("prospeccao_caixas").update({ proximo_envio_apos: new Date(agora.getTime() + intervaloDaCaixaSeg(caixa, 0) * 1000).toISOString(), recuo_nivel: proximoNivelRecuo(caixa.recuo_nivel, "envio_ok") }).eq("id", caixa.id);
-      await logar("enviar", f.modoTeste ? "resposta_manual_teste" : "resposta_manual_enviada", { caixa_id: caixa.id });
+      await logar("enviar", teste ? "resposta_manual_teste" : "resposta_manual_enviada", { caixa_id: caixa.id });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const codigo = (err as { responseCode?: number }).responseCode ?? null;
       const codigoErro = (err as { code?: string }).code ?? null;
       const certeza = certezaDeNaoEnviado(codigo, codigoErro);
       const acao = acaoParaErroSmtp(codigo, codigoErro, msg, erroDeDestinatario(codigo, msg));
-      await efeitoNaCaixa(caixa, acao, agora, caixas, f.modoTeste);
-      if (acao === "parada_geral") await pararAutomaticamente(`erro de SMTP de bloqueio/limite: ${msg.slice(0, 120)}`, await smtpParaAlertas(caixas, caixa.id), f.modoTeste);
+      await efeitoNaCaixa(caixa, acao, agora, caixas, teste);
+      if (acao === "parada_geral") await pararAutomaticamente(`erro de SMTP de bloqueio/limite: ${msg.slice(0, 120)}`, await smtpParaAlertas(caixas, caixa.id), teste);
       if (!certeza) { await admin.from("prospeccao_emails").update({ status_envio: "incerto", erro: `envio incerto: ${msg.slice(0, 250)}` }).eq("id", em.id); await logar("enviar", "resposta_manual_incerta", { caixa_id: caixa.id, erro: msg }); continue; }
       if (acao === "recuar" && caixa.recuo_nivel < 4) await admin.from("prospeccao_emails").update({ message_id: null, erro: msg.slice(0, 250) }).eq("id", em.id); // tenta de novo mais tarde
       else await admin.from("prospeccao_emails").update({ status_envio: "falhou", erro: msg.slice(0, 250) }).eq("id", em.id);
