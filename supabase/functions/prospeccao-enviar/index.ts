@@ -252,7 +252,7 @@ Deno.serve(async (req) => {
     // respostas aprovadas na tela saem primeiro (nao dependem do ritmo do envio frio)
     await enviarManuais(f, caixas, comCred, bloq, agora);
 
-    if (!dentroDaJanelaEnvio(agora, fer)) { await logarSemRepetir("enviar", "fora_da_janela"); return json({ ok: true, enviado: false, motivo: "fora da janela" }); }
+    if (!f.modoTeste && !dentroDaJanelaEnvio(agora, fer)) { await logarSemRepetir("enviar", "fora_da_janela"); return json({ ok: true, enviado: false, motivo: "fora da janela" }); }
 
     const jornada = (jornadaRaw ?? []) as PassoJornada[];
     const modelos = new Map<string, { assunto: string; corpo: string; ativo: boolean }>((modelosRaw ?? []).map((m: { tipo: string; assunto: string; corpo: string; ativo: boolean }) => [m.tipo, m]));
@@ -358,7 +358,8 @@ Deno.serve(async (req) => {
       }
       try {
         const r = await enviarEmail(smtp, { para: [c.email], assunto: cab.subject, texto: m.corpo, messageId: cab.messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: { ...cab.headers, ...cabCx.headers } }, f.modoTeste);
-        const espera = intervaloDaCaixaSeg(caixa, Math.random());
+        // modo teste (so para as nossas caixas): 1 a 2 minutos entre e-mails; o envio real mantem o intervalo de 8 a 25 minutos
+        const espera = f.modoTeste ? 60 + Math.floor(Math.random() * 60) : intervaloDaCaixaSeg(caixa, Math.random());
         const proximo = new Date(agora.getTime() + espera * 1000).toISOString();
         if (f.modoTeste) {
           await admin.from("prospeccao_mensagens").update({ teste_enviado_em: agora.toISOString() }).eq("id", m.id);

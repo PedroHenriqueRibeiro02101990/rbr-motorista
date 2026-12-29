@@ -82,8 +82,8 @@ test("reconferencia: caminho feliz e cada trava", () => {
     [{ empresaStatus: "quente" }, /respondeu/],
     [{ jaRespondeuOuDevolveu: true }, /respondeu/],
     [{ enviadosHoje: 10 }, /limite/],
-    [{ agora: sp("2026-11-16", "18:30") }, /janela/],
-    [{ agora: sp("2026-11-20", "10:00") }, /janela/],
+    [{ agora: sp("2026-11-16", "18:30"), modoTeste: false, contatoValidacao: "verificado" }, /janela/],
+    [{ agora: sp("2026-11-20", "10:00"), modoTeste: false, contatoValidacao: "verificado" }, /janela/],
     [{ proximoEnvioApos: sp("2026-11-16", "10:20") }, /intervalo/],
   ];
   for (const [patch, re] of casos) assert.match(motivoDeNaoEnviar({ ...base(), ...patch }) ?? "", re, JSON.stringify(patch));
@@ -413,4 +413,14 @@ test("robos de envio/leitura: so service_role ou segredo interno; a chave anon s
   assert.equal(chamadaAutorizada(`Bearer ${SERVICO}`, SERVICO, null, false), true); // service_role
   assert.equal(chamadaAutorizada(null, "", null, false), false);                    // sem chave configurada e sem nada
   assert.equal(chamadaAutorizada("Bearer ", "", null, false), false);
+});
+
+test("janela de horario: modo teste envia a qualquer hora; envio real continua so em dia util das 7h as 18h", () => {
+  const noite = new Date("2026-12-30T23:30:00Z"); // quarta 20h30 em Sao Paulo
+  const sabado = new Date("2027-01-02T15:00:00Z"); // sabado 12h
+  assert.equal(motivoDeNaoEnviar({ ...base(), agora: noite, modoTeste: true }), null);
+  assert.equal(motivoDeNaoEnviar({ ...base(), agora: sabado, modoTeste: true }), null);
+  assert.match(motivoDeNaoEnviar({ ...base(), agora: noite, modoTeste: false, contatoValidacao: "verificado" }) ?? "", /fora da janela/);
+  assert.match(motivoDeNaoEnviar({ ...base(), agora: sabado, modoTeste: false, contatoValidacao: "verificado" }) ?? "", /fora da janela/);
+  assert.equal(motivoDeNaoEnviar({ ...base(), agora: new Date("2026-12-30T15:00:00Z"), modoTeste: false, contatoValidacao: "verificado" }), null); // quarta 12h
 });
