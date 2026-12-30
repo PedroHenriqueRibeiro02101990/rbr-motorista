@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarDetalhe, type DetalheOperacao } from '../../lib/operacaoDetalhe'
 import { lerParametro } from '../../lib/financeiro'
-import { dadosDeDetalhe, interpretarRecusa, modoImpostosDe, type ModoImpostos, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import { dadosDeDetalhe, interpretarRecusa, configImpostosDe, type ConfigImpostos, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
 // Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
@@ -41,8 +41,8 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
   useEffect(() => {
     void supabase.auth.getUser().then(({ data }) => { const e = data.user?.email; if (e) setUsuario(e.split('@')[0]) })
   }, [])
-  const [modoImpostos, setModoImpostos] = useState<ModoImpostos | null>(null)
-  useEffect(() => { void lerParametro('repom_impostos').then((v) => setModoImpostos(modoImpostosDe(v)), () => setModoImpostos(null)) }, [])
+  const [modoImpostos, setModoImpostos] = useState<ConfigImpostos | null>(null)
+  useEffect(() => { void lerParametro('repom_impostos').then((v) => setModoImpostos(configImpostosDe(v)), () => setModoImpostos(null)) }, [])
   const [resolvido, setResolvido] = useState<ResolvidoRepom>(RESOLVIDO_VAZIO)
   const [ciot, setCiot] = useState<Estado>(INICIAL)
   const [vpo, setVpo] = useState<Estado>(INICIAL)
