@@ -3,6 +3,18 @@
 import { limparCampos, validarTextoSaida, type CamposExtraidos } from "./prospeccaoAgente.ts";
 
 export const MAX_TENTATIVAS_SUGESTAO = 3;
+
+/** Quem pode pegar o que (23/12/2026). agente_central (PC do Pedro) pega tudo. agente_muse (computador do Muse, provedores gratis de terceiros)
+ *  so pega PRIMEIRO CONTATO: o prompt leva so dado publico da empresa (base da Receita) e o ajuste do vendedor; nunca conversa, e-mail de cliente nem documento.
+ *  A trava fica aqui e na edge function, nao na instrucao do Muse. Papel desconhecido: nada. */
+export const TIPOS_POR_PAPEL: Record<string, readonly string[] | "todos"> = { agente_central: "todos", agente_muse: ["primeiro_contato"] };
+export const papelAceito = (papel: string): boolean => Object.hasOwn(TIPOS_POR_PAPEL, papel);
+export function tipoPermitido(papel: string | null | undefined, tipo: string): boolean {
+  const t = papel && papelAceito(papel) ? TIPOS_POR_PAPEL[papel] : undefined;
+  return t === "todos" || (Array.isArray(t) && t.includes(tipo));
+}
+/** Para o papel restrito, o contexto de conversa nunca entra no prompt (o pedido de primeiro contato pode ter carregado mensagens antigas). */
+export function mensagensParaPapel(papel: string, msgs: MsgContexto[]): MsgContexto[] { return papelAceito(papel) && TIPOS_POR_PAPEL[papel] === "todos" ? msgs : []; }
 /** 'lendo' ha mais tempo que isso = agente caiu no meio; o pedido volta para a fila. */
 export const SUGESTAO_EXPIRA_S = 180;
 const MAX_MENSAGENS = 8, MAX_MSG = 900, MAX_TEXTO = 1500;

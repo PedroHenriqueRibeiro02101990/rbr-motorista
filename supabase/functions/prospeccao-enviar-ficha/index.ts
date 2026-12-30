@@ -2,7 +2,7 @@
 // Botao "Enviar" da ficha da Prospeccao e da caixa de e-mail do Comercial: UM e-mail por clique de uma pessoa logada. Nao e o robo de envio (prospeccao-enviar) e nao o liga.
 // Quem decide se pode (papel, reserva da empresa, chave PROSPECCAO_ENVIO_FICHA_LIBERADO, nao contatar, limite do dia, repetido) e o banco,
 // na RPC prospeccao_trab_email_preparar, chamada com o login da pessoa. Ela tambem reserva o message_id ANTES do SMTP: nunca sai duas vezes.
-// Modo teste (PROSPECCAO_MODO_TESTE): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
+// Modo teste das pessoas (PROSPECCAO_MODO_TESTE_PESSOA, separado do modo teste do robo): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
 //   ficha: { cnpj, para, assunto, corpo, anexos? } -> { ok, teste?, de?, erro? }
 //   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo, anexos? } (RPC comercial_caixa_email_preparar; mesmas travas)
 import { createClient } from "jsr:@supabase/supabase-js@2";
@@ -56,7 +56,7 @@ Deno.serve(async (req) => {
     const f = await lerFlags();
     const cab = cabecalhosCaixa({ messageId, emResposta: p.em_resposta ? { messageId: p.em_resposta, referencias: p.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${assinatura}`, anexos, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTeste);
+      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${assinatura}`, anexos, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTestePessoa);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const codigo = (err as { responseCode?: number }).responseCode ?? null;
@@ -79,13 +79,13 @@ Deno.serve(async (req) => {
     if (eStatus) await logar("enviar", "ficha_status_nao_gravado", { caixa_id: caixa.id, erro: eStatus.message });
     await admin.from("prospeccao_conversas").update({ status: "aguardando_cliente", ultima_mensagem_em: new Date().toISOString(), atualizado_em: new Date().toISOString() }).eq("id", p.conversa_id);
     const cnpjToque = daCaixa ? p.cnpj : cnpj;
-    if (!f.modoTeste && cnpjToque) {
+    if (!f.modoTestePessoa && cnpjToque) {
       const { error: eToque } = await usuario.rpc("prospeccao_trab_registrar", { p_cnpj: cnpjToque, p_canal: "email", p_resultado: "enviado", p_anotacao: `${p.assunto}\n\n${p.corpo}`.slice(0, 1000), p_retornar_em: null });
       // pela caixa, a empresa pode estar com outra pessoa: o e-mail fica na conversa do mesmo jeito
       if (eToque && !daCaixa) await logar("enviar", "ficha_toque_nao_gravado", { caixa_id: caixa.id, erro: eToque.message });
     }
-    await logar("enviar", f.modoTeste ? "ficha_teste" : "ficha_enviado", { caixa_id: caixa.id });
-    return resp({ ok: true, teste: f.modoTeste, de: caixa.endereco });
+    await logar("enviar", f.modoTestePessoa ? "ficha_teste" : "ficha_enviado", { caixa_id: caixa.id });
+    return resp({ ok: true, teste: f.modoTestePessoa, de: caixa.endereco });
   } catch (e) {
     console.error(JSON.stringify({ fn: "prospeccao-enviar-ficha", erro: e instanceof Error ? e.message.slice(0, 200) : "erro" }));
     return resp({ ok: false, erro: "Não consegui enviar agora." });

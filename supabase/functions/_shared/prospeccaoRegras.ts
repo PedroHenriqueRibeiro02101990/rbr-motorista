@@ -127,7 +127,7 @@ export function motivoDeNaoEnviar(c: ContextoEnvio): string | null {
   if (c.empresaStatus === "repouso" && (!c.empresaRepousoAte || c.empresaRepousoAte > c.hojeYmd)) return "empresa em repouso";
   if (["respondeu", "quente"].includes(c.empresaStatus) || c.jaRespondeuOuDevolveu) return "contato ja respondeu ou devolveu";
   if (c.enviadosHoje >= c.limiteHoje) return "limite do dia atingido";
-  if (!dentroDaJanelaEnvio(c.agora, c.feriados)) return "fora da janela de envio";
+  if (!c.modoTeste && !dentroDaJanelaEnvio(c.agora, c.feriados)) return "fora da janela de envio"; // so o envio REAL respeita o horario comercial; o teste (so para as nossas caixas) vale a qualquer hora
   if (c.proximoEnvioApos && c.agora < c.proximoEnvioApos) return "aguardando intervalo entre envios";
   return null;
 }
@@ -271,7 +271,17 @@ export function decidirClassificacao(regra: Classe, ia: { classe: Classe; confia
 }
 
 // ---- modelos editaveis ---------------------------------------------------------------------------------
-export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo"] as const;
+export const VARIAVEIS_MODELO = ["segmento_legivel", "segmento_frase", "cidade", "nome", "empresa", "veiculo", "whatsapp", "assinante", "apresentacao", "saudacao", "assinatura"] as const;
+
+/** Saudacao do horario de Sao Paulo no momento do ENVIO: "bom dia" ate 11h59, "boa tarde" depois (a janela de envio vai ate 18h). */
+export function saudacaoDoHorario(agora: Date): string {
+  const h = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "America/Sao_Paulo", hour: "2-digit", hourCycle: "h23" }).format(agora));
+  return h < 12 ? "bom dia" : "boa tarde";
+}
+/** Assinatura em linhas: Pedro / RBR Cargo / WhatsApp (11) 95397-7966. Quando quem assina e a propria "RBR Cargo", nao repete a linha. */
+export function blocoAssinatura(assinante: string, whatsapp: string): string {
+  return [assinante, ...(assinante === "RBR Cargo" ? [] : ["RBR Cargo"]), `WhatsApp ${whatsapp}`].join("\n");
+}
 export function validarModelo(assunto: string, corpo: string): string | null {
   for (const txt of [assunto, corpo]) {
     if (/<\/?[a-z][\s\S]*?>/i.test(txt)) return "O texto nao pode conter HTML.";
@@ -318,4 +328,36 @@ export function statusPorMx(r: ResultadoMx): "mx_ok" | "invalido" | null {
   if (r.ok) return r.registros > 0 ? "mx_ok" : "invalido";
   if (r.nome === "NotFound" || /\b(nxdomain|nodata|enotfound|enodata|no (such )?(domain|records?)|not ?found)\b/i.test(r.mensagem)) return "invalido";
   return null;
+}
+
+// ---- leitura de respostas em dia (trava do envio real) ---------------------------------------------------
+export const LEITURA_MAXIMA_ATRASO_MIN = 30;
+/** Fora do modo teste o robo so envia com a leitura ligada e recente: sem ela nao ve "sair", devolucao nem reclamacao. Devolve o motivo de recusa ou null. */
+export function leituraEmDia(leituraLiberada: boolean, ultimaLeituraEm: string | null, agora: Date): string | null {
+  if (!leituraLiberada) return "leitura de respostas desligada (PROSPECCAO_LEITURA_LIBERADA): sem ela o robo nao enxerga sair, devolucao nem reclamacao";
+  if (!ultimaLeituraEm) return "a leitura de respostas ainda nao rodou nesta caixa";
+  const min = (agora.getTime() - new Date(ultimaLeituraEm).getTime()) / 60_000;
+  return !(min >= 0) || min > LEITURA_MAXIMA_ATRASO_MIN ? `a leitura de respostas esta atrasada (${Math.round(min)} min)` : null;
+}
+
+// ---- quem pode chamar os robos (envio/leitura) ---------------------------------------------------------
+/** Autoriza so a chave service_role OU o segredo interno do agendador (x-sync-secret, ja validado no banco). A chave anon (publica) sozinha NUNCA basta. */
+export function chamadaAutorizada(authorization: string | null, chaveServico: string, segredoRecebido: string | null, segredoValido: boolean): boolean {
+  if (chaveServico && authorization === `Bearer ${chaveServico}`) return true;
+  return !!segredoRecebido && segredoValido === true;
+}
+
+/** Resposta da fila escrita e aprovada por uma pessoa logada. Texto que nasceu do robo (motivo_ia preenchido) continua do robo, mesmo aprovado na tela. */
+export function respostaDePessoa(em: { aprovado_por: string | null; motivo_ia: string | null }): boolean {
+  return !!em.aprovado_por && !em.motivo_ia;
+}
+/** Qual modo teste vale para uma resposta da fila: o das pessoas ou o do robo. */
+export function modoTesteDaResposta(em: { aprovado_por: string | null; motivo_ia: string | null }, f: { modoTeste: boolean; modoTestePessoa: boolean }): boolean {
+  return respostaDePessoa(em) ? f.modoTestePessoa : f.modoTeste;
+}
+
+/** Os textos automaticos terminam com "Pedro". Quando saem por outra caixa, o nome no fim passa a ser o de quem e dono dela ("Nome | RBR Cargo"). Pela caixa do Pedro nada muda. */
+export function assinarPelaCaixa(texto: string, assinaturaDaCaixa: string | null | undefined): string {
+  const nome = String(assinaturaDaCaixa ?? "").split(/[|\n]/)[0].trim() || "RBR Cargo";
+  return texto.replace(/\nPedro\s*$/, () => `\n${nome}`);
 }

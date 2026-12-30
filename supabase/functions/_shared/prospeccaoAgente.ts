@@ -1,10 +1,23 @@
 // Prospeccao, Etapa 5: regras PURAS do agente de IA (classificacao -> acao, validador de texto, custo e teto, experimentos, allowlist do analista).
 // Sem Deno, sem rede, sem API paga. As funcoes de borda (prospeccao-agente / prospeccao-analista) so chamam a IA e executam o que estas regras permitem.
-import { validarModelo } from "./prospeccaoRegras.ts";
+import { blocoAssinatura, saudacaoDoHorario, validarModelo } from "./prospeccaoRegras.ts";
 
 export const WHATSAPP_RBR = "(11) 95397-7966";
 // numeros da RBR que podem aparecer (WhatsApp e o fixo que ja consta no toque 1)
-const FONES_RBR = new Set(["11953977966", "1153977966"]);
+// Numeros autorizados nos e-mails: RBR (padrao), Pedro e Jose Carlos (pessoais, autorizados na assinatura). Qualquer outro e barrado.
+export const WHATSAPP_PEDRO = "(11) 95101-2846";
+export const WHATSAPP_JOSE_CARLOS = "(11) 98869-7787";
+const FONES_RBR = new Set(["11953977966", "1153977966", "11951012846", "11988697787"]);
+
+export type CamposAssinatura = { whatsapp: string; assinante: string; apresentacao: string };
+/** Campos do modelo que dependem de QUEM ASSINA (campo assinatura da caixa): Pedro -> 95101-2846; Jose Carlos -> 98869-7787;
+ * qualquer outra assinatura, vazia ou sem nome de pessoa -> RBR (95397-7966). So o nome ANTES de "|" conta. */
+export function camposDaAssinatura(assinatura: string | null | undefined): CamposAssinatura {
+  const nomeAssin = String(assinatura ?? "").split(/[|\n]/)[0].normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  if (/^pedro$/.test(nomeAssin)) return { whatsapp: WHATSAPP_PEDRO, assinante: "Pedro", apresentacao: "sou o Pedro, da RBR Cargo" };
+  if (/^jose\s+carlos$/.test(nomeAssin)) return { whatsapp: WHATSAPP_JOSE_CARLOS, assinante: "José Carlos", apresentacao: "sou o José Carlos, da RBR Cargo" };
+  return { whatsapp: WHATSAPP_RBR, assinante: "RBR Cargo", apresentacao: "somos da RBR Cargo" };
+}
 export const SEGMENTOS_VALIDOS = ["alimentos", "bebidas", "plasticos", "metalurgia", "maquinas"] as const;
 
 // ---- categorias e acoes --------------------------------------------------------------------------------
@@ -228,4 +241,29 @@ export function agregarMetricas(linhas: readonly LinhaEnvio[]): { total: BlocoMe
     }
   }
   return { total, porToque, porTexto, porSegmento };
+}
+
+// ---- campos preenchidos no ENVIO (um so lugar: criacao do rascunho e envio usam as mesmas funcoes) ------------
+export type CamposEnvio = Record<string, string>;
+/** whatsapp (sempre o oficial da RBR no robo), assinante e apresentacao pela assinatura da caixa, saudacao pelo horario de SP e assinatura em linhas. */
+export function camposDeEnvio(assinaturaDaCaixa: string | null | undefined, agora: Date): CamposEnvio {
+  const base = { ...camposDaAssinatura(assinaturaDaCaixa), whatsapp: WHATSAPP_RBR };
+  return { ...base, saudacao: saudacaoDoHorario(agora), assinatura: blocoAssinatura(base.assinante, base.whatsapp) };
+}
+/** Maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro..."); a saudacao ("Ola, bom dia!") e a assinatura ficam como estao. */
+export function preencherCamposEnvio(txt: string, campos: CamposEnvio): string {
+  return txt.replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) =>
+    (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
+}
+/** Contato sem nome: tira "{nome}, " (sem deixar virgula solta) e poe a 1a letra em maiuscula. */
+export function abrirTexto(txt: string, nome: string | null): string { const s = preencherNome(txt, nome); return s.charAt(0).toUpperCase() + s.slice(1); }
+/** Validacao na CRIACAO do rascunho: o texto ainda tem os campos do envio, entao preenche a amostra com os mesmos campos do envio e valida. */
+export function validarRascunho(assunto: string, corpo: string, emailDoContato: string, agora: Date): ResultadoValidacao {
+  return validarTextoSaida(preencherCamposEnvio(`${assunto}\n${corpo}`, camposDeEnvio(null, agora)), { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [emailDoContato] });
+}
+/** Texto que SAI: preenche com a caixa que vai enviar e valida de novo. */
+export function textoDeEnvio(assunto: string, corpo: string, assinaturaDaCaixa: string | null | undefined, emailDoContato: string, agora: Date) {
+  const campos = camposDeEnvio(assinaturaDaCaixa, agora);
+  const a = preencherCamposEnvio(assunto, campos), c = preencherCamposEnvio(corpo, campos);
+  return { assunto: a, corpo: c, validacao: validarTextoSaida(`${a}\n${c}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [emailDoContato] }) };
 }

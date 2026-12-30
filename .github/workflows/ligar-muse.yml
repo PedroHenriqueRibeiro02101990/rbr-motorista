@@ -1,0 +1,33 @@
+# Ligar o login da ponte do FreeLLM do Muse (papel agente_muse, só primeiro contato). Passo a passo: docs/FREELLM-NO-MUSE-2026-12-23.md
+# Só roda quando o Pedro dispara à mão (Actions > ligar-muse > Run workflow). Não lê nem grava senha ou chave.
+name: ligar-muse
+on:
+  workflow_dispatch:
+    inputs:
+      acao:
+        description: 'ver = só mostra o estado. ligar = liga o login à ponte. desligar = tira.'
+        type: choice
+        options: [ver, ligar, desligar]
+        default: ver
+
+permissions:
+  contents: read
+
+concurrency:
+  group: banco-producao
+  cancel-in-progress: false
+
+jobs:
+  muse:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          ACAO: ${{ github.event.inputs.acao }}
+        run: node scripts/ligar-muse.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
