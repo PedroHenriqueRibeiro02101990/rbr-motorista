@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarDetalhe, type DetalheOperacao } from '../../lib/operacaoDetalhe'
 import { lerParametro } from '../../lib/financeiro'
+import type { RegrasRetencao } from '../../lib/retencoesFrete'
 import { dadosDeDetalhe, interpretarRecusa, configImpostosDe, type ConfigImpostos, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
@@ -42,7 +43,25 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
     void supabase.auth.getUser().then(({ data }) => { const e = data.user?.email; if (e) setUsuario(e.split('@')[0]) })
   }, [])
   const [modoImpostos, setModoImpostos] = useState<ConfigImpostos | null>(null)
-  useEffect(() => { void lerParametro('repom_impostos').then((v) => setModoImpostos(configImpostosDe(v)), () => setModoImpostos(null)) }, [])
+  const condId = d.condicao?.parceiro_id ?? null
+  const competencia = d.condicao?.inss_competencia ?? null
+  useEffect(() => {
+    let vivo = true
+    void (async () => {
+      try {
+        const cfg = configImpostosDe(await lerParametro('repom_impostos'))
+        if (!cfg || cfg.modo !== 'rbr') { if (vivo) setModoImpostos(cfg); return }
+        const regras = (await lerParametro('retencoes_frete_regras')) as RegrasRetencao | null
+        let outras: number[] = []
+        if (condId && competencia) {
+          const { data } = await supabase.from('condicoes_pagamento_operacao').select('frete_bruto').eq('parceiro_id', condId).eq('inss_competencia', competencia).neq('operacao_id', opId)
+          outras = (data ?? []).map((x) => Number(x.frete_bruto ?? 0)).filter((n) => n > 0)
+        }
+        if (vivo) setModoImpostos({ ...cfg, regras, fretesOutrasCargasNoMes: outras })
+      } catch { if (vivo) setModoImpostos(null) }
+    })()
+    return () => { vivo = false }
+  }, [opId, condId, competencia])
   const [resolvido, setResolvido] = useState<ResolvidoRepom>(RESOLVIDO_VAZIO)
   const [ciot, setCiot] = useState<Estado>(INICIAL)
   const [vpo, setVpo] = useState<Estado>(INICIAL)

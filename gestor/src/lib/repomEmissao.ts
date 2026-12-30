@@ -1,6 +1,7 @@
 // Emissão de CIOT (conta 9520, repom-frete) e vale-pedágio (conta 9501, repom-vpo) a partir da operação.
 // Só monta os pedidos e diz o que falta; quem emite é a Edge Function, que continua travada por REPOM_API_LIBERADA no Vault.
 // Sem React e sem rede, para testar com: node --test gestor/test/repomEmissao.test.ts
+import { calcularRetencoesFrete, type RegrasRetencao } from './retencoesFrete.ts'
 import type { DetalheOperacao } from './operacaoDetalhe.ts'
 import type { DadosDemo, LinhaDado } from './modoDemonstracao.ts'
 import { faltaParaRepom } from '../../../supabase/functions/_shared/repomPreVoo.ts'
@@ -120,37 +121,38 @@ export function montarVale(d: DetalheOperacao, r: ResolvidoRepom, usuario: strin
 /**
  * Quem calcula os impostos do frete do motorista pessoa física no CIOT (parametros_sistema 'repom_impostos').
  * Sem escolha gravada, o CIOT de pessoa física fica travado: não há padrão que emita.
- * {modo:'repom'}: a Repom calcula. {modo:'rbr', irrf, sest, senat}: a RBR manda os quatro valores; INSS vem da retenção da carga,
- * e IRRF, SEST e SENAT só valem se uma pessoa os informou ou confirmou na configuração (o TMS ainda não calcula esses três).
+ * {modo:'rbr'}: o TMS calcula os quatro (lib/retencoesFrete.ts, regra única, com data de vigência) e manda à emissora; se faltar regra,
+ * confirmação do contador ou dado, trava e diz o que falta. {modo:'repom'}: a Repom calcula e não mandamos nada.
  */
 export type ModoImpostos = 'rbr' | 'repom'
-export type ConfigImpostos = { modo: ModoImpostos; irrf?: number; sest?: number; senat?: number }
+export type ConfigImpostos = { modo: ModoImpostos; regras?: RegrasRetencao | null; fretesOutrasCargasNoMes?: number[] }
 export const configImpostosDe = (v: unknown): ConfigImpostos | null => {
-  const o = (v ?? {}) as Record<string, unknown>
-  const m = String(o.modo ?? '').trim().toLowerCase()
-  if (m !== 'rbr' && m !== 'repom') return null
-  const n = (x: unknown) => (x === null || x === undefined || x === '' || !Number.isFinite(Number(x)) || Number(x) < 0 ? undefined : Number(x))
-  return { modo: m, irrf: n(o.irrf), sest: n(o.sest), senat: n(o.senat) }
+  const m = String((v as { modo?: unknown } | null)?.modo ?? '').trim().toLowerCase()
+  return m === 'rbr' || m === 'repom' ? { modo: m } : null
 }
 export type OpcoesContrato = {
   /** o NCM já resolvido pelo Fiscal (operação, depois NF-e, depois cotação); sem ele só olhamos a cotação e a operação, e a OP com NCM só na NF-e acusaria falta sem ter */
   ncm?: string | null
   impostos?: ConfigImpostos | null
 }
-export function impostosDoContrato(d: DetalheOperacao, cfg: ConfigImpostos | null | undefined): { impostos?: { tipo: 'IRRF' | 'SEST' | 'SENAT' | 'INSS'; valor: number }[]; faltas: Falta[]; avisos: string[] } {
+export function impostosDoContrato(d: DetalheOperacao, cfg: ConfigImpostos | null | undefined, agora = new Date()): { impostos?: { tipo: 'IRRF' | 'SEST' | 'SENAT' | 'INSS'; valor: number }[]; faltas: Falta[]; avisos: string[] } {
   const tit = d.titular ?? d.motorista
-  if (dig(tit?.cnpj).length === 14) return { faltas: [], avisos: [] } // pessoa jurídica: o INSS retido não se aplica
+  if (dig(tit?.cnpj).length === 14) return { faltas: [], avisos: [] } // pessoa jurídica: sem retenção de autônomo
   if (!cfg) return { faltas: [F('impostos', 'Quem calcula os impostos do frete do motorista (RBR ou Repom).', 'Grave a escolha em parametros_sistema, chave repom_impostos. Enquanto não houver, o CIOT de pessoa física não é emitido.', 'config')], avisos: [] }
   if (cfg.modo === 'repom') return { faltas: [], avisos: ['Os impostos do frete serão calculados pela Repom.'] }
-  const faltas: Falta[] = []
   const c = d.condicao
-  if (!c?.retencao_calculada_em) faltas.push(F('inss', 'Retenção de INSS da carga ainda não calculada.', 'Abra as condições de pagamento da operação e confirme a retenção: o INSS do CIOT vem dela.'))
-  for (const [k, nome] of [['irrf', 'IRRF'], ['sest', 'SEST'], ['senat', 'SENAT']] as const) {
-    if (cfg[k] === undefined) faltas.push(F(`imposto_${k}`, `${nome} não informado.`, `Alguém precisa informar o valor (ou confirmar zero) em repom_impostos.${k}. O sistema não assume zero sozinho.`, 'config'))
+  const competencia = String(c?.inss_competencia ?? '').slice(0, 7) || agora.toISOString().slice(0, 7)
+  const calculada = !!c?.retencao_calculada_em
+  const r = calcularRetencoesFrete({
+    competencia, freteDaCarga: Number(c?.frete_bruto ?? c?.valor_total_contrato ?? 0), fretesOutrasCargasNoMes: cfg.fretesOutrasCargasNoMes ?? [],
+    inssRetido: calculada ? Number(c?.retencao_aplica ? c?.inss_retido : 0) || 0 : null, inssBase: calculada ? Number(c?.retencao_aplica ? c?.inss_base : 0) || 0 : null,
+  }, cfg.regras)
+  if (!r.ok) return { faltas: r.faltas.map((t, i) => F(`imposto_${i}`, t, 'O TMS não assume valor: resolva e confira de novo.', 'config')), avisos: [] }
+  const v = r.valores!
+  return {
+    impostos: [{ tipo: 'IRRF', valor: v.irrf }, { tipo: 'SEST', valor: v.sest }, { tipo: 'SENAT', valor: v.senat }, { tipo: 'INSS', valor: v.inss }],
+    faltas: [], avisos: ['Impostos calculados pelo TMS (confira a conta):', ...r.conta.map((l) => `${l.rotulo} ${brl(l.valor)}: ${l.formula}`)],
   }
-  if (faltas.length) return { faltas, avisos: [] }
-  const inss = Number(c!.retencao_aplica ? c!.inss_retido : 0) || 0
-  return { impostos: [{ tipo: 'IRRF', valor: cfg.irrf! }, { tipo: 'SEST', valor: cfg.sest! }, { tipo: 'SENAT', valor: cfg.senat! }, { tipo: 'INSS', valor: inss }], faltas: [], avisos: [`Impostos enviados pela RBR: INSS ${brl(inss)}, IRRF ${brl(cfg.irrf!)}, SEST ${brl(cfg.sest!)}, SENAT ${brl(cfg.senat!)}.`] }
 }
 
 export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = new Date(), opc: OpcoesContrato = {}): PedidoMontado<{ contrato: Record<string, unknown>; valor: number }> {

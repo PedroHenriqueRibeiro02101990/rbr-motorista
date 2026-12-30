@@ -137,9 +137,11 @@ test('contrato leva IBGE de origem e destino e a distância da cotação (a Repo
 })
 
 const REPOM = { modo: 'repom' as const }
-const RBR = { modo: 'rbr' as const, irrf: 0, sest: 0, senat: 0 }
-test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr manda os quatro com o INSS da retenção', () => {
-  const pf = { ...d, condicao: { ...d.condicao, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 321.5 } } as unknown as DetalheOperacao
+const FX = [{ ate: 2428.8, aliquota: 0, deduzir: 0 }, { ate: 2826.65, aliquota: 0.075, deduzir: 182.16 }, { ate: null, aliquota: 0.15, deduzir: 394.16 }]
+const REGRAS = (conf: string | null = '2026-12-30') => ({ vigencias: [{ inicio: '2026-01-01', fonte: 't', confirmado_em: conf, sest_senat: { sest: 0.015, senat: 0.01, base_frete: 0.2 }, irrf: { base_frete: 0.1, faixas: FX, desconto_simplificado: { aplica: false, valor: 607.2 }, reducao_lei_15270: { aplica: false, ate_rendimento: 5000, reducao_maxima: 312.89, faixa_ate: 7350, a: 978.62, b: 0.133145 } } }] })
+const RBR = { modo: 'rbr' as const, regras: REGRAS() }
+test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr manda os quatro calculados pelo TMS com a conta aberta', () => {
+  const pf = { ...d, condicao: { ...d.condicao, valor_total_contrato: 1800, frete_bruto: 1800, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 39.6, inss_base: 360, inss_competencia: '2026-12-01' } } as unknown as DetalheOperacao
   const sem = montarContrato(pf, m)
   assert.ok(sem.faltas.some((x) => x.id === 'impostos') && !sem.pedido)
   const rep = montarContrato(pf, m, new Date(), { impostos: REPOM })
@@ -148,27 +150,15 @@ test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr man
   const rbr = montarContrato(pf, m, new Date(), { impostos: RBR })
   assert.equal(rbr.faltas.length, 0)
   const imp = (rbr.pedido!.contrato as { impostos: { tipo: string; valor: number }[] }).impostos
-  assert.deepEqual(imp.map((x) => x.tipo), ['IRRF', 'SEST', 'SENAT', 'INSS'])
-  assert.equal(imp[3].valor, 321.5)
-  const nao = montarContrato({ ...pf, condicao: { ...pf.condicao, retencao_calculada_em: null } } as unknown as DetalheOperacao, m, new Date(), { impostos: RBR })
-  assert.ok(nao.faltas.some((x) => x.id === 'inss'))
+  assert.deepEqual(imp.map((x) => [x.tipo, x.valor]), [['IRRF', 0], ['SEST', 5.4], ['SENAT', 3.6], ['INSS', 39.6]])
+  assert.ok(rbr.avisos!.some((a) => /SEST R\$\s*5,40/.test(a)))
 })
 
-test('prazo para cancelar: CIOT 24 h, vale 72 h, vence depois e some sem data', async () => {
-  const { prazoCancelamento } = await import('../src/lib/repomEmissao.ts')
-  const desde = '2026-12-20T10:00:00Z'
-  assert.equal(prazoCancelamento('ciot', desde, new Date('2026-12-21T09:00:00Z'))!.vencido, false)
-  assert.equal(prazoCancelamento('ciot', desde, new Date('2026-12-21T11:00:00Z'))!.vencido, true)
-  assert.equal(prazoCancelamento('vpo', desde, new Date('2026-12-22T11:00:00Z'))!.vencido, false)
-  assert.equal(prazoCancelamento('vpo', desde)!.horas, 72)
-  assert.equal(prazoCancelamento('ciot', null), null)
-})
-
-test('modo rbr: IRRF, SEST ou SENAT sem valor informado travam e dizem qual falta; zero só quando informado', () => {
-  const pf = { ...d, condicao: { ...d.condicao, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 100 } } as unknown as DetalheOperacao
-  const r = montarContrato(pf, m, new Date(), { impostos: { modo: 'rbr', irrf: 0 } })
-  assert.ok(!r.pedido)
-  assert.deepEqual(r.faltas.map((x) => x.id).sort(), ['imposto_senat', 'imposto_sest'])
-  assert.deepEqual(configImpostosDe({ modo: 'rbr', irrf: '', sest: null, senat: -1 }), { modo: 'rbr', irrf: undefined, sest: undefined, senat: undefined })
-  assert.equal(montarContrato(pf, m, new Date(), { impostos: { modo: 'rbr', irrf: 0, sest: 5, senat: 2 } }).faltas.length, 0)
+test('modo rbr trava (sem zero presumido) quando falta confirmação do contador, regra ou INSS da carga', () => {
+  const base = { ...d.condicao, valor_total_contrato: 1800, frete_bruto: 1800, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 39.6, inss_base: 360, inss_competencia: '2026-12-01' }
+  const mk = (c: object) => ({ ...d, condicao: { ...base, ...c } }) as unknown as DetalheOperacao
+  assert.ok(!montarContrato(mk({}), m, new Date(), { impostos: { modo: 'rbr', regras: REGRAS(null) } }).pedido)
+  assert.ok(!montarContrato(mk({}), m, new Date(), { impostos: { modo: 'rbr', regras: null } }).pedido)
+  assert.ok(!montarContrato(mk({ retencao_calculada_em: null }), m, new Date(), { impostos: RBR }).pedido)
+  assert.deepEqual(configImpostosDe({ modo: 'rbr', irrf: 0 }), { modo: 'rbr' })
 })

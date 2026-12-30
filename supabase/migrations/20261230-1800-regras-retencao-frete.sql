@@ -1,0 +1,24 @@
+-- Regras de retenção do frete pago a motorista autônomo (INSS, SEST, SENAT, IRRF), com data de vigência. NÃO APLICADA.
+-- O TMS só calcula depois que o contador confirmar: confirmado_em começa nulo e as duas decisões abertas (desconto simplificado e
+-- redução da Lei 15.270 no IRRF do frete) começam nulas. Enquanto isso o CIOT de pessoa física em modo "rbr" não emite.
+-- Valores de partida: tabela mensal 2026 (Lei 15.191/2025, igual à de 2025) e Lei 15.270/2025. Conferir tabela vigente em janeiro de 2027.
+insert into public.parametros_sistema (chave, valor, descricao) values (
+  'retencoes_frete_regras',
+  jsonb_build_object('vigencias', jsonb_build_array(jsonb_build_object(
+    'inicio', '2026-01-01',
+    'fonte', 'Tabela mensal IRRF 2026 (Lei 15.191/2025) e redução da Lei 15.270/2025; SEST 1,5% + SENAT 1% sobre 20% do frete e IRRF sobre 10% do frete (a confirmar com o contador)',
+    'confirmado_em', null,
+    'sest_senat', jsonb_build_object('sest', 0.015, 'senat', 0.01, 'base_frete', 0.20),
+    'irrf', jsonb_build_object(
+      'base_frete', 0.10,
+      'faixas', jsonb_build_array(
+        jsonb_build_object('ate', 2428.80, 'aliquota', 0, 'deduzir', 0),
+        jsonb_build_object('ate', 2826.65, 'aliquota', 0.075, 'deduzir', 182.16),
+        jsonb_build_object('ate', 3751.05, 'aliquota', 0.15, 'deduzir', 394.16),
+        jsonb_build_object('ate', 4664.68, 'aliquota', 0.225, 'deduzir', 675.49),
+        jsonb_build_object('ate', null, 'aliquota', 0.275, 'deduzir', 908.73)),
+      'desconto_simplificado', jsonb_build_object('aplica', null, 'valor', 607.20),
+      'reducao_lei_15270', jsonb_build_object('aplica', null, 'ate_rendimento', 5000, 'reducao_maxima', 312.89, 'faixa_ate', 7350, 'a', 978.62, 'b', 0.133145))
+  ))),
+  'Regras de retenção do frete ao autônomo por vigência. Só calcula com confirmado_em preenchido e as duas decisões (aplica) como true ou false.'
+) on conflict (chave) do nothing;
