@@ -4,8 +4,8 @@ import { calcularRetencoesFrete, irrfDaTabela, vigenciaDe, type RegrasRetencao }
 
 // Números de teste: tabela mensal 2026 (Lei 15.191/2025) e redução da Lei 15.270/2025, como estão na migration de exemplo.
 const FAIXAS = [{ ate: 2428.8, aliquota: 0, deduzir: 0 }, { ate: 2826.65, aliquota: 0.075, deduzir: 182.16 }, { ate: 3751.05, aliquota: 0.15, deduzir: 394.16 }, { ate: 4664.68, aliquota: 0.225, deduzir: 675.49 }, { ate: null, aliquota: 0.275, deduzir: 908.73 }]
-const regras = (o: { conf?: string | null; ds?: boolean | null; red?: boolean | null; teto?: number | null; dedInss?: boolean | null } = {}): RegrasRetencao => ({ vigencias: [{
-  inicio: '2026-01-01', ate: '2026-12-31', fonte: 'teste',
+const regras = (o: { conf?: string | null; ds?: boolean | null; red?: boolean | null; teto?: number | null; dedInss?: boolean | null; trans?: string | null } = {}): RegrasRetencao => ({ vigencias: [{
+  inicio: '2026-01-01', ate: '2026-12-31', transicao_ate: o.trans ?? null, fonte: 'teste',
   inss: { aliquota: 0.11, base_frete: 0.2, teto_mensal: o.teto === undefined ? 8475.55 : o.teto, fonte_teto: 'Portaria MPS/MF 13/2026' }, confirmado_em: o.conf === undefined ? '2026-12-30' : o.conf,
   sest_senat: { sest: 0.015, senat: 0.01, base_frete: 0.2 },
   irrf: { base_frete: 0.1, deduz_inss: o.dedInss === undefined ? false : o.dedInss, faixas: FAIXAS, desconto_simplificado: { aplica: o.ds === undefined ? false : o.ds, valor: 607.2 }, reducao_lei_15270: { aplica: o.red === undefined ? false : o.red, ate_rendimento: 5000, reducao_maxima: 312.89, faixa_ate: 7350, a: 978.62, b: 0.133145 } },
@@ -21,8 +21,8 @@ const ent = (frete: number, outras: number[] = [], teto = 8475.55) => {
 test('exemplo 1: carga de R$ 1.800 no mês: SEST e SENAT sobre 20%, IRRF zero (abaixo da faixa)', () => {
   const r = calcularRetencoesFrete(ent(1800), regras())
   assert.equal(r.ok, true)
-  assert.deepEqual(r.valores, { inss: 39.6, sest: 5.4, senat: 3.6, irrf: 0 })
-  assert.equal(r.conta.length, 4)
+  assert.deepEqual(r.valores, { inss: 39.6, sest: 5.4, senat: 3.6, irrf: 0, liquido: 1751.4 })
+  assert.equal(r.conta.length, 5)
 })
 
 test('exemplo 2: carga de R$ 28.000 sozinha: IRRF pela tabela sobre 10% do frete', () => {
@@ -49,8 +49,6 @@ test('redução da Lei 15.270 e desconto simplificado só entram se alguém deci
 test('trava: sem confirmação do contador, sem decisão, sem INSS, sem regra da época — nunca zero presumido', () => {
   const f = (r: ReturnType<typeof calcularRetencoesFrete>) => { assert.equal(r.ok, false); assert.equal(r.valores, undefined); return r.faltas.join(' | ') }
   assert.match(f(calcularRetencoesFrete(ent(1800), regras({ conf: null }))), /confirmadas pelo contador/)
-  assert.match(f(calcularRetencoesFrete(ent(1800), regras({ ds: null }))), /desconto simplificado/)
-  assert.match(f(calcularRetencoesFrete(ent(1800), regras({ red: null }))), /Lei 15.270/)
   assert.match(f(calcularRetencoesFrete({ ...ent(1800), inssRetido: null }, regras())), /INSS da carga/)
   assert.match(f(calcularRetencoesFrete({ ...ent(1800), competencia: '2025-12' }, regras())), /Não há regra/)
   assert.match(f(calcularRetencoesFrete(ent(1800), null)), /Não há regra/)
@@ -81,4 +79,29 @@ test('INSS retido reduz a base do IRRF só se decidido', () => {
   const sem = calcularRetencoesFrete(ent(30000), regras({ dedInss: false })).valores!.irrf
   const com = calcularRetencoesFrete(ent(30000), regras({ dedInss: true })).valores!.irrf
   assert.ok(com < sem)
+})
+
+test('caso do contador (19/11): frete R$ 5.000 com vale de R$ 400 fora da base → INSS 110, SEST 15, SENAT 10, IRRF 0, líquido 4.865', () => {
+  // o vale-pedágio não entra: a entrada só recebe o frete bruto
+  const r = calcularRetencoesFrete(ent(5000), regras({ dedInss: true, ds: null, red: null }))
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.valores, { inss: 110, sest: 15, senat: 10, irrf: 0, liquido: 4865 })
+})
+
+test('decisões em aberto: emite quando todas as leituras dão o mesmo IRRF; trava quando mudam o resultado', () => {
+  const em_aberto = regras({ dedInss: true, ds: null, red: null })
+  assert.equal(calcularRetencoesFrete(ent(5000), em_aberto).ok, true)
+  const r = calcularRetencoesFrete(ent(50000), em_aberto)
+  assert.equal(r.ok, false); assert.match(r.faltas[0], /depende de decisões ainda em aberto/)
+})
+
+test('janela de transição de janeiro: só com IRRF zero e mês longe do teto; sem janela cadastrada trava', () => {
+  const jan = { ...ent(5000), competencia: '2027-01' }
+  assert.equal(calcularRetencoesFrete(jan, regras({ dedInss: true })).ok, false)
+  const ok = calcularRetencoesFrete(jan, regras({ dedInss: true, trans: '2027-01-31' }))
+  assert.equal(ok.ok, true); assert.match(ok.avisos.join(' '), /janela de transição/)
+  const perto = calcularRetencoesFrete({ ...ent(15000, [20000]), competencia: '2027-01' }, regras({ dedInss: true, trans: '2027-01-31' }))
+  assert.equal(perto.ok, false); assert.match(perto.faltas[0], /janela/)
+  assert.equal(calcularRetencoesFrete({ ...ent(5000), competencia: '2027-02' }, regras({ dedInss: true, trans: '2027-01-31' })).ok, false)
+  assert.match(calcularRetencoesFrete(ent(5000), regras({ dedInss: true })).avisos.join(' '), /fora dele/)
 })

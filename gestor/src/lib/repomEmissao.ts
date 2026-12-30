@@ -151,7 +151,7 @@ export function impostosDoContrato(d: DetalheOperacao, cfg: ConfigImpostos | nul
   const v = r.valores!
   return {
     impostos: [{ tipo: 'IRRF', valor: v.irrf }, { tipo: 'SEST', valor: v.sest }, { tipo: 'SENAT', valor: v.senat }, { tipo: 'INSS', valor: v.inss }],
-    faltas: [], avisos: ['Impostos calculados pelo TMS (confira a conta):', ...r.conta.map((l) => `${l.rotulo} ${brl(l.valor)}: ${l.formula}`)],
+    faltas: [], avisos: ['Impostos calculados pelo TMS (confira a conta):', ...r.conta.map((l) => `${l.rotulo} ${brl(l.valor)}: ${l.formula}`), ...r.avisos],
   }
 }
 

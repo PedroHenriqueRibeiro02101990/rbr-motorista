@@ -162,3 +162,10 @@ test('modo rbr trava (sem zero presumido) quando falta confirmação do contador
   assert.ok(!montarContrato(mk({ retencao_calculada_em: null }), m, new Date(), { impostos: RBR }).pedido)
   assert.deepEqual(configImpostosDe({ modo: 'rbr', irrf: 0 }), { modo: 'rbr' })
 })
+
+test('motorista pessoa jurídica (CNPJ) emite sem retenção e sem depender das regras de imposto', () => {
+  const pj = { ...d, titular: { ...(d.titular as object), cnpj: '29.666.046/0001-26' } } as unknown as DetalheOperacao
+  const r = montarContrato(pj, m)
+  assert.ok(!r.faltas.some((x) => /imposto|inss/i.test(x.id)))
+  assert.equal((r.pedido!.contrato as Record<string, unknown>).impostos, undefined)
+})

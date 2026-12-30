@@ -1,6 +1,7 @@
 -- Regras de retenção do frete pago a motorista autônomo (INSS, SEST, SENAT, IRRF), com data de vigência. NÃO APLICADA.
--- O TMS só calcula depois que o contador confirmar: confirmado_em começa nulo e as duas decisões abertas (desconto simplificado e
--- redução da Lei 15.270 no IRRF do frete) começam nulas. Enquanto isso o CIOT de pessoa física em modo "rbr" não emite.
+-- confirmado_em = 19/11/2026 (resposta do contador Alan). Duas decisões seguem abertas (desconto simplificado e redução da Lei 15.270 no IRRF
+-- do frete), nulas de propósito: o TMS calcula as leituras possíveis e só emite se derem o mesmo IRRF (ex.: zero); senão trava e explica.
+-- transicao_ate nulo: em janeiro de 2027 trava até cadastrar a regra nova (ou o Pedro autorizar a janela de transição).
 -- Cada vigência tem início e fim: competência fora dela (ex.: janeiro de 2027) trava até alguém cadastrar a nova e o contador confirmar.
 -- Valores de partida: tabela mensal 2026 (Lei 15.191/2025, igual à de 2025) e Lei 15.270/2025. Conferir tabela vigente em janeiro de 2027.
 insert into public.parametros_sistema (chave, valor, descricao) values (
@@ -8,13 +9,14 @@ insert into public.parametros_sistema (chave, valor, descricao) values (
   jsonb_build_object('vigencias', jsonb_build_array(jsonb_build_object(
     'inicio', '2026-01-01',
     'ate', '2026-12-31',
-    'fonte', 'Tabela mensal IRRF 2026 (Lei 15.191/2025) e redução da Lei 15.270/2025; SEST 1,5% + SENAT 1% sobre 20% do frete e IRRF sobre 10% do frete (a confirmar com o contador)',
-    'confirmado_em', null,
+    'fonte', 'Regras confirmadas pelo contador (Alan) em 19/11/2026: INSS 11% sobre 20% do frete com teto por CPF no mês, SEST 1,5% e SENAT 1% sobre os 20% sem teto, IRRF sobre 10% do frete menos o INSS retido, vale-pedágio fora das bases. Tabela IRRF 2026 (Lei 15.191/2025). EM ABERTO: desconto simplificado e redução da Lei 15.270 no IRRF do frete.',
+    'transicao_ate', null,
+    'confirmado_em', '2026-11-19',
     'inss', jsonb_build_object('aliquota', 0.11, 'base_frete', 0.20, 'teto_mensal', 8475.55, 'fonte_teto', 'Portaria Interministerial MPS/MF nº 13, de 9/1/2026 (teto do salário de contribuição 2026)'),
     'sest_senat', jsonb_build_object('sest', 0.015, 'senat', 0.01, 'base_frete', 0.20),
     'irrf', jsonb_build_object(
       'base_frete', 0.10,
-      'deduz_inss', null,
+      'deduz_inss', true,
       'faixas', jsonb_build_array(
         jsonb_build_object('ate', 2428.80, 'aliquota', 0, 'deduzir', 0),
         jsonb_build_object('ate', 2826.65, 'aliquota', 0.075, 'deduzir', 182.16),
@@ -24,7 +26,7 @@ insert into public.parametros_sistema (chave, valor, descricao) values (
       'desconto_simplificado', jsonb_build_object('aplica', null, 'valor', 607.20),
       'reducao_lei_15270', jsonb_build_object('aplica', null, 'ate_rendimento', 5000, 'reducao_maxima', 312.89, 'faixa_ate', 7350, 'a', 978.62, 'b', 0.133145))
   ))),
-  'Regras de retenção do frete ao autônomo por vigência. Só calcula com confirmado_em preenchido e as duas decisões (aplica) como true ou false.'
+  'Regras de retenção do frete ao autônomo por vigência. Só calcula com confirmado_em preenchido; decisões nulas (aplica) só emitem se todas as leituras derem o mesmo IRRF.'
 ) on conflict (chave) do nothing;
 
 -- O cálculo do INSS da carga (calcular_retencao_inss) lê o teto de 'retencoes_parceiro'; estava vazio. Preenche só se vazio, com o teto de 2026.
