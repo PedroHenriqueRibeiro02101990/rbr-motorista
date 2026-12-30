@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 import { docEmLista } from '@rbr/shared/documento'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { type Apoio, type Lancamento, brl, fmtData, hojeISO, lerParametro, whatsappLink } from '../../lib/financeiro'
+import { montarRelatorio, relatorioCsv, type OperacaoRetencao } from '../../lib/relatorioRetencoes'
+import type { RegrasRetencao } from '../../lib/retencoesFrete'
 import { avisoComprovante, mesesInss, nomeMes, resumoMes, type LinhaInss, type MesInss } from '../../lib/inss'
 import { useConfirmacao } from '../Confirmacao'
 import { BaixaModal } from './LancamentoModais'
@@ -81,6 +83,36 @@ function Mes({ m, onPagar }: { m: MesInss; onPagar: () => void }) {
       setErro('Não consegui gerar o comprovante. Tente de novo.')
     }
   }
+  /** Planilha do mês para a contabilidade: uma linha por carga, com INSS, SEST, SENAT, IRRF e líquido, e o total por CPF. */
+  async function planilha() {
+    setErro(null)
+    try {
+      const comp = m.competencia.slice(0, 10)
+      const { data: cond, error } = await supabase.from('condicoes_pagamento_operacao').select('operacao_id, parceiro_id, frete_bruto, inss_base, inss_retido, retencao_aplica').eq('inss_competencia', comp).eq('retencao_aplica', true)
+      if (error) throw error
+      const ids = (cond ?? []).map((c) => c.operacao_id as string)
+      const parceiros = [...new Set((cond ?? []).map((c) => c.parceiro_id as string))]
+      const [ops, ciots, pes, regras] = await Promise.all([
+        supabase.from('operacoes').select('id, entregue_em, cotacoes!operacoes_cotacao_id_fkey(numero_servico)').in('id', ids),
+        supabase.from('operacao_ciot_vpo').select('operacao_id, ciot, ciot_origem').in('operacao_id', ids),
+        supabase.from('pessoas').select('id, nome, cpf').in('id', parceiros),
+        lerParametro<RegrasRetencao>('retencoes_frete_regras'),
+      ])
+      const op = new Map((ops.data ?? []).map((o) => [o.id as string, o as unknown as { entregue_em: string | null; cotacoes: { numero_servico: number | null } | null }]))
+      const ci = new Map((ciots.data ?? []).map((c) => [c.operacao_id as string, c]))
+      const pe = new Map((pes.data ?? []).map((x) => [x.id as string, x]))
+      const linhas: OperacaoRetencao[] = (cond ?? []).map((c) => {
+        const o = op.get(c.operacao_id as string); const k = ci.get(c.operacao_id as string); const p = pe.get(c.parceiro_id as string)
+        return { operacao_id: c.operacao_id as string, numero: o?.cotacoes?.numero_servico ? `S-${String(o.cotacoes.numero_servico).padStart(4, '0')}` : String(c.operacao_id).slice(0, 8), parceiro_id: c.parceiro_id as string, parceiro_nome: p?.nome ?? '—', cpf: p?.cpf ?? null, ciot: (k?.ciot as string | null) ?? null, emissora: (k?.ciot_origem as string | null) ?? null, data: o?.entregue_em?.slice(0, 10) ?? null, frete_bruto: Number(c.frete_bruto ?? 0), inss_base: Number(c.inss_base ?? 0), inss_retido: Number(c.inss_retido ?? 0), retencao_aplica: !!c.retencao_aplica }
+      })
+      const csv = relatorioCsv(comp.slice(0, 7), montarRelatorio(comp.slice(0, 7), linhas, regras))
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+      Object.assign(document.createElement('a'), { href: url, download: `retencoes-frete-${comp.slice(0, 7)}.csv` }).click()
+      setTimeout(() => URL.revokeObjectURL(url), 10_000)
+    } catch {
+      setErro('Não consegui montar a planilha do mês. Tente de novo.')
+    }
+  }
   async function avisar(l: LinhaInss) {
     // Abre a janela já no clique: depois do await o navegador bloquearia.
     const janela = window.open('', '_blank')
@@ -98,6 +130,7 @@ function Mes({ m, onPagar }: { m: MesInss; onPagar: () => void }) {
           <div className="text-xs text-[color:var(--rbr-muted)]">vence {fmtData(m.vencimento)} · <span className="font-semibold" style={{ color: s.cor }}>{s.texto}</span></div>
         </div>
         <div className="flex items-center gap-3">
+          <Botao variante="secundario" onClick={() => void planilha()}>Planilha para o contador</Botao>
           <span className="text-[15px] font-bold tabular-nums">{brl(m.total)}</span>
           {(m.situacao === 'a_pagar' || m.situacao === 'vencido') && <Botao onClick={onPagar}>Marcar como recolhido</Botao>}
         </div>

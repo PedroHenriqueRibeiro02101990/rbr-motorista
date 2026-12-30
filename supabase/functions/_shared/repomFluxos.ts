@@ -219,6 +219,9 @@ function conferirContrato(frete: ClienteRepomFrete) {
         const sit = situacaoProcessamento(s.dados[0]!)
         if (sit === 'processando') return { achou: 'indefinido', erro: 'A Repom ainda está processando o contrato.' }
         if (sit === 'erro') return { achou: false, erro: s.dados[0]!.erros.join('; ') }
+      } else {
+        // Não conseguiu ler o andamento da chave (QA 24/11: "Pending" sem contrato por minutos): "não achei o contrato" não prova que não existe. Não reenvia.
+        return { achou: 'indefinido', erro: 'Não consegui ler o andamento na Repom. Confira no portal antes de tentar de novo.' }
       }
     }
     const c = await frete.consultarContratoPorIdentificador(r.chave_externa)

@@ -189,7 +189,7 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   if (docCli.length !== 11 && docCli.length !== 14) f.push(F('destinatario', 'Documento do cliente.', 'Complete o cadastro do cliente.'))
   if (tipoAntt == null) f.push(F('tipo', 'Tipo de carga ANTT.', `A cotação diz "${d.cotacao?.tipo_carga ?? 'sem tipo'}", que não bate com os tipos da ANTT. Ajuste o tipo de carga na cotação.`))
   if (!rota) f.push(F('rota', r.frete ? erroDe(r.frete, '') : 'Roteiro, percurso e filial do contrato.', r.frete ? 'Veja a mensagem acima: se for a filial, grave o código dela no Vault (REPOM_FRETE_FILIAL).' : 'Buscando na Repom pela rota da cotação…', 'repom'))
-  const avisos = [...imp.avisos, ...avisosCadastroRepom(d)]
+  const avisos = [...imp.avisos, 'Motorista sem conta digital Repom não trava a emissão: ele só consegue criar a conta depois que o CIOT sai. Depois de emitir, peça a ele para criar a conta antes de liberar o adiantamento.', ...avisosCadastroRepom(d)]
   if (f.length) return { pedido: null, faltas: f, avisos }
   const filial = rota!.filial
   return {

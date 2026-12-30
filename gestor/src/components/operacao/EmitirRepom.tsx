@@ -94,6 +94,24 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
     return () => { vivo = false }
   }, [opId, marcar])
 
+  // Aguardando a Repom (resposta "recebi", sem contrato ainda: foi o que aconteceu em QA em 24/11): consulta sozinha a cada 20 s por até 30 min.
+  // Só consulta, nunca reenvia; o botão de emitir continua travado enquanto o registro está "enviado".
+  const pendenteCiot = ciot.registro?.estado === 'enviado'
+  const pendenteVpo = vpo.registro?.estado === 'enviado'
+  useEffect(() => {
+    if (!pendenteCiot && !pendenteVpo) return
+    let vivo = true
+    const inicio = Date.now()
+    const id = setInterval(() => {
+      if (Date.now() - inicio > 30 * 60_000) { clearInterval(id); return }
+      void (async () => {
+        if (pendenteCiot) { const r = await chamar('repom-frete', { acao: 'consultar_contrato', operacao_id: opId }); if (vivo && r.corpo.registro) setCiot((s) => ({ ...s, registro: r.corpo.registro!, info: r.corpo.registro!.estado === 'emitido' ? 'A Repom confirmou o CIOT.' : s.info })) }
+        if (pendenteVpo) { const r = await chamar('repom-vpo', { acao: 'consultar', operacao_id: opId }); if (vivo && r.corpo.registro) setVpo((s) => ({ ...s, registro: r.corpo.registro!, info: r.corpo.registro!.estado === 'emitido' ? 'A Repom confirmou o vale.' : s.info })) }
+      })()
+    }, 20_000)
+    return () => { vivo = false; clearInterval(id) }
+  }, [pendenteCiot, pendenteVpo, opId])
+
   // Roteiro, percurso e filial vêm da Repom sozinhos (rota que a cotação já cadastrou ou rota automática). Só lê/cadastra rota:
   // sem custo e sem documento; depende da trava de roteirização, não da trava de emissão.
   const ibgeO = d.cotacao?.ibge_origem ?? ''

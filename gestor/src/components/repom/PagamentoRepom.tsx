@@ -26,6 +26,7 @@ const TITULO: Record<AcaoEtapa['id'], string> = { autorizar_adiantamento: 'Autor
 export default function PagamentoRepom(p: PropsPagamento) {
   const minima = dataMinimaPagamento(p.agora)
   const [data, setData] = useState<Record<string, string>>({})
+  const [contaCriada, setContaCriada] = useState(false)
   const [peso, setPeso] = useState<string>(p.pesoSugerido != null ? String(p.pesoSugerido) : '')
   const [docs, setDocs] = useState<DocQuitacao[]>(p.documentos)
   const [pendente, setPendente] = useState<{ etapa: Etapa; acao: AcaoEtapa } | null>(null)
@@ -69,6 +70,12 @@ export default function PagamentoRepom(p: PropsPagamento) {
                 <div className="linha"><h3>{e.titulo}</h3><span className="valor">{e.valor != null && e.estado !== 'sem' ? brl(e.valor) : ''}</span></div>
                 <div className="muted" style={{ fontSize: 13 }}>{e.texto}</div>
                 <div><span className={`tag ${e.estado === 'feito' ? '' : e.estado === 'erro' ? 'w' : 'g'}`}>{e.selo}</span></div>
+                {e.id === 'adiantamento' && e.acoes.some((a) => a.id === 'autorizar_adiantamento') && (
+                  <div className="faixa w" style={{ display: 'grid', gap: 6 }}>
+                    <span><b>Próximo passo do motorista:</b> a Repom só deixa o motorista criar a conta digital depois que o CIOT sai. Peça a ele para criar agora; só libere o adiantamento quando a conta existir.</span>
+                    <label style={{ display: 'flex', gap: 8, alignItems: 'center', color: 'inherit' }}><input type="checkbox" checked={contaCriada} onChange={(ev) => setContaCriada(ev.target.checked)} /> O motorista já criou a conta digital da Repom</label>
+                  </div>
+                )}
                 {e.registro?.estado === 'erro' && e.registro.erro && <Faixa tom="r"><b style={{ color: 'inherit' }}>A Repom recusou.</b> {e.registro.erro}</Faixa>}
                 {e.campo === 'data' && (
                   <div className="campos"><label>Data do pagamento<input type="date" min={minima} value={dataDe(e)} onChange={(ev) => setData((d) => ({ ...d, [e.id]: ev.target.value }))} /></label><span className="muted">A Repom recusa a data de hoje.</span></div>
@@ -87,7 +94,7 @@ export default function PagamentoRepom(p: PropsPagamento) {
                 {e.acoes.length > 0 && (
                   <div className="acts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
                     {e.acoes.map((a) => (
-                      <button key={a.id} type="button" className={`btn sm ${a.principal ? 'p' : ''} ${a.perigo ? 'red' : ''}`} disabled={p.ocupado || (p.desligada && a.id !== 'consultar')} title={p.desligada && a.id !== 'consultar' ? 'Repom desligada: pague pelo portal.' : undefined} onClick={() => (a.id === 'consultar' ? p.onConsultar(pedido(e, a)) : setPendente({ etapa: e, acao: a }))}>{a.rotulo}</button>
+                      <button key={a.id} type="button" className={`btn sm ${a.principal ? 'p' : ''} ${a.perigo ? 'red' : ''}`} disabled={p.ocupado || (p.desligada && a.id !== 'consultar') || (a.id === 'autorizar_adiantamento' && !contaCriada)} title={p.desligada && a.id !== 'consultar' ? 'Repom desligada: pague pelo portal.' : a.id === 'autorizar_adiantamento' && !contaCriada ? 'Marque que o motorista já criou a conta digital.' : undefined} onClick={() => (a.id === 'consultar' ? p.onConsultar(pedido(e, a)) : setPendente({ etapa: e, acao: a }))}>{a.rotulo}</button>
                     ))}
                   </div>
                 )}
