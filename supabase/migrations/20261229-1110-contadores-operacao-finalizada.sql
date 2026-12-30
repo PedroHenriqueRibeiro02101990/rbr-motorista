@@ -2,7 +2,7 @@
 -- Achado do Muse (rodada 2): Inicio mostrava "cargas abertas 26" e o quadro 9; as 17 finalizadas entravam como abertas.
 -- Corrige painel_inicio() e alertas_conformidade_abertos(): so troca listas de status ('fechada' ganha 'finalizada') e 'fechadas_mes'.
 -- Reescreve a funcao a partir da definicao atual do banco e ABORTA se algum trecho esperado nao for encontrado (nada e gravado).
--- Rollback: supabase/rollback/rollback-20261229-1100-contadores-operacao-finalizada.sql
+-- Rollback: supabase/rollback/rollback-20261229-1110-contadores-operacao-finalizada.sql
 -- STATUS: NAO APLICADA. So aplicar quando o Pedro disser "pode aplicar".
 set local lock_timeout = '8s';
 
