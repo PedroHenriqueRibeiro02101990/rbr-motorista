@@ -1,4 +1,5 @@
 import { explicarErroFiscal } from '../../lib/erroFiscal'
+import { textoLegivel } from '../../lib/textoEmissor'
 import { useEffect, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatDateTime } from '@rbr/shared/format'
@@ -40,7 +41,7 @@ export default function HistoricoOperacao({ operacaoId }: { operacaoId: string }
         ...(fiscal.data ?? []).map((f) => ({
           id: `f${f.id}`,
           quando: f.created_at,
-          texto: `${f.tipo_documento.toUpperCase()}: ${f.evento.replace(/_/g, ' ')}`,
+          texto: textoLegivel(`${f.tipo_documento.toUpperCase()}: ${f.evento.replace(/_/g, ' ')}`),
           detalhe: f.mensagem ?? undefined,
           ator: f.origem,
           ok: f.sucesso,
@@ -67,7 +68,7 @@ export default function HistoricoOperacao({ operacaoId }: { operacaoId: string }
           {i.detalhe && (() => {
             // Erro fiscal em português simples; a mensagem original continua disponível ao passar o mouse (Muse 29/12: histórico mostrava HTTP/focus cru).
             const e = i.ok === false ? explicarErroFiscal(i.detalhe) : null
-            return <div className="text-[color:var(--rbr-muted)]" title={e ? i.detalhe : undefined}>{e ? `${e.titulo}. ${e.aconteceu}` : i.detalhe}</div>
+            return <div className="text-[color:var(--rbr-muted)]" title={e || textoLegivel(i.detalhe) !== i.detalhe ? i.detalhe : undefined}>{e ? `${e.titulo}. ${e.aconteceu}` : textoLegivel(i.detalhe)}</div>
           })()}
           {i.ator && <div className="text-[color:var(--rbr-muted)]">por {i.ator}</div>}
         </li>
