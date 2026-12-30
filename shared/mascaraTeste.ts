@@ -1,4 +1,4 @@
-// Máscara para logins de teste (hoje só 'auditor', o do Muse): CPF, telefone e chave de NF-e saem do navegador já cortados.
+// Máscara para logins de teste (hoje só 'auditor', o do Muse): CPF, telefone, e-mail e chave de NF-e saem do navegador já cortados.
 // Sem React e sem rede. Fica ligada só quando o app chama ativarMascaraTeste(); para a equipe nada muda.
 // Limite honesto: é feita no cliente (na resposta da API, antes da tela). Quem abrir o painel do navegador de um login de teste ainda
 // vê os dados no tráfego. Tirar do banco de verdade pede views com máscara por papel (outra migration, a decidir).
@@ -14,6 +14,10 @@ export function mascararTexto(chave: string, valor: string): string {
   if (/^(cpf|.*_cpf|cpf_.*)$/.test(k) && d.length === 11) return `${d.slice(0, 3)}.•••.•••-${d.slice(9)}`
   if (/chave/.test(k) && d.length === 44) return `${d.slice(0, 4)}••••••••••••••••••••••••••••••••••${d.slice(-4)}`
   if (/(^|_)(celular|telefone|whatsapp|fone)\d*($|_)/.test(k) && d.length >= 10) return `(${d.slice(-11, -9) || '••'}) •••••-${d.slice(-4)}`
+  if (/email/.test(k) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(valor.trim())) {
+    const [u, dom] = valor.trim().split('@')
+    return `${u.slice(0, 2)}•••@${dom}`
+  }
   return valor
 }
 
