@@ -7,6 +7,7 @@ import { executarAcaoPagamento } from '../../lib/repomAcoes'
 import { etapasPagamento, type DocQuitacao } from '../../lib/repomPagamento'
 import { montarContratadoRepom, montarMotoristaRepom, montarVeiculoRepom, situacaoDaConsulta, type ExtrasRepom, type Montado, type PessoaRepom } from '../../lib/repomCadastro'
 import type { RegistroRepom } from '../../lib/repomEmissao'
+import { situacaoDocumento, temNumero } from '../../lib/repomManualApi'
 import PagamentoRepom from './PagamentoRepom'
 import SaldoRepom, { type ContaRepom } from './SaldoRepom'
 import CadastroRepom, { type AcaoCad, type ItemCad } from './CadastroRepom'
@@ -47,7 +48,7 @@ export function PagamentoDaCarga({ operacaoId }: { operacaoId: string }) {
   const frete = d?.condicao?.valor_total_contrato != null ? Number(d.condicao.valor_total_contrato) : null
   const adiantamento = d?.condicao?.valor_adiantamento != null ? Number(d.condicao.valor_adiantamento) : null
   const entregue = ['aguardando_canhoto', 'trava_baixa', 'finalizada'].includes(String(d?.operacao.status ?? ''))
-  const etapas = useMemo(() => etapasPagamento({ contrato: reg(por('ciot')), adiantamento: reg(por('autorizacao_adiantamento')), quitacao: reg(por('quitacao')), saldoPago: reg(por('autorizacao_saldo')), frete, valorAdiantamento: adiantamento, entregue }), [linhas, frete, adiantamento, entregue]) // eslint-disable-line react-hooks/exhaustive-deps
+  const etapas = useMemo(() => etapasPagamento({ contrato: reg(por('ciot')), adiantamento: reg(por('autorizacao_adiantamento')), quitacao: reg(por('quitacao')), saldoPago: reg(por('autorizacao_saldo')), frete, valorAdiantamento: adiantamento, entregue, contratoManual: d && temNumero('ciot', d.ciotVpo) && situacaoDocumento('ciot', d.ciotVpo, reg(por('ciot'))).manual ? { ciot: String(d.ciotVpo?.ciot ?? '') } : null }), [linhas, d?.ciotVpo, frete, adiantamento, entregue]) // eslint-disable-line react-hooks/exhaustive-deps
   const historico: EventoRepom[] = linhas.map((l) => ({ quando: l.confirmado_em ?? l.atualizado_em, quem: l.confirmado_por ?? 'Sistema', texto: `${ROT_TIPO[l.tipo] ?? l.tipo}: ${ROT_ESTADO[l.estado] ?? l.estado}${l.erro ? ` (${l.erro})` : ''}` }))
   const cte = d?.documentos.find((x) => x.tipo === 'cte')
   const docs: DocQuitacao[] = cte?.chave_acesso ? [{ numero: String(Number(cte.chave_acesso.slice(25, 34))), serie: String(Number(cte.chave_acesso.slice(22, 25))), tipo: 'CTE', status: 'Delivered' }] : []

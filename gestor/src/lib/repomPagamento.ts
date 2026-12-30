@@ -27,6 +27,8 @@ export type EntradaPagamento = {
   valorAdiantamento: number | null
   /** a viagem foi entregue (finalizada na operação): só então dá para quitar */
   entregue: boolean
+  /** CIOT lançado à mão (a API da Repom não conhece este contrato): o pagamento é pelo portal */
+  contratoManual?: { ciot: string } | null
 }
 
 const r2 = (n: number) => Math.round(n * 100) / 100
@@ -50,6 +52,8 @@ function situacao(r: RegistroRepom | null): { estado: EstadoEtapa; selo: string 
 
 export function etapasPagamento(e: EntradaPagamento): Etapa[] {
   const contratoOk = e.contrato?.estado === 'emitido'
+  const manual = !contratoOk && !!e.contratoManual
+  const esperaCiot = manual ? 'Pelo portal da Repom' : 'Espera o CIOT'
   const saldo = saldoDoFrete(e.frete, e.valorAdiantamento)
   const sc = e.contrato ? situacao(e.contrato) : { estado: 'espera' as EstadoEtapa, selo: 'CIOT ainda não emitido' }
 
@@ -75,16 +79,16 @@ export function etapasPagamento(e: EntradaPagamento): Etapa[] {
     : [{ id: 'autorizar_saldo', rotulo: sd.estado === 'cancelado' || sd.estado === 'erro' ? 'Autorizar de novo' : 'Autorizar pagamento do saldo', principal: true }]
 
   return [
-    { id: 'contrato', numero: 1, titulo: 'CIOT emitido', texto: contratoOk ? `CIOT ${e.contrato?.ciot ?? 'emitido'}. A emissão e o cancelamento ficam na aba Fiscal da carga.` : 'O pagamento só começa depois do CIOT emitido, na aba Fiscal da carga.', valor: e.frete, estado: sc.estado, selo: contratoOk ? 'Emitido' : sc.selo, acoes: [], registro: e.contrato },
+    { id: 'contrato', numero: 1, titulo: 'CIOT emitido', texto: contratoOk ? `CIOT ${e.contrato?.ciot ?? 'emitido'}. A emissão e o cancelamento ficam na aba Fiscal da carga.` : manual ? `CIOT ${e.contratoManual?.ciot} lançado à mão na aba Fiscal. A API da Repom não conhece este contrato: pague o adiantamento e o saldo pelo portal da Repom. A carga segue normal (MDF-e e conformidade aceitam este CIOT).` : 'O pagamento só começa depois do CIOT emitido, na aba Fiscal da carga.', valor: e.frete, estado: manual ? 'feito' : sc.estado, selo: contratoOk ? 'Emitido' : manual ? 'Lançado à mão' : sc.selo, acoes: [], registro: e.contrato },
     {
       id: 'adiantamento', numero: 2, titulo: 'Adiantamento ao motorista', valor: e.valorAdiantamento,
       texto: semAdiantamento ? 'Esta carga não tem adiantamento.' : 'Autoriza a Repom a creditar o adiantamento na conta digital do motorista, na data escolhida (do dia seguinte em diante).',
-      estado: semAdiantamento ? 'sem' : adi.estado, selo: semAdiantamento ? 'Sem adiantamento' : !contratoOk ? 'Espera o CIOT' : adi.selo, campo: adiAcoes.some((a) => a.id === 'autorizar_adiantamento') ? 'data' : undefined, acoes: adiAcoes, registro: e.adiantamento,
+      estado: semAdiantamento ? 'sem' : adi.estado, selo: semAdiantamento ? 'Sem adiantamento' : !contratoOk ? esperaCiot : adi.selo, campo: adiAcoes.some((a) => a.id === 'autorizar_adiantamento') ? 'data' : undefined, acoes: adiAcoes, registro: e.adiantamento,
     },
     {
       id: 'quitacao', numero: 3, titulo: 'Quitar a viagem', valor: null,
       texto: 'Depois da entrega: informe o peso descarregado e a situação dos documentos. A Repom confere e libera o saldo para pagamento.',
-      estado: qt.estado, selo: !contratoOk ? 'Espera o CIOT' : !e.entregue && qt.estado === 'espera' ? 'Espera a entrega' : qt.selo, campo: quitAcoes.some((a) => a.id === 'quitar') ? 'quitacao' : undefined, acoes: quitAcoes, registro: e.quitacao,
+      estado: qt.estado, selo: !contratoOk ? esperaCiot : !e.entregue && qt.estado === 'espera' ? 'Espera a entrega' : qt.selo, campo: quitAcoes.some((a) => a.id === 'quitar') ? 'quitacao' : undefined, acoes: quitAcoes, registro: e.quitacao,
     },
     {
       id: 'saldo', numero: 4, titulo: 'Pagar o saldo do frete', valor: saldo,

@@ -4,6 +4,8 @@ import { prazoCancelamento, linhasCiotRepom, linhasValeRepom, nomeConfirmacaoVal
 import type { DadosDemo } from '../../lib/modoDemonstracao'
 import { FaixaFixa, Modal } from './CartaoCiot'
 import { Cabecalho, ESTILO_CAIXA, TabelaDados } from './PartesDemo'
+import { AvisoDeSaldo } from '../repom/PartesRepom'
+import { avisoSaldo } from '../../lib/repomManualApi'
 
 // Tela da emissão pela Repom, no mesmo desenho da aba Fiscal da demonstração da efrete: esteira com Vale-pedágio e CIOT,
 // fluxo em 4 passos, tabela "o que enviamos e de onde vem" à esquerda e "Ações / Resultado" à direita.
@@ -65,6 +67,7 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
   const [cancelando, setCancelando] = useState<false | 'cancelar' | 'interromper'>(false)
   const [motivo, setMotivo] = useState('')
   const [nome, setNome] = useState('')
+  const [saldoOk, setSaldoOk] = useState(false)
   const [tag, setTag] = useState<string | null>(null)
   const r = b.registro
   const emitido = r?.estado === 'emitido'
@@ -75,6 +78,8 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
   const adi = dados.frete.adiantamento
   const prazo = emitido ? prazoCancelamento(b.tipo, r?.confirmado_em) : null
   const refazer = r?.estado === 'cancelado' || r?.estado === 'erro'
+  // CIOT: o adiantamento sai da conta Frete (9520); vale: o valor do vale sai da conta Vale-pedágio (9501)
+  const saldoNec = vpo ? avisoSaldo('9501', previa?.previa.valor) : avisoSaldo('9520', adi)
   const selo = r ? ROTULO_ESTADO[r.estado] : previa ? 'Prévia conferida' : 'Ainda não emitido'
   // fv: dentro da aba Fiscal (classes .fv3 daquela tela, para ficar igual aos outros cartões); fora dela, o desenho da demonstração.
   const bt = fv ? 'btn' : botao
@@ -161,12 +166,13 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
             <dt className="text-[color:var(--rbr-muted)]">Placa(s)</dt><dd className="m-0">{previa.previa.placa}{previa.previa.carreta ? ` + ${previa.previa.carreta}` : ''}</dd>
             <dt className="text-[color:var(--rbr-muted)]">Rota</dt><dd className="m-0">{previa.previa.rota || '—'}</dd>
           </dl>
+          {saldoNec && <AvisoDeSaldo aviso={saldoNec} marcado={saldoOk} onMarcar={setSaldoOk} />}
           <div className="text-[11px]" style={{ color: '#8A5A00' }}>Isto gera um documento real na Repom e movimenta saldo. Digite seu nome para confirmar.</div>
  {b.erro && <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{b.erro}</div>}
           <input aria-label="Seu nome para confirmar" className="border rounded-lg px-3 py-2 text-sm" style={borda} placeholder="Seu nome completo" value={nome} onChange={(e) => setNome(e.target.value)} />
           <div className="flex gap-2 justify-end">
             <button type="button" className={botao} style={borda} onClick={() => setConfirmando(false)}>Voltar</button>
-            <button type="button" className={botao} style={botaoCheio} disabled={!nomeConfirmacaoValido(nome) || !livre} onClick={() => void confirmar()}>{b.ocupado === 'emitir' ? 'Emitindo…' : 'Confirmar e emitir'}</button>
+            <button type="button" className={botao} style={botaoCheio} disabled={!nomeConfirmacaoValido(nome) || !livre || (!!saldoNec && !saldoOk)} onClick={() => void confirmar()}>{b.ocupado === 'emitir' ? 'Emitindo…' : 'Confirmar e emitir'}</button>
           </div>
         </Modal>
       )}

@@ -11,6 +11,8 @@ import { caminhoArquivo, hashArquivo, montarEvento, planejarGravacao, REGRAS, va
 import { normalizarExtracao, type Normalizado } from '../../../../supabase/functions/_shared/extracao-documentos.ts'
 import { mensagemFalhaLeitura, preenchimentoDaLeitura, TIPO_EXTRACAO, type CampoLido } from '../../lib/leituraManual'
 import { formatarMoeda } from '../../../../supabase/functions/_shared/unidades-br.ts'
+import type { AvisoManual } from '../../lib/repomManualApi'
+import { CaixaAvisoManual } from './EscolhaCaminho'
 
 // Cartao unico "Vale-pedagio e CIOT (lancamento manual)" da aba Fiscal (Parte B etapas 9 a 12b). So aparece com VITE_FISCAL_V3 e em operacao
 // real manual. Tudo o que e mostrado vem do BANCO (operacao_ciot_vpo, documentacao_operacao): depois de cada acao a tela le de novo (G5).
@@ -49,7 +51,9 @@ async function carregar(operacaoId: string): Promise<Dados> {
   }
 }
 
-export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 'ambos' }: { operacaoId: string; quem?: string | null; onMudou?: () => void; secao?: 'vpo' | 'ciot' | 'ambos' }) {
+export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 'ambos', aviso = null }: { operacaoId: string; quem?: string | null; onMudou?: () => void; secao?: 'vpo' | 'ciot' | 'ambos'; /** pode já existir documento na Repom: a pessoa confere no portal e marca antes de gravar */ aviso?: AvisoManual | null }) {
+  const [conferi, setConferi] = useState(false)
+  const travaAviso = !!aviso?.exigeConfirmar && !conferi
   const [dados, setDados] = useState<Dados | null>(null)
   const [erroCarga, setErroCarga] = useState<string | null>(null)
   const [form, setForm] = useState<{ idvpo: string; vpo_valor: string; cnpj_forn: string; categoria: string; ciot: string; ver: string; frete: string; adiant: string; ipef: string; cnpjResp: string }>({ idvpo: '', vpo_valor: '', cnpj_forn: '', categoria: '', ciot: '', ver: '', frete: '', adiant: '', ipef: '', cnpjResp: '' })
@@ -240,6 +244,7 @@ export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 
         <h3 className="font-extrabold text-sm">Vale-pedagio e CIOT (lancamento manual)</h3>
         <span className="text-xs">VPO: <b>{vpo.concluida ? 'lancado' : 'pendente'}</b> · CIOT: <b>{ciot.concluida ? 'lancado' : 'pendente'}</b></span>
       </header>
+      {aviso && <CaixaAvisoManual aviso={aviso} conferi={conferi} onConferi={setConferi} />}
       <div className="text-xs" style={{ color: 'var(--rbr-muted)' }}>{vpo.texto} · {ciot.texto}{l?.ciot_emitido_em ? ` · ${linhaConfirmacao('Lancado', l.ciot_emitido_em, null)}` : ''}</div>
 
       <div className="grid gap-2 md:grid-cols-2">
@@ -271,7 +276,7 @@ export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 
       </div>
       {achados.filter((a) => a.nivel !== 'ok').map((a) => <div key={a.campo + a.mensagem} className="text-xs" style={{ color: a.nivel === 'bloqueio' ? 'var(--rbr-danger)' : COR.media }}>{a.nivel === 'bloqueio' ? 'Corrija: ' : 'Aviso: '}{a.mensagem}</div>)}
       <div className="flex items-center gap-3 flex-wrap">
-        <button type="button" disabled={bloqueado || stForm.enviando} onClick={() => void salvarForm()} className="text-xs font-bold px-3.5 py-2 rounded-lg disabled:opacity-50" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>Salvar lancamento</button>
+        <button type="button" disabled={bloqueado || travaAviso || stForm.enviando} onClick={() => void salvarForm()} className="text-xs font-bold px-3.5 py-2 rounded-lg disabled:opacity-50" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>Salvar lancamento</button>
         <LinhaStatus estado={stForm.estado} onTentarDeNovo={stForm.tentarDeNovo} rotuloCorrigir="Corrigir" />
       </div>
 
@@ -294,7 +299,7 @@ export default function CartaoFiscalManual({ operacaoId, quem, onMudou, secao = 
           ))}
           {conferenciaLeitura.bloqueios.map((b) => <div key={b} style={{ color: 'var(--rbr-danger)' }}>Corrija: {b}</div>)}
           {conferenciaLeitura.avisos.map((b) => <div key={b} style={{ color: COR.media }}>Aviso: {b}</div>)}
-          <button type="button" disabled={conferenciaLeitura.bloqueios.length > 0 || stUp.enviando} onClick={() => void confirmarLeitura()} className="self-start text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>Confirmar e gravar</button>
+          <button type="button" disabled={conferenciaLeitura.bloqueios.length > 0 || travaAviso || stUp.enviando} onClick={() => void confirmarLeitura()} className="self-start text-xs font-bold px-3 py-1.5 rounded-lg disabled:opacity-50" style={{ background: 'var(--rbr-navy)', color: '#fff' }}>Confirmar e gravar</button>
         </div>
       )}
 
