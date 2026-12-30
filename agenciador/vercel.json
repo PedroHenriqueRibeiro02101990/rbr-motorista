@@ -1,6 +1,16 @@
 {
   "ignoreCommand": "git diff --quiet HEAD^ HEAD -- . ../shared",
   "rewrites": [
-    { "source": "/(.*)", "destination": "/index.html" }
-  ]
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "preview/*": true,
+      "*": false
+    }
+  }
 }
