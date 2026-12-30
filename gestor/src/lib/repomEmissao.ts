@@ -3,6 +3,7 @@
 // Sem React e sem rede, para testar com: node --test gestor/test/repomEmissao.test.ts
 import type { DetalheOperacao } from './operacaoDetalhe.ts'
 import type { DadosDemo, LinhaDado } from './modoDemonstracao.ts'
+import { faltaParaRepom } from '../../../supabase/functions/_shared/repomPreVoo.ts'
 
 /** O que a Repom devolve sozinha (rota automática): nada disto é digitado. `erro` é o motivo exato quando não deu. */
 export type ResolvidoRepom = {
@@ -32,7 +33,48 @@ const num = (v: unknown): number | null => (v == null || v === '' || !Number.isF
 
 /** `como` diz de onde puxar ou o que fazer para sanar. */
 export type Falta = { id: string; texto: string; como: string; onde: 'dados' | 'repom' | 'config' }
-export type PedidoMontado<T> = { pedido: T | null; faltas: Falta[] }
+/** `faltas` travam o botão; `avisos` (só no CIOT) são o cadastro do motorista, do contratado e do veículo que a Repom exige ANTES do contrato e que a tela não consegue ver lá: não travam. */
+export type PedidoMontado<T> = { pedido: T | null; faltas: Falta[]; avisos?: string[] }
+
+/** CPF sem exibir inteiro: ***.456.789-** (nada de CPF completo na tela da emissão). */
+export function cpfMascarado(cpf: string | null | undefined): string | null {
+  const c = dig(cpf)
+  return c.length === 11 ? `***.${c.slice(3, 6)}.${c.slice(6, 9)}-**` : null
+}
+
+/** Campos que o pré-voo da Repom acusa e que o contrato já cobra como falta que trava; ficam de fora dos avisos para não repetir. */
+const JA_TRAVA = new Set(['cpf', 'nome', 'prestador_documento', 'placa', 'veiculos', 'tipo_carga_antt', 'entrega_prevista', 'ncm', 'filial_repom'])
+/**
+ * O que a Repom pede para CADASTRAR contratado, motorista e veículo (guia: "cadastrar veículo, contratado, motorista e rota" antes do contrato).
+ * O pedido do contrato só leva CPF, placa e documentos; o resto (RG, endereço, dependentes, RNTRC, nascimento, gênero, telefone) só importa se a pessoa
+ * ainda não estiver cadastrada lá. A tela não consegue ver isso, então é aviso, não trava.
+ */
+export function avisosCadastroRepom(d: DetalheOperacao): string[] {
+  const tit = d.titular ?? d.motorista
+  const itens = faltaParaRepom({
+    motorista: d.motorista as never,
+    prestador: { documento: dig(tit?.cnpj) || dig(tit?.cpf) || null, rntrc: tit?.rntrc_numero ?? null, optante_simples_nacional: (tit as unknown as { optante_simples_nacional?: boolean | null } | null)?.optante_simples_nacional ?? null, nome: tit?.nome ?? null },
+    veiculos: [
+      ...(d.veiculo ? [{ placa: d.veiculo.placa, quantidade_eixos: d.veiculo.quantidade_eixos ?? null, e_reboque: false, tipo_veiculo: d.veiculo.tipo_veiculo ?? null }] : []),
+      ...d.reboques.map((r) => ({ placa: r.placa, quantidade_eixos: r.quantidade_eixos ?? null, e_reboque: true, tipo_veiculo: r.tipo_veiculo ?? null })),
+    ],
+    operacao: { tipo_carga_antt: 5, entrega_prevista: 'x', ncm: '1', filial_repom: 'x' },
+  })
+  return itens.filter((i) => !JA_TRAVA.has(i.campo)).map((i) => i.mensagem.replace(/\.$/, ''))
+}
+
+/** A prévia que o servidor devolve para o CIOT traz CPF mascarado como "motorista" e "Roteiro X / percurso Y" como rota. Na tela mostramos nome, placas e cidades (só exibição: o hash da prévia não muda). */
+export function previaParaTela<T extends { motorista: string; placa: string; carreta: string | null; rota: string }>(tipo: 'ciot' | 'vpo', p: T, t: DadosDemo): T {
+  if (tipo !== 'ciot') return p
+  const placas = t.veiculos.map((v) => v.placa).filter(Boolean)
+  return {
+    ...p,
+    motorista: t.motorista.nome?.trim() || p.motorista,
+    placa: placas.length ? placas.join(' + ') : p.placa,
+    carreta: null,
+    rota: t.rota.origem && t.rota.destino ? `${t.rota.origem} → ${t.rota.destino}` : p.rota,
+  }
+}
 
 function eixos(d: DetalheOperacao): { tracao: number | null; carreta: number } {
   return { tracao: d.veiculo?.quantidade_eixos ?? null, carreta: d.reboques.reduce((s, r) => s + (r.quantidade_eixos ?? 0), 0) }
@@ -107,10 +149,12 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   if (docCli.length !== 11 && docCli.length !== 14) f.push(F('destinatario', 'Documento do cliente.', 'Complete o cadastro do cliente.'))
   if (tipoAntt == null) f.push(F('tipo', 'Tipo de carga ANTT.', `A cotação diz "${d.cotacao?.tipo_carga ?? 'sem tipo'}", que não bate com os tipos da ANTT. Ajuste o tipo de carga na cotação.`))
   if (!rota) f.push(F('rota', r.frete ? erroDe(r.frete, '') : 'Roteiro, percurso e filial do contrato.', r.frete ? 'Veja a mensagem acima: se for a filial, grave o código dela no Vault (REPOM_FRETE_FILIAL).' : 'Buscando na Repom pela rota da cotação…', 'repom'))
-  if (f.length) return { pedido: null, faltas: f }
+  const avisos = avisosCadastroRepom(d)
+  if (f.length) return { pedido: null, faltas: f, avisos }
   const filial = rota!.filial
   return {
     faltas: [],
+    avisos,
     pedido: {
       valor: frete!,
       contrato: {
@@ -136,11 +180,14 @@ export type RegistroRepom = { estado: 'pendente' | 'enviado' | 'emitido' | 'erro
 export const ROTULO_ESTADO: Record<RegistroRepom['estado'], string> = { pendente: 'Pendente', enviado: 'Enviado, aguardando a Repom', emitido: 'Emitido', erro: 'Com erro', cancelado: 'Cancelado' }
 
 /** 503 = integração desligada pela trava do Vault (esperado enquanto REPOM_API_LIBERADA = nao). */
-export function interpretarRecusa(status: number | null, erro: string | null | undefined): { desligada: boolean; texto: string } {
+export function interpretarRecusa(status: number | null, erro: string | null | undefined): { desligada: boolean; liberada: boolean; texto: string } {
   const desligada = status === 503 || /desligad/i.test(erro ?? '')
+  // 404 "Não há contrato/vale..." só sai DEPOIS da trava (repomFluxos.ts): prova que a integração está liberada e que só não existe documento ainda.
+  // 500, 403, rede (status null) ou 404 de outra origem (função não publicada) não provam nada.
+  const liberada = !desligada && status === 404 && /^Não há (contrato|vale-pedágio|CIOT)/i.test((erro ?? '').trim())
   return desligada
-    ? { desligada: true, texto: 'A integração com a Repom está desligada (trava de segurança). Nada foi enviado. Emita pelo portal da Repom ou peça ao Pedro para liberar.' }
-    : { desligada: false, texto: erro?.trim() || 'A Repom não aceitou o pedido.' }
+    ? { desligada: true, liberada: false, texto: 'A integração com a Repom está desligada (trava de segurança). Nada foi enviado. Emita pelo portal da Repom ou peça ao Pedro para liberar.' }
+    : { desligada: false, liberada, texto: erro?.trim() || 'A Repom não aceitou o pedido.' }
 }
 
 /** Vale e CIOT que já constam na operação e não saíram desta integração (lançados à mão). Cancelado ou "refazer" não conta: precisa de outro. */
@@ -185,7 +232,7 @@ export function linhasValeRepom(t: DadosDemo, r: ResolvidoRepom, pedagio: number
     { dado: 'Pontos da rota', valor: t.rota.origem && t.rota.destino ? `${t.rota.origem} → ${t.rota.destino}` : NI, origem: 'Cotação' },
     { dado: 'Rota na Repom', valor: rota, origem: 'Repom' },
     { dado: 'Transportador', valor: t.titular.nome ? `${t.titular.nome} · ${ou(t.titular.documento)}` : NI, origem: 'Cadastro' },
-    { dado: 'Motorista', valor: t.motorista.nome ? `${t.motorista.nome} · CPF informado` : NI, origem: 'Cadastro' },
+    { dado: 'Motorista', valor: t.motorista.nome ? `${t.motorista.nome} · ${cpfMascarado(t.motorista.cpf) ? `CPF ${cpfMascarado(t.motorista.cpf)}` : 'sem CPF no cadastro'}` : NI, origem: 'Cadastro' },
     { dado: 'Filial emissora', valor: t.contratante.cnpj ? `${ou(t.contratante.nome)} · ${t.contratante.cnpj}` : NI, origem: 'Cadastro' },
     { dado: 'Valor do vale', valor: pedagio != null ? `${brl(pedagio)} (pedágio da cotação)` : NI, origem: 'Repom' },
   ]
@@ -198,7 +245,7 @@ export function linhasCiotRepom(t: DadosDemo, r: ResolvidoRepom, extra: { tipoCa
   return [
     { dado: 'Contratante', valor: t.contratante.nome ? `${t.contratante.nome} · ${ou(t.contratante.cnpj)}` : NI, origem: 'Cadastro' },
     { dado: 'Contratado e RNTRC', valor: t.titular.nome ? `${t.titular.nome} · RNTRC ${ou(t.titular.rntrc)}` : NI, origem: 'Cadastro' },
-    { dado: 'Motorista', valor: t.motorista.nome ? 'CPF e CNH conferidos' : NI, origem: 'Cadastro' },
+    { dado: 'Motorista', valor: t.motorista.nome ? `${t.motorista.nome} · ${cpfMascarado(t.motorista.cpf) ? `CPF ${cpfMascarado(t.motorista.cpf)}` : 'sem CPF no cadastro'} · ${t.motorista.cnh?.trim() ? 'CNH cadastrada' : 'sem CNH no cadastro'}` : NI, origem: 'Cadastro' },
     { dado: 'Veículos', valor: t.veiculos.length ? t.veiculos.map((v) => v.placa).join(' · ') : NI, origem: 'Operação' },
     { dado: 'Rota', valor: t.rota.origem && t.rota.destino ? `${t.rota.origem} → ${t.rota.destino}${t.rota.distanciaKm != null ? ` · ${t.rota.distanciaKm} km` : ''}` : NI, origem: 'Cotação' },
     { dado: 'Rota na Repom', valor: fr ? `roteiro ${fr.roteiro} / percurso ${fr.percurso}` : r.frete ? 'não encontrada na Repom' : 'buscando na Repom…', origem: 'Repom' },

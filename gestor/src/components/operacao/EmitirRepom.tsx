@@ -53,7 +53,7 @@ export default function EmitirRepom({ d, so, onMudou, onDesligada }: { d: Detalh
   const marcar = useCallback((r: { status: number | null; corpo: Resp }) => {
     const rec = interpretarRecusa(r.status, r.corpo.erro)
     if (rec.desligada) setDesligada(true)
-    else if (r.corpo.ok) setDesligada(false)
+    else if (r.corpo.ok || rec.liberada) setDesligada(false)
     if (r.corpo.ambiente) setAmbiente(r.corpo.ambiente)
     return rec
   }, [])
@@ -98,7 +98,7 @@ export default function EmitirRepom({ d, so, onMudou, onDesligada }: { d: Detalh
     const set = tipo === 'ciot' ? setCiot : setVpo
     const montado = tipo === 'ciot' ? contrato : vale
     const funcao = tipo === 'ciot' ? 'repom-frete' : 'repom-vpo'
-    const corpoBase = () => (tipo === 'ciot' ? { operacao_id: opId, contrato: (contrato.pedido as { contrato: unknown }).contrato, valor: (contrato.pedido as { valor: number }).valor } : { operacao_id: opId, ...(vale.pedido as Record<string, unknown>) })
+    const corpoBase = () => (tipo === 'ciot' ? { operacao_id: opId, contrato: { ...(contrato.pedido as { contrato: Record<string, unknown> }).contrato, issueDate: new Date().toISOString() }, valor: (contrato.pedido as { valor: number }).valor } : { operacao_id: opId, ...(vale.pedido as Record<string, unknown>) })
     const acaoPrevia = tipo === 'ciot' ? 'previa_contrato' : 'previa'
     const acaoEmitir = tipo === 'ciot' ? 'emitir_contrato' : 'emitir'
     const acaoConsultar = tipo === 'ciot' ? 'consultar_contrato' : 'consultar'
@@ -108,7 +108,7 @@ export default function EmitirRepom({ d, so, onMudou, onDesligada }: { d: Detalh
       try { return await fn() } finally { set((s) => ({ ...s, ocupado: null })) }
     }
     return {
-      tipo, registro: est.registro, faltas: montado.faltas, ocupado: est.ocupado, erro: est.erro, info: est.info, maximo: est.maximo,
+      tipo, registro: est.registro, faltas: montado.faltas, avisos: tipo === 'ciot' ? contrato.avisos : undefined, ocupado: est.ocupado, erro: est.erro, info: est.info, maximo: est.maximo,
       valor: montado.pedido ? (montado.pedido as { valor: number }).valor : null,
       async onPrevia() {
         let saida: { previa: PreviaRepom; hash: string } | null = null

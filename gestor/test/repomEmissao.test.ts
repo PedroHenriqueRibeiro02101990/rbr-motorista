@@ -76,3 +76,46 @@ test('CIOT lançado fora da Repom conta como emitido; cancelado, de outro veícu
   assert.deepEqual(lancadoPorFora({ ciot: '100000000001', ciot_status: 'emitido', vpo_idvpo: '123' }, nada), { ciot: true, vpo: true })
   for (const l of [{ ciot: '100000000001', ciot_status: 'cancelado' }, { ciot: '100000000001', ciot_status: 'refazer_troca_veiculo' }, { ciot: '123' }, null]) assert.deepEqual(lancadoPorFora(l, nada), { ciot: false, vpo: false })
 })
+
+// ---------- revisão 30/12: faixa, CPF/CNH reais, prévia na tela, avisos de cadastro ----------
+import { avisosCadastroRepom, cpfMascarado, dadosDeDetalhe, linhasCiotRepom, linhasValeRepom, previaParaTela } from '../src/lib/repomEmissao.ts'
+
+test('404 "não há contrato/vale" prova a trava liberada; 500, 403, rede e 404 de função ausente não provam', () => {
+  assert.equal(interpretarRecusa(404, 'Não há contrato Repom para esta operação.').liberada, true)
+  assert.equal(interpretarRecusa(404, 'Não há vale-pedágio Repom para esta operação.').liberada, true)
+  for (const [s, e] of [[500, 'Erro interno'], [403, 'Sem permissão'], [null, 'Não consegui falar com o servidor'], [404, 'Requested function was not found'], [503, 'Integração Repom desligada']] as const) assert.equal(interpretarRecusa(s, e).liberada, false)
+  assert.equal(interpretarRecusa(503, 'x').desligada, true)
+})
+
+test('CPF aparece mascarado; sem CPF ou sem CNH a tabela diz que falta, em vez de "conferido"', () => {
+  assert.equal(cpfMascarado('123.456.789-09'), '***.456.789-**')
+  assert.equal(cpfMascarado('123'), null)
+  const t = dadosDeDetalhe(d)
+  assert.match(linhasCiotRepom(t, m).find((l) => l.dado === 'Motorista')!.valor, /CPF \*\*\*\.456\.789-\*\*/)
+  assert.match(linhasCiotRepom(t, m).find((l) => l.dado === 'Motorista')!.valor, /sem CNH no cadastro/)
+  const semCpf = { ...t, motorista: { nome: 'João', cpf: null, cnh: '123' } }
+  assert.match(linhasCiotRepom(semCpf, m).find((l) => l.dado === 'Motorista')!.valor, /sem CPF no cadastro · CNH cadastrada/)
+  assert.doesNotMatch(linhasValeRepom(t, m, 10).find((l) => l.dado === 'Motorista')!.valor, /informado|12345678909/)
+  assert.doesNotMatch(JSON.stringify(linhasCiotRepom(t, m)), /123\.456\.789-09|12345678909/)
+})
+
+test('prévia do CIOT na tela mostra nome, placas e cidades; a do vale fica como veio; o original não muda', () => {
+  const t = { ...dadosDeDetalhe(d), rota: { origem: 'São Paulo/SP', destino: 'Rio de Janeiro/RJ', distanciaKm: 430, ibgeOrigem: null, ibgeDestino: null } }
+  const servidor = { valor: 6100, motorista: '*******8909', placa: 'ABC1D23+DEF4G56', carreta: null, rota: 'Roteiro 148993 / percurso 4', eixos: 0 }
+  const tela = previaParaTela('ciot', servidor, t)
+  assert.equal(tela.motorista, 'João da Silva')
+  assert.equal(tela.placa, 'ABC1D23 + DEF4G56')
+  assert.equal(tela.rota, 'São Paulo/SP → Rio de Janeiro/RJ')
+  assert.equal(servidor.motorista, '*******8909')
+  assert.deepEqual(previaParaTela('vpo', servidor, t), servidor)
+})
+
+test('cadastro que a Repom pede para cadastrar vira aviso (não trava); o que o contrato já cobra não repete', () => {
+  const av = avisosCadastroRepom(d)
+  assert.ok(av.some((x) => /RG/.test(x)) && av.some((x) => /dependentes/.test(x)) && av.some((x) => /Endereco/i.test(x)))
+  assert.ok(!av.some((x) => /CPF do motorista|NCM|Placa do veiculo|Tipo de carga/.test(x)))
+  const r = montarContrato(d, m)
+  assert.equal(r.faltas.length, 0)
+  assert.ok(r.pedido && r.avisos && r.avisos.length > 0)
+  assert.equal(montarVale(d, m, 'Pedro').avisos, undefined)
+})

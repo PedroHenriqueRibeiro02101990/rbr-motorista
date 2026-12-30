@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { formatMoney } from '@rbr/shared/format'
-import { linhasCiotRepom, linhasValeRepom, nomeConfirmacaoValido, ROTULO_ESTADO, type Falta, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import { linhasCiotRepom, linhasValeRepom, nomeConfirmacaoValido, previaParaTela, ROTULO_ESTADO, type Falta, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import type { DadosDemo } from '../../lib/modoDemonstracao'
 import { FaixaFixa, Modal } from './CartaoCiot'
 import { Cabecalho, ESTILO_CAIXA, TabelaDados } from './PartesDemo'
@@ -15,6 +15,8 @@ export type PropsBloco = {
   tipo: 'ciot' | 'vpo'
   registro: RegistroRepom | null
   faltas: Falta[]
+  /** só CIOT: cadastro na Repom que a tela não consegue conferir; aparece na mesma lista das faltas, sem travar */
+  avisos?: string[]
   valor: number | null
   ocupado: string | null
   erro: string | null
@@ -74,7 +76,7 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
 
   async function conferir() {
     const p = await b.onPrevia()
-    if (p) { setPrevia(p); if (!vpo) setConfirmando(true) }
+    if (p) { setPrevia({ ...p, previa: previaParaTela(b.tipo, p.previa, dados) }); if (!vpo) setConfirmando(true) }
   }
   async function confirmar() {
     if (!previa) return
@@ -120,7 +122,13 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
         {previa && !emitido && <span>Prévia: <b>{formatMoney(previa.previa.valor)}</b> · {previa.previa.placa}{previa.previa.carreta ? ` + ${previa.previa.carreta}` : ''} · {previa.previa.rota || 'rota informada'}. Falta só comprar.</span>}
         {tag && <span>Tag: {tag}</span>}
         {!r && !previa && !tag && b.faltas.length === 0 && <span className="text-[color:var(--rbr-muted)]">Dados completos{b.valor != null ? ` (${formatMoney(b.valor)})` : ''}{b.maximo ? `; teto da fase de teste ${formatMoney(b.maximo)}` : ''}. {vpo ? 'Comece por Conferir prévia.' : 'O protocolo é gravado antes de ler a resposta; clicar de novo não gera outro CIOT.'}</span>}
-        {!r && b.faltas.length > 0 && <ul className="m-0 pl-4" style={{ color: '#8A5A00' }}>{b.faltas.map((f) => <li key={f.id}><b>{/^falta/i.test(f.texto) ? '' : 'Falta: '}{f.texto}</b> {f.como}</li>)}</ul>}
+        {!r && (b.faltas.length > 0 || (b.avisos?.length ?? 0) > 0) && (
+          <ul className="m-0 pl-4" style={{ color: '#8A5A00' }}>
+            {b.faltas.map((f) => <li key={f.id}><b>{/^falta/i.test(f.texto) ? '' : 'Falta: '}{f.texto}</b> {f.como}</li>)}
+            {(b.avisos ?? []).map((a) => <li key={a}>{a}</li>)}
+          </ul>
+        )}
+        {!r && (b.avisos?.length ?? 0) > 0 && <span className="text-[color:var(--rbr-muted)]" style={fv ? { fontSize: 12 } : undefined}>{b.faltas.length ? 'Os itens com “Falta” travam o botão. Os demais' : 'Estes itens'} só importam se o cadastro ainda não existir na Repom: ela exige motorista, contratado e veículo cadastrados lá antes do contrato e recusa se faltar.</span>}
         {b.info && <div className="rounded-lg px-3 py-2" style={{ background: '#E8F5EC', color: 'var(--rbr-positive)' }} role="status">{b.info}</div>}
         {b.erro && <div className="rounded-lg px-3 py-2" style={desligada ? { background: '#FDF1DC', color: '#8A5A00' } : { background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{b.erro}</div>}
       </div>
@@ -139,6 +147,7 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
             <dt className="text-[color:var(--rbr-muted)]">Rota</dt><dd className="m-0">{previa.previa.rota || '—'}</dd>
           </dl>
           <div className="text-[11px]" style={{ color: '#8A5A00' }}>Isto gera um documento real na Repom e movimenta saldo. Digite seu nome para confirmar.</div>
+ {b.erro && <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{b.erro}</div>}
           <input aria-label="Seu nome para confirmar" className="border rounded-lg px-3 py-2 text-sm" style={borda} placeholder="Seu nome completo" value={nome} onChange={(e) => setNome(e.target.value)} />
           <div className="flex gap-2 justify-end">
             <button type="button" className={botao} style={borda} onClick={() => setConfirmando(false)}>Voltar</button>
@@ -149,6 +158,7 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
       {cancelando && (
         <Modal titulo={vpo ? 'Cancelar vale-pedágio' : 'Cancelar CIOT'} onFechar={() => setCancelando(false)}>
           <div className="text-xs">Digite seu nome para registrar quem cancelou.</div>
+ {b.erro && <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{b.erro}</div>}
           <input aria-label="Seu nome para cancelar" className="border rounded-lg px-3 py-2 text-sm" style={borda} value={nome} onChange={(e) => setNome(e.target.value)} />
           <div className="flex gap-2 justify-end">
             <button type="button" className={botao} style={borda} onClick={() => setCancelando(false)}>Voltar</button>
@@ -175,7 +185,6 @@ export default function PainelRepom(p: PropsPainelRepom) {
   ]
   const rota = p.dados.rota.origem && p.dados.rota.destino ? `${p.dados.rota.origem} → ${p.dados.rota.destino}` : 'rota não informada'
   const veic = p.dados.veiculos.length ? p.dados.veiculos.map((v) => v.placa).join(' + ') : 'veículos não informados'
-  const bloco = aba === 'vpo' ? p.vpo : p.ciot
   const corpo = (
       <div className={p.so ? 'grid' : 'grid gap-4 min-[900px]:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] items-stretch'} data-aba={aba}>
         {p.so ? (
@@ -196,7 +205,10 @@ export default function PainelRepom(p: PropsPainelRepom) {
             <div className="text-[11px] text-[color:var(--rbr-muted)] mt-auto border-t pt-2.5" style={borda}>Tudo é puxado sozinho da operação, dos cadastros e da consulta de rota da Repom. Nada é digitado aqui.</div>
           </section>
         )}
-        <Acoes key={aba} b={bloco} desligada={p.desligada} dados={p.dados} fv={!!p.so} />
+        {/* Os dois ficam montados e só um aparece: trocar entre vale e CIOT não perde a prévia conferida nem o nome digitado. */}
+        {(['vpo', 'ciot'] as const).map((t) => (
+          <div key={t} style={{ display: aba === t ? 'contents' : 'none' }}><Acoes b={t === 'vpo' ? p.vpo : p.ciot} desligada={p.desligada} dados={p.dados} fv={!!p.so} /></div>
+        ))}
       </div>
   )
   if (p.so) {
