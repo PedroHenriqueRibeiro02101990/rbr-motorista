@@ -117,7 +117,8 @@ export function montarVale(d: DetalheOperacao, r: ResolvidoRepom, usuario: strin
 }
 
 /** Corpo de `repom-frete` (acao previa_contrato/emitir_contrato). Viagem digital (cartão 0): frete cai na conta digital Repom. */
-export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = new Date()): PedidoMontado<{ contrato: Record<string, unknown>; valor: number }> {
+/** `ncm`: o NCM já resolvido pelo Fiscal (operação, depois NF-e, depois cotação); sem ele só olhamos a cotação e a operação, e a OP com NCM só na NF-e acusaria falta sem ter. */
+export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = new Date(), ncmResolvido?: string | null): PedidoMontado<{ contrato: Record<string, unknown>; valor: number }> {
   const f: Falta[] = []
   const tit = d.titular ?? d.motorista
   const docTit = dig(tit?.cnpj) || dig(tit?.cpf)
@@ -127,7 +128,7 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   const adiant = num(d.condicao?.valor_adiantamento) ?? 0
   const peso = num(d.operacao.peso_bruto)
   const valorCarga = num(d.operacao.valor_declarado_nfe)
-  const ncm = dig((d.cotacao?.ncms_produtos ?? [])[0] ?? d.operacao.ncm)
+  const ncm = dig(ncmResolvido || (d.cotacao?.ncms_produtos ?? [])[0] || d.operacao.ncm)
   const cte = d.documentos.find((x) => x.tipo === 'cte')
   const cteSN = serieNumeroDaChave(cte?.chave_acesso)
   const nfChave = dig(d.cotacao?.nf_chave_acesso)
@@ -204,7 +205,7 @@ const brl = (n: number | null | undefined) => (n == null ? NI : n.toLocaleString
 const ou = (v: string | number | null | undefined) => (v == null || v === '' ? NI : String(v))
 
 /** Os mesmos dados da operação, no formato que a tabela da demonstração já usa. */
-export function dadosDeDetalhe(d: DetalheOperacao): DadosDemo {
+export function dadosDeDetalhe(d: DetalheOperacao, ncmResolvido?: string | null): DadosDemo {
   const c = d.cotacao
   const tit = d.titular ?? d.motorista
   return {
@@ -213,7 +214,7 @@ export function dadosDeDetalhe(d: DetalheOperacao): DadosDemo {
     motorista: { nome: d.motorista?.nome ?? null, cpf: d.motorista?.cpf ?? null, cnh: d.motorista?.cnh_numero_registro ?? null },
     veiculos: [...(d.veiculo ? [{ placa: d.veiculo.placa, eixos: d.veiculo.quantidade_eixos ?? null, cavalo: true }] : []), ...d.reboques.map((r) => ({ placa: r.placa, eixos: r.quantidade_eixos ?? null, cavalo: false }))],
     rota: { origem: c?.cidade_origem ? `${c.cidade_origem}/${c.uf_origem ?? '?'}` : null, destino: c?.cidade_destino ? `${c.cidade_destino}/${c.uf_destino ?? '?'}` : null, distanciaKm: c?.distancia_km != null ? Number(c.distancia_km) : null, ibgeOrigem: c?.ibge_origem ?? null, ibgeDestino: c?.ibge_destino ?? null },
-    carga: { ncm: d.operacao.ncm ?? (c?.ncms_produtos ?? [])[0] ?? null, pesoKg: d.operacao.peso_bruto != null ? Number(d.operacao.peso_bruto) : null },
+    carga: { ncm: ncmResolvido || d.operacao.ncm || (c?.ncms_produtos ?? [])[0] || null, pesoKg: d.operacao.peso_bruto != null ? Number(d.operacao.peso_bruto) : null },
     frete: { total: d.condicao?.valor_total_contrato != null ? Number(d.condicao.valor_total_contrato) : null, adiantamento: d.condicao?.valor_adiantamento != null ? Number(d.condicao.valor_adiantamento) : null },
     datas: { inicio: d.operacao.coleta_prevista ?? null, fim: d.operacao.entrega_prevista ?? null },
     numeroOperacao: null,

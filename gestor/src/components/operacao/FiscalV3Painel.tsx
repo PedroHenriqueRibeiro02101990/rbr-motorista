@@ -229,7 +229,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
               <li>{dados.motoristaNome && dados.placa ? <><span className="y">✓</span><span>Dados conferidos (motorista e veículo)</span></> : <><span className="x">✗</span><span>Faltam dados do motorista ou do veículo</span></>}</li>
             </ul>
       </section>
-      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
+      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal ncm={dados.ncm} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
       <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 12 }}>
         <details key={`manual-vpo-${repomDesligada}`} open={repomDesligada && !vpo.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Comprou fora do sistema? Lançar o vale à mão</summary>
           <div className="grid" style={{ marginTop: 12 }}>

@@ -119,3 +119,12 @@ test('cadastro que a Repom pede para cadastrar vira aviso (não trava); o que o 
   assert.ok(r.pedido && r.avisos && r.avisos.length > 0)
   assert.equal(montarVale(d, m, 'Pedro').avisos, undefined)
 })
+
+test('NCM só na NF-e (OP-0360): o contrato usa o NCM já resolvido pelo Fiscal em vez de acusar falta', () => {
+  const semNcm = { ...d, operacao: { ...d.operacao, ncm: null }, cotacao: { ...d.cotacao, ncms_produtos: [] } } as unknown as DetalheOperacao
+  assert.ok(montarContrato(semNcm, m).faltas.some((x) => x.id === 'ncm'))
+  const r = montarContrato(semNcm, m, new Date(), '94069090')
+  assert.equal(r.faltas.length, 0)
+  assert.equal((r.pedido!.contrato as { ncm: string }).ncm, '94069090')
+  assert.equal(dadosDeDetalhe(semNcm, '94069090').carga.ncm, '94069090')
+})
