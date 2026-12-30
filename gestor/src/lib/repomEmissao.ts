@@ -161,6 +161,8 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
       contrato: {
         hiredNationalId: docTit, operationIdentifier: String(d.operacao.sequencia ?? d.operacao.id).slice(0, 30), cardNumber: 0,
         routeTraceCode: rota!.percurso, routeRouteCode: rota!.roteiro, issueDate: agora.toISOString(),
+        ...(dig(d.cotacao?.ibge_origem).length === 7 && dig(d.cotacao?.ibge_destino).length === 7 ? { ibgeOrigem: dig(d.cotacao?.ibge_origem), ibgeDestino: dig(d.cotacao?.ibge_destino) } : {}),
+        ...(num(d.cotacao?.distancia_km) != null ? { distanciaKm: num(d.cotacao?.distancia_km)! } : {}),
         totalFreightValue: frete!, totalLoadWeight: peso!, totalLoadValue: valorCarga!, advanceMoneyValue: Math.min(adiant, frete!),
         branchCode: filial, ncm, anttCodeType: tipoAntt!,
         entrega: { esperadaEm: new Date(entrega!).toISOString(), tipoLocal: 'DigitalPayment' },

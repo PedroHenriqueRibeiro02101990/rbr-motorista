@@ -128,3 +128,10 @@ test('NCM só na NF-e (OP-0360): o contrato usa o NCM já resolvido pelo Fiscal 
   assert.equal((r.pedido!.contrato as { ncm: string }).ncm, '94069090')
   assert.equal(dadosDeDetalhe(semNcm, '94069090').carga.ncm, '94069090')
 })
+
+test('contrato leva IBGE de origem e destino e a distância da cotação (a Repom recusou sem IBGE no QA, erro 725)', () => {
+  const com = { ...d, cotacao: { ...d.cotacao, ibge_origem: '3550308', ibge_destino: '3304557', distancia_km: 430 } } as unknown as DetalheOperacao
+  const c = montarContrato(com, m).pedido!.contrato as Record<string, unknown>
+  assert.equal(c.ibgeOrigem, '3550308'); assert.equal(c.ibgeDestino, '3304557'); assert.equal(c.distanciaKm, 430)
+  assert.equal('ibgeOrigem' in (montarContrato(d, m).pedido!.contrato as object), false)
+})

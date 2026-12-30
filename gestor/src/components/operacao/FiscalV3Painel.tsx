@@ -24,7 +24,7 @@ import { etapaCiot, etapaVpo } from '../../../../supabase/functions/_shared/lanc
 // Aba Fiscal v3 IGUAL A PREVIA APROVADA (docs/design/preview-fiscal-completo-v3-2026-11-18.html): esteira de 4 cartoes clicaveis no topo e UMA visao por cartao
 // (fita de etapas + painel da esquerda + painel Acoes). So desenho: emitir, cancelar, carta de correcao e trocar condutor chamam as MESMAS rotinas da tela
 // (props). Estado e avisos vem do BANCO (G5). Atras de VITE_FISCAL_V3 (so operacao real manual; DEMO/teste ficam como estao).
-const CSS = `
+export const CSS = `
 .fv3{--navy:var(--ac);--gold-t:var(--tinta);--line:var(--linha);--soft:#f6f7f9;--fg:var(--tinta);--mut:var(--mudo);--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 .fv3 *{box-sizing:border-box}
 .fv3 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 4px}
