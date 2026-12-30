@@ -46,11 +46,11 @@ export default function PreVoo({ operacaoId, tipo, onIr }: { operacaoId: string;
   useEffect(() => {
     let vivo = true
     void (async () => {
-      const { data: op } = await supabase.from('operacoes').select('pessoa_alocada_id, veiculo_id, cavalo_veiculo_id').eq('id', operacaoId).maybeSingle()
+      const { data: op } = await supabase.from('operacoes').select('pessoa_alocada_id, veiculo_id').eq('id', operacaoId).maybeSingle()
       if (!vivo || !op?.pessoa_alocada_id) return setCadastro([])
       const [{ data: p }, { data: v }] = await Promise.all([
         supabase.from('pessoas').select('pix, celular').eq('id', op.pessoa_alocada_id).maybeSingle(),
-        supabase.from('veiculos').select('crlv_foto_url').eq('id', (op.cavalo_veiculo_id ?? op.veiculo_id) as string).maybeSingle(),
+        supabase.from('veiculos').select('crlv_foto_url').eq('id', op.veiculo_id as string).maybeSingle(),
       ])
       if (!vivo) return
       const falta: Item[] = []

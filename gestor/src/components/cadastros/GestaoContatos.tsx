@@ -137,7 +137,7 @@ function mensagemErro(e: { message?: string; code?: string } | null | undefined)
 }
 
 // Aplica os filtros (menos status) numa consulta de contatos_motoristas.
-function aplicarFiltros<Q extends { eq: (c: string, v: string) => Q; or: (f: string) => Q }>(q: Q, f: Filtros): Q {
+function aplicarFiltros<Q extends { eq: (c: string, v: string) => Q; or: (f: string) => Q; ilike: (c: string, v: string) => Q }>(q: Q, f: Filtros): Q {
   const busca = f.busca.trim()
   if (busca) {
     const termo = busca.replace(/[,()*%]/g, ' ').trim()

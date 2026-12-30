@@ -416,7 +416,7 @@ export default function OperacaoFluxo({
         )}
         <MaisAcoes
           agenciador={agenciador}
-          podeCancelar={!!onCancelar && o.status !== 'cancelada' && o.status !== 'fechada' && o.status !== 'finalizada'}
+          podeCancelar={!!onCancelar && o.status !== 'cancelada' && o.status !== 'fechada' && (o.status as string) !== 'finalizada'}
           onAcao={(a) => {
             if (a === 'ficha') setFichaAberta(true)
             else if (a === 'ordem') setOrdemAberta(true)
