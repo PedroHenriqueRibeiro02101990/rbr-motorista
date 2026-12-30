@@ -5,6 +5,7 @@
 // Modo teste das pessoas (PROSPECCAO_MODO_TESTE_PESSOA, separado do modo teste do robo): vai so para prospeccao_destinos_teste, e o toque nao e registrado na empresa.
 //   ficha: { cnpj, para, assunto, corpo, anexos? } -> { ok, teste?, de?, erro? }
 //   Comercial · E-mails: { caixa: true, responder_a?, rascunho?, para, cc?, assunto, corpo, anexos? } (RPC comercial_caixa_email_preparar; mesmas travas)
+import { lerWhatsapp, montarCorpo } from "../_shared/assinaturaWhatsapp.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import { admin, enviarEmail, lerCaixas, lerFlags, logar, smtpDaCaixa } from "../_shared/prospeccaoEdge.ts";
 import { cabecalhosCaixa, acaoParaErroSmtp } from "../_shared/prospeccaoCaixa.ts";
@@ -52,11 +53,14 @@ Deno.serve(async (req) => {
     // assinatura do perfil de quem envia; sem perfil preenchido vale a da caixa
     const { data: minha } = await usuario.rpc("comercial_minha_assinatura");
     const assinatura = typeof minha === "string" && minha.trim() ? minha.trim() : `${caixa.assinatura}\n${caixa.endereco}\nwww.rbrcargo.com.br`;
+    // um WhatsApp só (o da RBR, parâmetro RBR_WHATSAPP) com link clicável; o e-mail sai com as duas versões, texto e HTML simples
+    const { data: zap } = await admin.from("parametros_sistema").select("valor").eq("chave", "RBR_WHATSAPP").maybeSingle();
+    const corpoFinal = montarCorpo(p.corpo, assinatura, lerWhatsapp(zap?.valor));
 
     const f = await lerFlags();
     const cab = cabecalhosCaixa({ messageId, emResposta: p.em_resposta ? { messageId: p.em_resposta, referencias: p.referencias } : undefined });
     try {
-      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: `${p.corpo}\n\n--\n${assinatura}`, anexos, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTestePessoa);
+      await enviarEmail(smtp, { para: [p.para].flat(), cc: p.cc ?? [], assunto: p.assunto, texto: corpoFinal.texto, html: corpoFinal.html, anexos, messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: cab.headers }, f.modoTestePessoa);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const codigo = (err as { responseCode?: number }).responseCode ?? null;

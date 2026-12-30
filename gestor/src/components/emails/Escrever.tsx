@@ -121,7 +121,8 @@ export default function Escrever({ inicial, origem, ia = 'livre', envio, aviso, 
       <div className="border rounded-[12px] bg-white" style={{ borderColor: LINHA }}>
         <textarea value={e.corpo} onChange={(x) => muda({ corpo: x.target.value })} rows={7} aria-label="Texto" placeholder={naFila ? 'A IA está escrevendo. O texto aparece aqui sozinho.' : 'Escreva aqui.'} className="w-full rounded-[12px] px-3 pt-2.5 text-[15px] leading-relaxed bg-transparent" />
         <div className="px-3 py-2 border-t text-[12px] whitespace-pre-line leading-snug" style={{ borderColor: LINHA, color: MUDO }} aria-label="Assinatura">
-          {perfil?.assinatura ?? (semPerfil ? 'Sua assinatura ainda não foi preenchida.' : 'A assinatura entra sozinha.')} <Link to="/perfil" className="underline">{semPerfil ? 'Preencher' : 'Editar'}</Link>
+          {(perfil?.assinatura ?? (semPerfil ? 'Sua assinatura ainda não foi preenchida.' : 'A assinatura entra sozinha.')).split('\n').map((l, k) => /^whatsapp\b/i.test(l) ? <span key={k} className="block"><a href="https://wa.me/5511953977966" className="underline" style={{ color: 'var(--ac-texto)' }}>{l}</a></span> : <span key={k} className="block">{l}</span>)}
+          <Link to="/perfil" className="underline">{semPerfil ? 'Preencher' : 'Editar'}</Link>
         </div>
       </div>
       {(erro || semEnvio || salvo || (mexido && trava)) && <p className="text-[12px]" role={erro ? 'alert' : 'status'} style={{ color: erro ? 'var(--rbr-danger)' : MUDO }}>{erro || semEnvio || (mexido && trava) || 'Guardado em Rascunhos'}</p>}

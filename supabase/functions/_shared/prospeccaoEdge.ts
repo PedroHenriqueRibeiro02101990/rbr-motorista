@@ -110,7 +110,7 @@ export async function smtpDaCaixa(c: CaixaRow): Promise<Smtp | null> {
 }
 export interface Anexo { filename: string; content: Uint8Array; contentType?: string }
 export interface EmailSaida {
-  para: string[]; cc?: string[]; assunto: string; texto: string; messageId?: string; inReplyTo?: string; references?: string; headers?: Record<string, string>; anexos?: Anexo[];
+  para: string[]; cc?: string[]; assunto: string; texto: string; html?: string; messageId?: string; inReplyTo?: string; references?: string; headers?: Record<string, string>; anexos?: Anexo[];
 }
 /**
  * Envia texto puro (sem HTML, imagem ou rastreador). Em modo teste, vai so para os destinos de teste com [TESTE] no assunto.
@@ -129,9 +129,9 @@ export async function enviarEmail(smtp: Smtp, e: EmailSaida, modoTeste: boolean)
   const compositor = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" });
   const info = await compositor.sendMail({
     from: { name: smtp.nome || "RBR Cargo", address: smtp.usuario }, replyTo: smtp.usuario,
-    to: para, cc, subject: assunto, text: e.texto, messageId: e.messageId, inReplyTo: e.inReplyTo, references: e.references, headers: e.headers,
+    to: para, cc, subject: assunto, text: e.texto, ...(e.html ? { html: e.html } : {}), messageId: e.messageId, inReplyTo: e.inReplyTo, references: e.references, headers: e.headers,
     attachments: (e.anexos ?? []).map((a) => ({ filename: a.filename, content: a.content, contentType: a.contentType })),
-    // sem html, sem rastreador de abertura, sem encurtador de link
+    // html só quando o chamador manda (assinatura com link do WhatsApp): simples, sem imagem, sem rastreador de abertura, sem encurtador de link
   });
   const raw = new Uint8Array(info.message as Uint8Array);
   const envelope = { from: smtp.usuario, to: [...para, ...cc] };
