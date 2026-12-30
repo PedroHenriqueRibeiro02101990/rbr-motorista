@@ -1,6 +1,7 @@
 // Prospeccao, Etapa 5: regras PURAS do agente de IA (classificacao -> acao, validador de texto, custo e teto, experimentos, allowlist do analista).
 // Sem Deno, sem rede, sem API paga. As funcoes de borda (prospeccao-agente / prospeccao-analista) so chamam a IA e executam o que estas regras permitem.
 import { blocoAssinatura, saudacaoDoHorario, validarModelo } from "./prospeccaoRegras.ts";
+import { montarTexto, type EmpresaTexto, type Variacao } from "./primeiroContatoColecao.ts";
 
 export const WHATSAPP_RBR = "(11) 95397-7966";
 // numeros da RBR que podem aparecer (WhatsApp e o fixo que ja consta no toque 1)
@@ -250,10 +251,10 @@ export function camposDeEnvio(assinaturaDaCaixa: string | null | undefined, agor
   const base = { ...camposDaAssinatura(assinaturaDaCaixa), whatsapp: WHATSAPP_RBR };
   return { ...base, saudacao: saudacaoDoHorario(agora), assinatura: blocoAssinatura(base.assinante, base.whatsapp) };
 }
-/** Maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro..."); a saudacao ("Ola, bom dia!") e a assinatura ficam como estao. */
+/** Maiuscula so quando o campo abre o texto ou uma linha ("Sou o Pedro...", "Bom dia!"); no meio da frase ("Ola, bom dia!") e a assinatura ficam como estao. */
 export function preencherCamposEnvio(txt: string, campos: CamposEnvio): string {
   return txt.replace(/\{(whatsapp|assinante|apresentacao|saudacao|assinatura)\}/g, (_x, k: string, pos: number, todo: string) =>
-    (k !== "saudacao" && k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
+    (k !== "assinatura" && (pos === 0 || todo[pos - 1] === "\n") ? campos[k].charAt(0).toUpperCase() + campos[k].slice(1) : campos[k]));
 }
 /** Contato sem nome: tira "{nome}, " (sem deixar virgula solta) e poe a 1a letra em maiuscula. */
 export function abrirTexto(txt: string, nome: string | null): string { const s = preencherNome(txt, nome); return s.charAt(0).toUpperCase() + s.slice(1); }
@@ -266,4 +267,15 @@ export function textoDeEnvio(assunto: string, corpo: string, assinaturaDaCaixa: 
   const campos = camposDeEnvio(assinaturaDaCaixa, agora);
   const a = preencherCamposEnvio(assunto, campos), c = preencherCamposEnvio(corpo, campos);
   return { assunto: a, corpo: c, validacao: validarTextoSaida(`${a}\n${c}`, { exigeRodape: true, permiteWhatsappRbr: true, emailsPermitidos: [emailDoContato] }) };
+}
+
+// ---- 1o toque pela colecao de textos por ramo (30/12/2026, aprovada pelo Pedro) -------------------------------
+export type PrimeiroToque = { ok: true; corpo: string; variacao_id: string; familia: string } | { ok: false; erro: string };
+/** Texto do 1o toque: variacao do ramo menos usada, abertura com o nome de quem assina (dono da caixa do robo) e WhatsApp da RBR.
+ * {saudacao} fica no texto (preenchida na hora do envio) e {assinatura} entra no fim, como nos modelos. Sem variacao ou com marcador sobrando: falha (o robo usa o modelo). */
+export function primeiroToqueDaColecao(vars: Variacao[], e: EmpresaTexto, usos: Record<string, number>, assinaturaDaCaixa: string | null | undefined, agora: Date): PrimeiroToque {
+  const campos = camposDeEnvio(assinaturaDaCaixa, agora);
+  const r = montarTexto(vars, e, usos, agora, campos.assinante === "RBR Cargo" ? null : campos.assinante, campos.whatsapp, true);
+  if (!r.ok) return { ok: false, erro: r.erro };
+  return { ok: true, corpo: `${r.texto}\n\n{assinatura}`, variacao_id: r.variacao_id, familia: r.familia };
 }

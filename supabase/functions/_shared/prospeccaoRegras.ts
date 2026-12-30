@@ -2,6 +2,12 @@
 // Os robos (prospeccao-enviar / prospeccao-ler) so orquestram: toda decisao de "pode ou nao pode" passa por aqui.
 
 export const FUSO = "America/Sao_Paulo";
+/** Rascunhos de 1o toque esperando aprovacao/envio: o robo so cria mais quando ha menos que isso. Evita 235 rascunhos de uma vez, que o Pedro nao consegue aprovar e que escondem as empresas dos vendedores. */
+export const RASCUNHOS_PENDENTES_MAX = 30;
+/** Quantos rascunhos novos cabem agora (no maximo `porRodada`), dado o que ja esta pendente. */
+export function vagasDeRascunho(pendentes: number, porRodada = 10, max = RASCUNHOS_PENDENTES_MAX): number {
+  return Math.max(0, Math.min(porRodada, max - Math.max(0, Math.floor(pendentes))));
+}
 export const TETO_ABSOLUTO_DIA = 100; // nunca ultrapassar, mesmo que a rampa/parametro diga mais
 export const DOMINIO = "rbrcargo.com.br";
 export const ALIAS_DESCADASTRO = `descadastrar@${DOMINIO}`;

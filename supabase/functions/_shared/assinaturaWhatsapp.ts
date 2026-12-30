@@ -32,3 +32,11 @@ export function montarCorpo(corpo: string, assinatura: string, w: WhatsappRbr = 
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2430">${esc(corpo).replace(/\r?\n/g, "<br>\n")}<br><br>--<br>\n<div style="font-size:13px;color:#4b5563">${sig}</div></div>`;
   return { texto, html };
 }
+
+/** E-mail do robo (o corpo ja traz a assinatura): a linha "WhatsApp (11) 95397-7966" ganha o link no texto puro, e na versao HTML todo numero da RBR vira link que abre a conversa. */
+export function corpoComLinkWhatsapp(corpo: string, w: WhatsappRbr = WHATSAPP_PADRAO, nome = ""): { texto: string; html: string } {
+  const texto = corpo.split("\n").map((l) => (ehZap(l) && l.includes(w.exibir) && !/https?:/i.test(l) ? `${l.trimEnd()} - https://wa.me/${w.numero}` : l)).join("\n");
+  const a = `<a href="${esc(linkWhatsapp(w, nome))}">${esc(w.exibir)}</a>`;
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#1f2430">${esc(corpo).split(esc(w.exibir)).join(a).replace(/\r?\n/g, "<br>\n")}</div>`;
+  return { texto, html };
+}

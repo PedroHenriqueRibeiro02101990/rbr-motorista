@@ -234,8 +234,9 @@ export function primeiroNome(nome?: string | null): string | null {
 export interface TextoPronto { ok: true; texto: string; variacao_id: string; familia: Familia }
 export interface TextoFalha { ok: false; erro: "sem_variacao" | "marcador_sobrando" }
 
-/** Preenche {saudacao} ("Bom dia"/"Boa tarde"), {empresa} e {cidade}. Se sobrar qualquer {marcador}, falha em vez de mandar texto quebrado. */
-export function montarTexto(vars: Variacao[], e: EmpresaTexto, usos: Record<string, number>, agora: Date = new Date(), vendedor?: string | null, whatsapp?: string | null): TextoPronto | TextoFalha {
+/** manterSaudacao: deixa {saudacao} no texto para ser preenchida na hora do ENVIO (o robo cria o rascunho horas ou dias antes e a saudacao depende da hora em que sai).
+ * Preenche {saudacao} ("Bom dia"/"Boa tarde"), {empresa} e {cidade}. Se sobrar qualquer {marcador}, falha em vez de mandar texto quebrado. */
+export function montarTexto(vars: Variacao[], e: EmpresaTexto, usos: Record<string, number>, agora: Date = new Date(), vendedor?: string | null, whatsapp?: string | null, manterSaudacao = false): TextoPronto | TextoFalha {
   const familia = familiaDoRamo(e.segmento, e.cnae_descricao);
   const nome = nomeParaTexto(e.razao_social, e.nome_fantasia), cidade = cidadeParaTexto(e.municipio), produto = produtoDoCnae(e.cnae_descricao);
   const v = escolherVariacao(candidatas(vars, familia, !!cidade, !!nome, !!produto), usos, e.cnpj);
@@ -244,7 +245,7 @@ export function montarTexto(vars: Variacao[], e: EmpresaTexto, usos: Record<stri
   const cta = (wa ? CTAS_COM_WHATSAPP : CTAS_SEM_WHATSAPP)[hash(e.cnpj + "c") % 8].replaceAll("{whatsapp}", wa ?? "");
   const sd = saudacaoDoHorario(agora), nomeV = primeiroNome(vendedor);
   const ab = nomeV ? ABERTURAS_COM_NOME[hash(e.cnpj + "a") % ABERTURAS_COM_NOME.length].replaceAll("{vendedor}", nomeV) : ABERTURAS_SEM_NOME[hash(e.cnpj + "a") % ABERTURAS_SEM_NOME.length];
-  const texto = v.texto.replaceAll("{abertura}", ab).replaceAll("{cta}", cta).replaceAll("{saudacao}", sd.charAt(0).toUpperCase() + sd.slice(1)).replaceAll("{empresa}", nome ?? "").replaceAll("{produto}", produto ?? "").replaceAll("{cidade}", cidade ?? "");
-  if (/\{[a-z_]+\}/i.test(texto)) return { ok: false, erro: "marcador_sobrando" };
+  const texto = v.texto.replaceAll("{abertura}", ab).replaceAll("{cta}", cta).replaceAll("{saudacao}", manterSaudacao ? "{saudacao}" : sd.charAt(0).toUpperCase() + sd.slice(1)).replaceAll("{empresa}", nome ?? "").replaceAll("{produto}", produto ?? "").replaceAll("{cidade}", cidade ?? "");
+  if (/\{[a-z_]+\}/i.test(manterSaudacao ? texto.replaceAll("{saudacao}", "") : texto)) return { ok: false, erro: "marcador_sobrando" };
   return { ok: true, texto, variacao_id: v.id, familia: v.familia === "geral" ? "geral" : familia };
 }

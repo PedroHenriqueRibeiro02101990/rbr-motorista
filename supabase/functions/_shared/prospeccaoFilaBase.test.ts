@@ -79,3 +79,33 @@ test("fila do robo (correcao 30/12): empresa SEM prova no mesmo dominio nao toma
   assert.equal(await mk(mig), 0);   // antes: a sem prova tomava a vaga e a com prova saia
   assert.equal(await mk(mig2), 1);  // agora: entra a com prova
 });
+
+// ---- 30/12: o gatilho de pontuacao zerava nota e faixa das empresas carregadas (robo so prepara A/B) ------------------------------------
+const mig3 = readFileSync(new URL("../../migrations/20261230-1900-robo-fila-nota-e-faixa-da-base.sql", import.meta.url), "utf8");
+const GATILHO = `
+  create function public.trg_fn_prospeccao_empresa_pontuar() returns trigger language plpgsql as $$
+  begin new.pontuacao := 0; new.classe := 'C'; return new; end $$;   -- criterios vazio: nota 0, faixa C (igual ao banco real)
+  create trigger trg_prospeccao_empresa_pontuar before insert or update of criterios, penalidade_risco on public.prospeccao_empresas for each row execute function public.trg_fn_prospeccao_empresa_pontuar();`;
+const baseA = (db: Db) => db.exec(`
+  insert into public.prospeccao_base (cnpj, razao_social, segmento_rbr, pontuacao, classe, melhor_email, melhor_email_mx, email_verificado, site_encontrado, site_confianca, site_cita_empresa, site_no_ar)
+  values ('00000000000031','Alta','atacadistas',83,'A','a@alta31.com.br',true,'valido','alta31.com.br','confirmado_site',true,true),
+         ('00000000000032','Media','atacadistas',60,'B','b@media32.com.br',true,'valido','media32.com.br','confirmado_site',true,true)`);
+
+test("carga grava nota e faixa da base (o gatilho de pontuacao nao zera)", { skip: !PGlite }, async () => {
+  const db = await montar(mig3.slice(mig3.indexOf("create or replace function public.prospeccao_robo_fila_base")));
+  await db.exec(GATILHO); await baseA(db);
+  await db.query(`select public.prospeccao_robo_fila_base(10, false)`);
+  const r = (await db.query(`select cnpj, pontuacao, classe from public.prospeccao_empresas order by cnpj`)).rows;
+  assert.deepEqual(r.map((x) => `${x.cnpj}:${x.pontuacao}:${x.classe}`), ["00000000000031:83:A", "00000000000032:60:B"]);
+});
+
+test("conserto das empresas ja carregadas com a funcao antiga (nota 0, faixa C) devolve nota e faixa da base e nao mexe nas outras", { skip: !PGlite }, async () => {
+  const db = await montar(mig2);   // funcao ANTIGA (20261230-0900)
+  await db.exec(GATILHO); await baseA(db);
+  await db.query(`select public.prospeccao_robo_fila_base(10, false)`);
+  assert.deepEqual((await db.query(`select distinct classe from public.prospeccao_empresas`)).rows.map((x) => x.classe), ["C"]);  // o defeito
+  await db.exec(`insert into public.prospeccao_empresas (cnpj, razao_social, status, origem_contato, criterios, pontuacao, classe) values ('00000000000099','Antiga','qualificado','outra origem','{}'::jsonb,41,'C')`);
+  await db.exec(mig3.slice(mig3.lastIndexOf("-- (2) conserta")));
+  const r = (await db.query(`select cnpj, pontuacao, classe from public.prospeccao_empresas order by cnpj`)).rows;
+  assert.deepEqual(r.map((x) => `${x.cnpj}:${x.pontuacao}:${x.classe}`), ["00000000000031:83:A", "00000000000032:60:B", "00000000000099:0:C"]);  // a de outra origem fica como estava (o gatilho zerou na inclusao do teste)
+});

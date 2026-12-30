@@ -10,12 +10,14 @@ import {
 } from "../_shared/prospeccaoEdge.ts";
 import {
   cabecalhosEnvio, certezaDeNaoEnviado, leituraEmDia, dentroDaJanelaEnvio, emailBloqueado, erroDeDestinatario, escolherProximo, modeloPendente, motivoDeNaoEnviar, novoMessageId,
-  assinarPelaCaixa, modoTesteDaResposta, partesSP, preencherModelo, proximoToque, respostaDePessoa, statusPorMx, TETO_ABSOLUTO_DIA, type Candidato, type PassoJornada, type ResultadoMx,
+  assinarPelaCaixa, modoTesteDaResposta, partesSP, preencherModelo, proximoToque, respostaDePessoa, statusPorMx, TETO_ABSOLUTO_DIA, vagasDeRascunho, type Candidato, type PassoJornada, type ResultadoMx,
 } from "../_shared/prospeccaoRegras.ts";
 import {
   acaoParaErroSmtp, cabecalhosCaixa, escolherCaixa, intervaloDaCaixaSeg, limiteDaCaixa, proximoNivelRecuo, recuoSegundos,
 } from "../_shared/prospeccaoCaixa.ts";
-import { abrirTexto, garantirRodape, grupoVariantePorEmpresa, textoDeEnvio, usarVariante, validarRascunho } from "../_shared/prospeccaoAgente.ts";
+import { abrirTexto, garantirRodape, grupoVariantePorEmpresa, primeiroToqueDaColecao, textoDeEnvio, usarVariante, validarRascunho } from "../_shared/prospeccaoAgente.ts";
+import type { Variacao } from "../_shared/primeiroContatoColecao.ts";
+import { corpoComLinkWhatsapp, lerWhatsapp, nomeDaAssinatura } from "../_shared/assinaturaWhatsapp.ts";
 import { experimentosAtivos, type Experimento } from "../_shared/prospeccaoIaEdge.ts";
 
 type Msg = { id: string; empresa_id: string; contato_id: string; toque: number; assunto: string; corpo: string; status: string; tentativas: number; teste_enviado_em: string | null };
@@ -64,9 +66,47 @@ async function verificarEmail(c: Con): Promise<string | null> {
   return status;
 }
 
+async function carregarColecao(): Promise<{ colecao: Variacao[]; usos: Record<string, number>; assinaturaRobo: string | null }> {
+  const usos: Record<string, number> = {};
+  try {
+    const colecao = ((await admin.from("prospeccao_textos_primeiro_contato").select("id, familia, texto, ativa").eq("ativa", true)).data ?? []) as Variacao[];
+    if (!colecao.length) return { colecao: [], usos, assinaturaRobo: null };
+    for (const r of (await admin.from("prospeccao_textos_usos").select("variacao_id").limit(50000)).data ?? []) { const k = (r as { variacao_id: string }).variacao_id; usos[k] = (usos[k] ?? 0) + 1; }
+    const { data: pc } = await admin.from("parametros_sistema").select("valor").eq("chave", "PROSPECCAO_ROBO_CAIXA").maybeSingle();
+    const end = String((pc as { valor: unknown } | null)?.valor ?? "pedro@rbrcargo.com.br").toLowerCase();
+    const { data: cx } = await admin.from("prospeccao_caixas").select("assinatura").eq("endereco", end).maybeSingle();
+    return { colecao, usos, assinaturaRobo: (cx as { assinatura: string | null } | null)?.assinatura ?? null };
+  } catch { return { colecao: [], usos, assinaturaRobo: null }; }
+}
+
+/** Mensagem aprovada so para TESTE (teste_enviado_em preenchido) e nunca enviada: no modo real nao serve; sai da fila e a empresa volta a "qualificado". Nunca toca em mensagem com message_id ou enviado_em. */
+async function limparSobrasDeTeste(agora: Date) {
+  try {
+    const { data } = await admin.from("prospeccao_mensagens").select("id, empresa_id").in("status", ["rascunho", "aprovado"]).is("message_id", null).is("enviado_em", null).not("teste_enviado_em", "is", null).limit(500);
+    const sobras = (data ?? []) as { id: string; empresa_id: string }[];
+    if (!sobras.length) return;
+    await admin.from("prospeccao_mensagens").delete().in("id", sobras.map((x) => x.id));
+    const ids = [...new Set(sobras.map((x) => x.empresa_id))];
+    const { data: restam } = await admin.from("prospeccao_mensagens").select("empresa_id").in("empresa_id", ids);
+    const comMsg = new Set(((restam ?? []) as { empresa_id: string }[]).map((x) => x.empresa_id));
+    const livres = ids.filter((i) => !comMsg.has(i));
+    if (livres.length) {
+      await admin.from("prospeccao_empresas").update({ status: "qualificado" }).in("id", livres).eq("status", "em_aprovacao");
+      const { data: cn } = await admin.from("prospeccao_empresas").select("cnpj").in("id", livres);
+      const cnpjs = ((cn ?? []) as { cnpj: string }[]).map((x) => x.cnpj);
+      if (cnpjs.length) await admin.from("prospeccao_textos_usos").delete().in("cnpj", cnpjs).is("enviado_em", null);
+    }
+    await logar("enviar", "sobras_de_teste_removidas", { resultado: `${sobras.length} mensagem(ns) de teste removida(s) ao ligar o modo real (${agora.toISOString()})` });
+  } catch { /* melhor esforco: sobra de teste nunca sai de verdade (trava no envio) */ }
+}
+
 // Prepara mensagens: seguimentos vencidos e 1os toques. Com aprovacao obrigatoria nasce "rascunho"; sem ela, "aprovado".
 async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], modelos: Map<string, { assunto: string; corpo: string; ativo: boolean }>, agora: Date) {
   const statusNovo = f.aprovacaoObrigatoria ? "rascunho" : "aprovado";
+  // Modo REAL: sobra de teste (aprovada so para teste e nunca enviada de verdade) sai da fila para a empresa poder receber o 1o toque de verdade.
+  if (!f.modoTeste) await limparSobrasDeTeste(agora);
+  // Colecao de textos do 1o toque por ramo (migrations 1700/1710). Vazia ou fora do ar: o robo usa o modelo toque1 de sempre.
+  const { colecao, usos, assinaturaRobo } = await carregarColecao();
   // experimentos da IA em teste (ate 10% dos envios; a variante so existe dentro do teste; o padrao nunca e tocado)
   let exps: Experimento[] = [];
   try { exps = await experimentosAtivos(); } catch { exps = []; }
@@ -85,6 +125,14 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
     if (manual) { await logarSemRepetir("enviar", `pulada_manual_${e.id}`, manual); return false; }
     const v = variaveis(e, c);
     let assunto = m.assunto, corpo = m.corpo, experimentoId: string | null = expForcado?.id ?? null;
+    let usoColecao: { variacao_id: string; familia: string } | null = null;
+    if (toque === 1 && colecao.length) {
+      const { data: b } = await admin.from("prospeccao_base").select("razao_social, nome_fantasia, municipio, cnae_descricao").eq("cnpj", e.cnpj).maybeSingle();
+      const bb = b as { razao_social: string | null; nome_fantasia: string | null; municipio: string | null; cnae_descricao: string | null } | null;
+      const r = primeiroToqueDaColecao(colecao, { cnpj: e.cnpj, razao_social: bb?.razao_social ?? e.razao_social, nome_fantasia: bb?.nome_fantasia ?? e.nome_fantasia, municipio: bb?.municipio ?? e.cidade, segmento: e.segmento, cnae_descricao: bb?.cnae_descricao }, usos, assinaturaRobo, agora);
+      if (r.ok) { corpo = r.corpo; usoColecao = { variacao_id: r.variacao_id, familia: r.familia }; }
+      else await logarSemRepetir("enviar", "colecao_sem_texto", `${e.cnpj}: ${r.erro}; usou o modelo toque1`);
+    }
     for (const x of exps.filter((y) => (y.tipo === "texto" || y.tipo === "assunto") && y.alvo === passo!.modelo_tipo)) {
       if (!usarVariante(x.pct_envios, Math.random())) continue;
       const vv = x.variante as { assunto?: string; corpo?: string };
@@ -103,6 +151,14 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
       aprovado_em: statusNovo === "aprovado" ? agora.toISOString() : null, experimento_id: experimentoId, variante: experimentoId !== null,
     });
     if (error) { await logar("enviar", "preparar_falhou", { empresa_id: e.id, erro: error.message }); return false; }
+    if (usoColecao) {
+      // registro do texto usado (escolhe a variacao menos usada e mostra, depois, qual texto gerou resposta). Nunca derruba a criacao.
+      try {
+        usos[usoColecao.variacao_id] = (usos[usoColecao.variacao_id] ?? 0) + 1;
+        await admin.from("prospeccao_textos_usos").delete().eq("cnpj", e.cnpj).is("enviado_em", null);
+        await admin.from("prospeccao_textos_usos").insert({ cnpj: e.cnpj, variacao_id: usoColecao.variacao_id, familia: usoColecao.familia, texto_gerado: corpoFinal });
+      } catch { /* melhor esforco */ }
+    }
     await logar("enviar", `preparado_toque${toque}`, { empresa_id: e.id, resultado: statusNovo });
     return true;
   };
@@ -135,12 +191,16 @@ async function preparar(f: Flags, hojeYmd: string, jornada: PassoJornada[], mode
   // (2) 1os toques: empresas A/B novas com contato sem nenhuma mensagem (inclui contato indicado, que nasce em empresa "qualificado")
   const { data: novas } = await admin.from("prospeccao_empresas").select("id, cnpj, razao_social, nome_fantasia, classe, segmento, cidade, site, status, repouso_ate, veiculo_provavel").in("status", ["novo", "qualificado"]).in("classe", ["A", "B"]).order("pontuacao", { ascending: false }).limit(60);
   let criadas = 0;
+  // so cria rascunho novo enquanto ha poucos esperando (aprovacao + envio); o resto da fila fica livre para os vendedores
+  const { count: pendentes } = await admin.from("prospeccao_mensagens").select("id", { count: "exact", head: true }).eq("toque", 1).in("status", ["rascunho", "aprovado"]).is("message_id", null).is("enviado_em", null).is("teste_enviado_em", null);
+  const vagas = vagasDeRascunho(pendentes ?? 0);
+  if (vagas === 0) await logarSemRepetir("enviar", "rascunhos_pendentes_no_maximo", `${pendentes} esperando; nenhum novo ate o Pedro aprovar ou o envio andar`);
   const segPrior = (expSegmento?.variante as { segmento?: string } | undefined)?.segmento;
   const ordenadas = (novas ?? []) as Emp[];
   const aplicaSeg = !!expSegmento && !!segPrior && usarVariante(expSegmento.pct_envios, Math.random());
   if (aplicaSeg) ordenadas.sort((a, b) => Number(b.segmento === segPrior) - Number(a.segmento === segPrior));
   for (const e of ordenadas) {
-    if (criadas >= 10) break;
+    if (criadas >= vagas) break;
     const { data: cs } = await admin.from("prospeccao_contatos").select("*").eq("empresa_id", e.id).in("validacao_status", ["sintaxe_ok", "mx_ok", "verificado", "catch_all"]);
     for (const c of (cs ?? []) as Con[]) {
       const { count } = await admin.from("prospeccao_mensagens").select("id", { count: "exact", head: true }).eq("contato_id", c.id);
@@ -332,6 +392,7 @@ Deno.serve(async (req) => {
 
       // Preenche {whatsapp}/{assinante}/{apresentacao} com quem ASSINA (caixa escolhida) e revalida o texto final. Nunca sai com numero de outra pessoa.
       // no robo de prospeccao o WhatsApp e sempre o oficial da RBR (decisao 29/12); nome e apresentacao seguem a assinatura da caixa
+      const corpoAprovado = m.corpo;
       const final = textoDeEnvio(m.assunto, m.corpo, caixa.assinatura, c.email, agora);
       m.assunto = final.assunto; m.corpo = final.corpo;
       const valFinal = final.validacao;
@@ -358,7 +419,10 @@ Deno.serve(async (req) => {
         if (eRes || !reserva?.length) { await logar("enviar", "reserva_message_id_falhou", { empresa_id: e.id, erro: eRes?.message ?? "mensagem ja reservada por outra rodada", caixa_id: caixa.id }); continue; }
       }
       try {
-        const r = await enviarEmail(smtp, { para: [c.email], assunto: cab.subject, texto: m.corpo, messageId: cab.messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: { ...cab.headers, ...cabCx.headers } }, f.modoTeste);
+        // WhatsApp clicavel (sempre o da RBR): texto puro com o link na linha da assinatura e versao HTML simples (sem imagem, sem rastreio)
+        const { data: zap } = await admin.from("parametros_sistema").select("valor").eq("chave", "RBR_WHATSAPP").maybeSingle();
+        const corpoLink = corpoComLinkWhatsapp(m.corpo, lerWhatsapp((zap as { valor: unknown } | null)?.valor), nomeDaAssinatura(caixa.assinatura ?? ""));
+        const r = await enviarEmail(smtp, { para: [c.email], assunto: cab.subject, texto: corpoLink.texto, html: corpoLink.html, messageId: cab.messageId, inReplyTo: cab.inReplyTo, references: cab.references, headers: { ...cab.headers, ...cabCx.headers } }, f.modoTeste);
         // modo teste (so para as nossas caixas): 1 a 2 minutos entre e-mails; o envio real mantem o intervalo de 8 a 25 minutos
         const espera = f.modoTeste ? 60 + Math.floor(Math.random() * 60) : intervaloDaCaixaSeg(caixa, Math.random());
         const proximo = new Date(agora.getTime() + espera * 1000).toISOString();
@@ -371,6 +435,15 @@ Deno.serve(async (req) => {
           if (eUp) eUp = (await admin.from("prospeccao_mensagens").update({ status: "enviado", enviado_em: agora.toISOString(), erro: null }).eq("id", m.id)).error;
           if (eUp) await logar("enviar", "envio_incerto_status_nao_gravado", { empresa_id: e.id, erro: `enviado, mas o status nao foi gravado: ${eUp.message}`, caixa_id: caixa.id });
           await admin.from("prospeccao_empresas").update({ status: "em_contato" }).eq("id", e.id).in("status", ["novo", "qualificado", "em_aprovacao"]);
+          // 1o toque da colecao: grava o texto que saiu e se o Pedro mudou algo na aprovacao (melhor esforco)
+          if (m.toque === 1) {
+            try {
+              const { data: u } = await admin.from("prospeccao_textos_usos").select("id, texto_gerado").eq("cnpj", e.cnpj).is("enviado_em", null).order("criado_em", { ascending: false }).limit(1);
+              const uso = ((u ?? []) as { id: string; texto_gerado: string }[])[0];
+              const norm = (t: string) => t.replace(/\s+/g, " ").trim();
+              if (uso) await admin.from("prospeccao_textos_usos").update({ texto_enviado: m.corpo, enviado_em: agora.toISOString(), mudou: norm(uso.texto_gerado) !== norm(corpoAprovado) }).eq("id", uso.id);
+            } catch { /* melhor esforco */ }
+          }
           if (!estado?.primeiro_envio_em) await admin.from("prospeccao_estado").update({ primeiro_envio_em: hojeYmd }).eq("id", 1);
           await somarDia(hojeYmd, "enviados");
           await auditar("prospeccao_envio", { mensagem_id: m.id, empresa_id: e.id, toque: m.toque, caixa_id: caixa.id });
