@@ -120,7 +120,7 @@ function Acoes({ b, desligada, dados }: { b: PropsBloco; desligada: boolean; dad
       </div>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className={botao} style={borda} disabled={!livre || !r} onClick={b.onConsultar}>{b.ocupado === 'consultar' ? 'Consultando…' : 'Consultar na Repom'}</button>
-        <button type="button" className={botao} style={borda} disabled={!r} onClick={baixarJson}>Baixar dados (arquivo técnico)</button>
+        <button type="button" className={botao} style={borda} disabled={!r} onClick={baixarJson}>Baixar JSON</button>
         {emitido && <button type="button" className={`${botao} col-span-2`} style={{ borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }} disabled={!livre} onClick={() => { setNome(''); setCancelando(true) }}>{vpo ? 'Cancelar vale' : 'Cancelar CIOT'}</button>}
       </div>
 
