@@ -184,7 +184,7 @@ export default function PainelRepom(p: PropsPainelRepom) {
             <div style={{ overflowX: 'auto' }}><table>
               <thead><tr><th>Dado enviado</th><th>Valor nesta operação</th><th className="hidden md:table-cell" style={{ textAlign: 'right' }}>De onde vem</th></tr></thead>
               <tbody>{(aba === 'vpo' ? linhasVpo : linhasCiot).map((l) => (
-                <tr key={l.dado}><td><b>{l.dado}</b></td><td style={l.valor === 'não informado' ? { color: 'var(--mudo)', fontStyle: 'italic' } : undefined}>{l.valor}<span className="et md:hidden" style={{ display: 'inline-block', marginTop: 4 }}>{l.origem}</span></td><td className="o hidden md:table-cell"><span className="et">{l.origem}</span></td></tr>
+                <tr key={l.dado}><td><b>{l.dado}</b></td><td style={l.valor === 'não informado' ? { color: 'var(--mudo)', fontStyle: 'italic' } : undefined}>{l.valor}<span className="et block w-fit md:hidden mt-1">{l.origem}</span></td><td className="o hidden md:table-cell"><span className="et">{l.origem}</span></td></tr>
               ))}</tbody>
             </table></div>
             <div className="prazo" style={{ marginTop: 'auto', borderTop: '1px solid var(--linha)', paddingTop: 10 }}>Tudo é puxado sozinho da operação, dos cadastros e da consulta de rota da Repom. Nada é digitado aqui.</div>
@@ -202,7 +202,7 @@ export default function PainelRepom(p: PropsPainelRepom) {
   if (p.so) {
     return (
       <div className="flex flex-col gap-3" data-cartao="repom">
-        <div className={p.desligada ? 'res' : 'res okk'} style={p.desligada ? { background: 'var(--warnbg)', color: 'var(--warn)' } : undefined} role="status">
+        <div className={p.desligada ? 'res' : 'res okk'} style={p.desligada ? { background: '#fff6e5', color: '#7a5200' } : undefined} role="status">
           {p.desligada ? <><b style={{ color: 'inherit' }}>Emissão pela Repom ainda desligada.</b> Os dados já estão prontos para conferir. Até ligar, emita no portal da Repom e lance o número logo abaixo.</> : <><b>Repom ligada.</b> {aba === 'vpo' ? 'O vale sai da conta de vale-pedágio (9501).' : 'O contrato sai da conta de frete (9520).'} O número volta sozinho para esta tela.</>}
         </div>
         {corpo}
