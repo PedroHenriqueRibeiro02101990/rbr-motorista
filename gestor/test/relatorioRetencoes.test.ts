@@ -30,3 +30,21 @@ test('CSV: ponto e vírgula, vírgula decimal, uma linha por carga e uma de tota
   assert.match(linhas[1], /"5000,00";"1000,00";"110,00";"15,00";"10,00";"0,00";"4865,00"/)
   assert.match(linhas[2], /^"TOTAL"/)
 })
+
+test('imposto do mês do pagamento: adiantamento em dezembro e saldo em janeiro dividem o frete; só entrega gera aviso', () => {
+  const o = op('1', 5000, '2026-12-28', { pagamentos: [{ data: '2026-12-29', valor: 2000 }, { data: '2027-01-04', valor: 3000 }] })
+  const dez = montarRelatorio('2026-12', [o], regras)
+  assert.equal(dez.linhas.length, 1)
+  assert.equal(dez.linhas[0].frete_bruto, 2000); assert.equal(dez.linhas[0].origem_data, 'pagamento'); assert.equal(dez.linhas[0].inss_retido, 44)
+  const jan = montarRelatorio('2027-01', [o], regras)
+  assert.equal(jan.linhas[0].frete_bruto, 3000)
+  const soEntrega = montarRelatorio('2026-12', [op('2', 1800, '2026-12-10')], regras)
+  assert.match(soEntrega.linhas[0].pendencia!, /Só há a data da entrega/)
+})
+
+test('janeiro de 2027 na janela de transição vai marcado como valores de 2026 na planilha', () => {
+  const r2027: RegrasRetencao = { vigencias: [{ ...regras.vigencias[0], transicao_ate: '2027-01-31', transicao_margem_teto: 0.5, transicao_margem_irrf: 0.8 }] }
+  const rel = montarRelatorio('2027-01', [op('1', 2000, '2027-01-04')], r2027)
+  assert.equal(rel.linhas[0].valores_de_outro_ano, true)
+  assert.match(relatorioCsv('2027-01', rel), /CALCULADO COM VALORES DE 2026/)
+})
