@@ -151,3 +151,13 @@ test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr man
   const nao = montarContrato({ ...pf, condicao: { ...pf.condicao, retencao_calculada_em: null } } as unknown as DetalheOperacao, m, new Date(), { impostos: 'rbr' })
   assert.ok(nao.faltas.some((x) => x.id === 'inss'))
 })
+
+test('prazo para cancelar: CIOT 24 h, vale 72 h, vence depois e some sem data', async () => {
+  const { prazoCancelamento } = await import('../src/lib/repomEmissao.ts')
+  const desde = '2026-12-20T10:00:00Z'
+  assert.equal(prazoCancelamento('ciot', desde, new Date('2026-12-21T09:00:00Z'))!.vencido, false)
+  assert.equal(prazoCancelamento('ciot', desde, new Date('2026-12-21T11:00:00Z'))!.vencido, true)
+  assert.equal(prazoCancelamento('vpo', desde, new Date('2026-12-22T11:00:00Z'))!.vencido, false)
+  assert.equal(prazoCancelamento('vpo', desde)!.horas, 72)
+  assert.equal(prazoCancelamento('ciot', null), null)
+})

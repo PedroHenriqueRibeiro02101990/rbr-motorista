@@ -212,6 +212,15 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
 
 export type RegistroRepom = { estado: 'pendente' | 'enviado' | 'emitido' | 'erro' | 'cancelado'; ciot?: string | null; idvpo?: string | null; codigo_viagem?: string | null; codigo_contrato?: string | null; valor?: number | null; erro?: string | null; confirmado_por?: string | null; confirmado_em?: string | null; emTeste?: boolean }
 
+/** Prazo da ANTT para cancelar (CIOT 24 h, vale-pedágio 72 h), contado da confirmação. Depois dele só a Repom resolve. */
+export function prazoCancelamento(tipo: 'ciot' | 'vpo', desde: string | null | undefined, agora = new Date()): { horas: number; ate: Date; vencido: boolean } | null {
+  const t = desde ? new Date(desde).getTime() : NaN
+  if (!Number.isFinite(t)) return null
+  const horas = tipo === 'ciot' ? 24 : 72
+  const ate = new Date(t + horas * 3_600_000)
+  return { horas, ate, vencido: agora.getTime() > ate.getTime() }
+}
+
 export const ROTULO_ESTADO: Record<RegistroRepom['estado'], string> = { pendente: 'Pendente', enviado: 'Enviado, aguardando a Repom', emitido: 'Emitido', erro: 'Com erro', cancelado: 'Cancelado' }
 
 /** 503 = integração desligada pela trava do Vault (esperado enquanto REPOM_API_LIBERADA = nao). */

@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react'
 import { formatMoney } from '@rbr/shared/format'
-import { linhasCiotRepom, linhasValeRepom, nomeConfirmacaoValido, previaParaTela, ROTULO_ESTADO, type Falta, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import { prazoCancelamento, linhasCiotRepom, linhasValeRepom, nomeConfirmacaoValido, previaParaTela, ROTULO_ESTADO, type Falta, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import type { DadosDemo } from '../../lib/modoDemonstracao'
 import { FaixaFixa, Modal } from './CartaoCiot'
 import { Cabecalho, ESTILO_CAIXA, TabelaDados } from './PartesDemo'
@@ -25,7 +25,11 @@ export type PropsBloco = {
   onPrevia: () => Promise<{ previa: PreviaRepom; hash: string } | null>
   onEmitir: (nome: string, hash: string) => Promise<boolean>
   onConsultar: () => void
-  onCancelar: (nome: string) => Promise<boolean>
+  onCancelar: (nome: string, motivo?: string) => Promise<boolean>
+  /** só CIOT: a viagem já andou, então não cancela; interrompe */
+  onInterromper?: (nome: string, motivo: string) => Promise<boolean>
+  /** só CIOT: baixa o comprovante pela Repom */
+  onComprovante?: () => void
   onTag?: () => Promise<string | null>
 }
 export type PropsPainelRepom = {
@@ -56,7 +60,8 @@ const TEXTO_CAIXA = { a_emitir: 'A emitir', processando: 'Processando na Repom',
 function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean; dados: DadosDemo; fv?: boolean }) {
   const [previa, setPrevia] = useState<{ previa: PreviaRepom; hash: string } | null>(null)
   const [confirmando, setConfirmando] = useState(false)
-  const [cancelando, setCancelando] = useState(false)
+  const [cancelando, setCancelando] = useState<false | 'cancelar' | 'interromper'>(false)
+  const [motivo, setMotivo] = useState('')
   const [nome, setNome] = useState('')
   const [tag, setTag] = useState<string | null>(null)
   const r = b.registro
@@ -66,6 +71,8 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
   const livre = !b.ocupado
   const semFalta = b.faltas.length === 0
   const adi = dados.frete.adiantamento
+  const prazo = emitido ? prazoCancelamento(b.tipo, r?.confirmado_em) : null
+  const refazer = r?.estado === 'cancelado' || r?.estado === 'erro'
   const selo = r ? ROTULO_ESTADO[r.estado] : previa ? 'Prévia conferida' : 'Ainda não emitido'
   // fv: dentro da aba Fiscal (classes .fv3 daquela tela, para ficar igual aos outros cartões); fora dela, o desenho da demonstração.
   const bt = fv ? 'btn' : botao
@@ -105,11 +112,11 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
           <>
             <button type="button" className={bt} style={btEstilo} disabled={!livre || !semFalta || emitido || aguardando} onClick={() => void conferir()}>{b.ocupado === 'previa' ? 'Conferindo…' : 'Conferir prévia'}</button>
             <button type="button" className={bt} style={btEstilo} disabled={!livre || !b.onTag} onClick={async () => setTag(b.onTag ? await b.onTag() : null)}>Consultar tag</button>
-            <button type="button" className={`${btCheio} ${larg}`} style={btCheioEstilo} disabled={!livre || !previa || emitido || aguardando} title={previa ? '' : 'Confira a prévia primeiro.'} onClick={() => { setNome(''); setConfirmando(true) }}>Comprar vale-pedágio</button>
+            <button type="button" className={`${btCheio} ${larg}`} style={btCheioEstilo} disabled={!livre || !previa || emitido || aguardando} title={previa ? '' : 'Confira a prévia primeiro.'} onClick={() => { setNome(''); setConfirmando(true) }}>{refazer ? 'Comprar de novo' : 'Comprar vale-pedágio'}</button>
           </>
         ) : (
           <button type="button" className={`${btCheio} ${larg}`} style={btCheioEstilo} disabled={!livre || !semFalta || emitido || aguardando} onClick={() => { setNome(''); void conferir() }}>
-            {b.ocupado === 'previa' ? 'Conferindo…' : b.ocupado === 'emitir' ? 'Emitindo…' : semFalta ? 'Emitir CIOT' : `Faltam ${b.faltas.length} ${b.faltas.length === 1 ? 'item' : 'itens'}`}
+            {b.ocupado === 'previa' ? 'Conferindo…' : b.ocupado === 'emitir' ? 'Emitindo…' : semFalta ? (refazer ? 'Emitir CIOT de novo' : 'Emitir CIOT') : `Faltam ${b.faltas.length} ${b.faltas.length === 1 ? 'item' : 'itens'}`}
           </button>
         )}
       </div>
@@ -117,6 +124,9 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
       {fv ? <h3>Resultado</h3> : <h4 className={tituloSecao}>Resultado</h4>}
       <div className={fv ? 'res' : 'flex flex-col gap-2 rounded-lg px-3 py-2.5 text-xs'} style={fv ? { display: 'flex', flexDirection: 'column', gap: 8 } : { background: 'var(--rbr-muted-bg)' }} aria-live="polite">
         {emitido && <span><b>{vpo ? 'IDVPO' : 'CIOT'} {(vpo ? r?.idvpo : r?.ciot) ?? '—'}</b>{r?.valor != null ? ` · ${formatMoney(r.valor)}` : ''}{r?.confirmado_por ? ` · confirmado por ${r.confirmado_por}` : ''}</span>}
+        {prazo && <span style={{ color: prazo.vencido ? '#8A5A00' : undefined }}>{prazo.vencido ? `O prazo de ${prazo.horas} h para cancelar já passou (venceu em ${prazo.ate.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}). Para desfazer, fale com a Repom.` : `Dá para cancelar até ${prazo.ate.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })} (${prazo.horas} h). Só vale se o motorista ainda não usou.`}</span>}
+        {emitido && vpo && <span className="text-[color:var(--rbr-muted)]" style={fv ? { fontSize: 12 } : undefined}>O PDF do vale-pedágio só sai pelo portal da Repom.</span>}
+        {refazer && <span className="text-[color:var(--rbr-muted)]" style={fv ? { fontSize: 12 } : undefined}>Para emitir de novo, confira antes se os dados da carga ainda estão certos: o novo documento sai com o que está na tela agora.</span>}
         {aguardando && <span>A Repom recebeu o pedido e ainda está processando. Use “Consultar”: nada é reenviado sozinho.</span>}
         {r?.estado === 'erro' && r.erro && <div className="rounded-lg px-3 py-2" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }}><b>A Repom recusou.</b> {r.erro}</div>}
         {previa && !emitido && <span>Prévia: <b>{formatMoney(previa.previa.valor)}</b> · {previa.previa.placa}{previa.previa.carreta ? ` + ${previa.previa.carreta}` : ''} · {previa.previa.rota || 'rota informada'}. Falta só comprar.</span>}
@@ -135,7 +145,9 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
       <div className={fv ? 'acts' : 'grid grid-cols-2 gap-2'}>
         <button type="button" className={bt} style={btEstilo} disabled={!livre || !r} onClick={b.onConsultar}>{b.ocupado === 'consultar' ? 'Consultando…' : 'Consultar na Repom'}</button>
         <button type="button" className={bt} style={btEstilo} disabled={!r} onClick={baixarJson}>Baixar JSON</button>
-        {emitido && <button type="button" className={fv ? 'btn red full' : `${botao} col-span-2`} style={fv ? undefined : { borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }} disabled={!livre} onClick={() => { setNome(''); setCancelando(true) }}>{vpo ? 'Cancelar vale' : 'Cancelar CIOT'}</button>}
+        {emitido && <button type="button" className={fv ? 'btn red full' : `${botao} col-span-2`} style={fv ? undefined : { borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }} disabled={!livre} onClick={() => { setNome(''); setMotivo(''); setCancelando('cancelar') }}>{vpo ? 'Cancelar vale' : 'Cancelar CIOT'}</button>}
+        {emitido && !vpo && b.onInterromper && <button type="button" className={fv ? 'btn full' : `${botao} col-span-2`} style={fv ? undefined : borda} disabled={!livre} onClick={() => { setNome(''); setMotivo(''); setCancelando('interromper') }}>Interromper viagem</button>}
+        {emitido && !vpo && b.onComprovante && <button type="button" className={bt} style={btEstilo} disabled={!livre} onClick={b.onComprovante}>{b.ocupado === 'comprovante' ? 'Baixando…' : 'Baixar comprovante'}</button>}
       </div>
 
       {confirmando && previa && (
@@ -156,13 +168,14 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
         </Modal>
       )}
       {cancelando && (
-        <Modal titulo={vpo ? 'Cancelar vale-pedágio' : 'Cancelar CIOT'} onFechar={() => setCancelando(false)}>
-          <div className="text-xs">Digite seu nome para registrar quem cancelou.</div>
+        <Modal titulo={cancelando === 'interromper' ? 'Interromper a viagem do CIOT' : vpo ? 'Cancelar vale-pedágio' : 'Cancelar CIOT'} onFechar={() => setCancelando(false)}>
+          <div className="text-xs">{cancelando === 'interromper' ? 'Use quando o motorista já saiu e a viagem não vai terminar. ' : ''}Digite seu nome para registrar quem {cancelando === 'interromper' ? 'interrompeu' : 'cancelou'}.</div>
  {b.erro && <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{b.erro}</div>}
           <input aria-label="Seu nome para cancelar" className="border rounded-lg px-3 py-2 text-sm" style={borda} value={nome} onChange={(e) => setNome(e.target.value)} />
+          {!vpo && <input aria-label="Motivo" className="border rounded-lg px-3 py-2 text-sm" style={borda} placeholder="Motivo (obrigatório)" value={motivo} onChange={(e) => setMotivo(e.target.value)} />}
           <div className="flex gap-2 justify-end">
             <button type="button" className={botao} style={borda} onClick={() => setCancelando(false)}>Voltar</button>
-            <button type="button" className={botao} style={{ background: 'var(--rbr-danger)', color: '#fff' }} disabled={!nomeConfirmacaoValido(nome) || !livre} onClick={async () => { if (await b.onCancelar(nome.trim())) setCancelando(false) }}>Cancelar na Repom</button>
+            <button type="button" className={botao} style={{ background: 'var(--rbr-danger)', color: '#fff' }} disabled={!nomeConfirmacaoValido(nome) || !livre || (!vpo && motivo.trim().length < 5)} onClick={async () => { const ok = cancelando === 'interromper' && b.onInterromper ? await b.onInterromper(nome.trim(), motivo.trim()) : await b.onCancelar(nome.trim(), vpo ? undefined : motivo.trim()); if (ok) setCancelando(false) }}>{b.ocupado === 'cancelar' ? 'Enviando…' : cancelando === 'interromper' ? 'Interromper na Repom' : 'Cancelar na Repom'}</button>
           </div>
         </Modal>
       )}

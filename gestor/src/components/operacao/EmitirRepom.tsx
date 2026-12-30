@@ -8,7 +8,7 @@ import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 // Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
 // REPOM_API_LIBERADA, o teto de valor, a confirmação com nome e hora e o limite diário são aplicados lá, não aqui.
 
-type Resp = { roteiro?: number; percurso?: number; filial?: string; ok?: boolean; erro?: string; registro?: RegistroRepom; previa?: PreviaRepom; previa_hash?: string; ambiente?: string; maximo?: number; tags?: unknown }
+type Resp = { roteiro?: number; percurso?: number; filial?: string; ok?: boolean; erro?: string; registro?: RegistroRepom; previa?: PreviaRepom; previa_hash?: string; arquivo?: { base64?: string; tamanho?: number; pdf?: boolean }; ambiente?: string; maximo?: number; tags?: unknown }
 
 async function chamar(funcao: 'repom-frete' | 'repom-vpo', corpo: Record<string, unknown>): Promise<{ status: number | null; corpo: Resp }> {
   const { data, error } = await supabase.functions.invoke<Resp>(funcao, { body: corpo })
@@ -149,8 +149,27 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
         const n = Array.isArray(r.corpo.tags) ? r.corpo.tags.length : null
         return n === 0 ? `placa ${placa}: nenhuma tag encontrada na Repom.` : `placa ${placa}: consulta feita na Repom${n ? ` (${n} tag)` : ''}.`
       } : undefined,
-      onCancelar: (nome) => rodar('cancelar', async () => {
-        const r = await chamar(funcao, { acao: acaoCancelar, operacao_id: opId, usuario: nome, confirmacao: { nome, em: new Date().toISOString() } })
+      onInterromper: tipo === 'ciot' ? (nome, motivo) => rodar('cancelar', async () => {
+        const r = await chamar(funcao, { acao: 'interromper_contrato', operacao_id: opId, usuario: nome, motivo, confirmacao: { nome, em: new Date().toISOString() } })
+        const rec = marcar(r)
+        if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return false }
+        set((s) => ({ ...s, registro: r.corpo.registro ?? s.registro, info: 'Viagem interrompida na Repom.' }))
+        onMudou?.()
+        return true
+      }) : undefined,
+      onComprovante: tipo === 'ciot' ? () => void rodar('comprovante', async () => {
+        const r = await chamar(funcao, { acao: 'comprovante', operacao_id: opId })
+        const rec = marcar(r)
+        const arq = r.corpo.arquivo
+        if (!r.corpo.ok || !arq?.base64) { set((s) => ({ ...s, erro: rec.texto || 'A Repom não devolveu o comprovante. Baixe pelo portal.' })); return false }
+        const bin = Uint8Array.from(atob(arq.base64), (c) => c.charCodeAt(0))
+        const url = URL.createObjectURL(new Blob([bin], { type: arq.pdf ? 'application/pdf' : 'application/octet-stream' }))
+        const a = document.createElement('a'); a.href = url; a.download = `comprovante-ciot-${opId}.${arq.pdf ? 'pdf' : 'bin'}`; a.click(); setTimeout(() => URL.revokeObjectURL(url), 10_000)
+        set((s) => ({ ...s, info: 'Comprovante baixado.' }))
+        return true
+      }) : undefined,
+      onCancelar: (nome, motivo) => rodar('cancelar', async () => {
+        const r = await chamar(funcao, { acao: acaoCancelar, operacao_id: opId, usuario: nome, ...(motivo ? { motivo } : {}), confirmacao: { nome, em: new Date().toISOString() } })
         const rec = marcar(r)
         if (!r.corpo.ok) { set((s) => ({ ...s, erro: rec.texto })); return false }
         set((s) => ({ ...s, registro: r.corpo.registro ?? s.registro, info: 'Cancelado na Repom.' }))
