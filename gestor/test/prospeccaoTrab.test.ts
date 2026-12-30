@@ -1,7 +1,7 @@
 // node --test --experimental-strip-types gestor/test/prospeccaoTrab.test.ts
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio, NAO_CONTATAR, faltaNoResultado, oQueAcontece, ordemDoDia, canalSugerido } from '../src/lib/prospeccaoTrab.ts'
+import { telefoneNacional, formatarTelefone, linkLigar, linkWhatsapp, linkEmail, visibilidadeTrabalho, situacaoIa, retornoVencido, amanhaNove, textoRetorno, paraCampo, atalhosRetorno, type ItemTrab, travaEnvio, NAO_CONTATAR, faltaNoResultado, oQueAcontece, ordemDoDia, canalSugerido } from '../src/lib/prospeccaoTrab.ts'
 
 test('telefone: tira o 55 e aceita só 10 ou 11 dígitos', () => {
   assert.equal(telefoneNacional('+55 (11) 98888-7777'), '11988887777')
@@ -21,10 +21,10 @@ test('formata e monta links; telefone ruim não vira link', () => {
 })
 
 test('menu: sem papel do banco não aparece; em teste leva o selo', () => {
-  assert.deepEqual(visibilidadeTrabalho(null), { visivel: false, emTeste: false })
-  assert.deepEqual(visibilidadeTrabalho({ papel: null, em_teste: true }), { visivel: false, emTeste: false })
-  assert.deepEqual(visibilidadeTrabalho({ papel: 'vendedor', em_teste: false }), { visivel: true, emTeste: false })
-  assert.deepEqual(visibilidadeTrabalho({ papel: 'gestor', em_teste: true }), { visivel: true, emTeste: true })
+  assert.deepEqual(visibilidadeTrabalho(null), { visivel: false, emTeste: false, prospeccao: false })
+  assert.deepEqual(visibilidadeTrabalho({ papel: null, em_teste: true }), { visivel: false, emTeste: false, prospeccao: false })
+  assert.deepEqual(visibilidadeTrabalho({ papel: 'vendedor', em_teste: false }), { visivel: true, emTeste: false, prospeccao: true })
+  assert.deepEqual(visibilidadeTrabalho({ papel: 'gestor', em_teste: true }), { visivel: true, emTeste: true, prospeccao: true })
 })
 
 test('retorno vencido só vale para "ligar depois" com data passada', () => {
@@ -125,4 +125,16 @@ test('quem falou e não disse como foi vem antes de tudo, mesmo se já não esta
   const f = { minhas: [{ ...base, status: 'reservada' as const, nota: 90 }, { ...base, cnpj: '2', status: 'reservada' as const, tentativas: 1 }], livres: [] }
   assert.deepEqual(ordemDoDia(f, new Set(), new Date(), '2').map((p) => [p.item.cnpj, p.tipo]), [['2', 'pendente'], ['1', 'reservada']])
   assert.deepEqual(ordemDoDia(f, new Set(), new Date(), 'x').map((p) => p.item.cnpj), ['1'])
+})
+
+test('quem usa só Conversas não ganha a Prospecção; resposta antiga do banco vale como sim', () => {
+  assert.deepEqual(visibilidadeTrabalho({ papel: 'gestor', em_teste: true, prospeccao: false }), { visivel: true, emTeste: true, prospeccao: false })
+})
+test('espera da IA: vence, e com a fila sem ninguém não espera nada', () => {
+  assert.equal(situacaoIa(true, false, true), 'esperando')
+  assert.equal(situacaoIa(true, false, undefined), 'esperando')
+  assert.equal(situacaoIa(true, true, true), 'sem_resposta')
+  assert.equal(situacaoIa(true, false, false), 'desligada')
+  assert.equal(situacaoIa(false, false, false), 'desligada')
+  assert.equal(situacaoIa(false, false, true), 'livre')
 })

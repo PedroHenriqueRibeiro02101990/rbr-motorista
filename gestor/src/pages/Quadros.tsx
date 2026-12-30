@@ -166,7 +166,7 @@ function QuadroComercial({ gestor, testes, recarga }: { gestor: boolean; testes:
   const [interno, setInterno] = useState(0)
   const [antes, setAntes] = useState<CartaoAntes[]>([])
   // A coluna Prospecção segue a mesma regra do menu: só aparece para quem o banco deixa usar a Prospecção.
-  const veProspeccao = visibilidadeTrabalho(useProspeccaoTrabAcesso(gestor ? 'gestor_rbr' : 'comercial').acesso).visivel
+  const veProspeccao = visibilidadeTrabalho(useProspeccaoTrabAcesso(gestor ? 'gestor_rbr' : 'comercial').acesso).prospeccao
 
   useEffect(() => {
     let vivo = true

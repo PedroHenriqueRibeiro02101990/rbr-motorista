@@ -7,7 +7,7 @@ export type ItemMenu = { to: string; label: string; tambem?: string[] }
 export type GrupoMenu = { id: string; label: string; itens: ItemMenu[] }
 
 export type ExtrasMenu = {
-  trabalho?: { visivel: boolean; emTeste: boolean }
+  trabalho?: { visivel: boolean; emTeste: boolean; prospeccao?: boolean }
 }
 
 export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu = {}): GrupoMenu[] {
@@ -21,7 +21,7 @@ export function montarMenu(papel: string | null | undefined, extras: ExtrasMenu 
         // Decisão do Pedro (21/12): Comercial = Quadro, Cotações, Relatório (mais Prospecção e Conversas quando liberados).
         // Cliente não é mais item do menu: fica só em Cadastros e aparece na cotação e no Quadro.
         { to: '/quadros?q=comercial', label: 'Quadro', tambem: ['/cotacao'] },
-        ...(trabalho?.visivel ? [{ to: '/prospeccao', label: 'Prospecção' }, { to: '/conversas', label: 'Conversas' }] : []),
+        ...(trabalho?.visivel ? [...(trabalho.prospeccao !== false ? [{ to: '/prospeccao', label: 'Prospecção' }] : []), { to: '/conversas', label: 'Conversas' }] : []),
         { to: '/quadros?q=comercial&vista=lista', label: 'Cotações', tambem: ['/cotacao'] },
         { to: '/relatorio-comercial', label: 'Relatório' },
       ],

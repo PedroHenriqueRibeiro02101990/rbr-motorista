@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { tamanhoLegivel, travaAnexos, travaEscrita, type AnexoCaixa, type Escrita, type MsgAberta } from '../../lib/comercialCaixa'
 import { enviar, mudar, pedirIa, salvarRascunho, subirAnexo } from '../../lib/comercialCaixaDb'
 import { lerPerfil, type Perfil } from '../../lib/comercialPerfil'
-import type { EstadoEnvio } from '../../lib/prospeccaoTrab'
+import { AVISO_IA, type EstadoEnvio, type SituacaoIa } from '../../lib/prospeccaoTrab'
 import { AC, LINHA, MUDO, TINTA, campo } from '../prospeccao/estilo'
 
 const AJUSTES = ['Mais curto', 'Mais formal', 'Mais simpático']
@@ -11,8 +11,8 @@ const btn = 'rounded-[10px] px-3 py-2 text-[13px] font-semibold'
 const mini = 'rounded-[10px] border px-3 py-2 text-[13px] font-semibold bg-white disabled:opacity-50'
 
 /** Escrever, responder ou retomar um rascunho. Guarda sozinho em Rascunhos; o texto da IA já vem na caixa, pronto para mudar. */
-export default function Escrever({ inicial, origem, envio, aviso, onEnviado, onFechar, onPediuIa, onRascunho, acoes }: {
-  inicial: Escrita; origem?: MsgAberta; envio: EstadoEnvio | null; aviso: (m: string) => void
+export default function Escrever({ inicial, origem, ia = 'livre', envio, aviso, onEnviado, onFechar, onPediuIa, onRascunho, acoes }: {
+  inicial: Escrita; origem?: MsgAberta; ia?: SituacaoIa; envio: EstadoEnvio | null; aviso: (m: string) => void
   onEnviado: () => void; onFechar?: () => void; onPediuIa?: () => void; onRascunho?: () => void
   /** botões menores da mensagem (arquivar, excluir…), na mesma barra do Enviar */ acoes?: ReactNode
 }) {
@@ -33,6 +33,7 @@ export default function Escrever({ inicial, origem, envio, aviso, onEnviado, onF
   const fila = useRef<Promise<unknown>>(Promise.resolve())
   const parado = useRef(false) // enviado ou descartado: não grava mais
   const [usarIa, setUsarIa] = useState(false) // pediu outra versão: o texto novo da IA vale mais que o rascunho antigo
+  const antes = useRef<Escrita | null>(null) // o que estava escrito quando pediu outro texto: volta se a IA não responder
   const e = mexido ?? (usarIa && origem ? { ...inicial, corpo: origem.sugestao ?? '' } : inicial)
   const muda = (p: Partial<Escrita>) => { setErro(''); setSalvo(false); setMexido({ ...e, ...p }) }
 
@@ -75,7 +76,9 @@ export default function Escrever({ inicial, origem, envio, aviso, onEnviado, onF
 
   const semEnvio = !envio ? 'Conferindo a caixa de e-mail…' : !envio.ligado ? 'O envio pelo sistema ainda está desligado. O que você escrever fica em Rascunhos.' : !envio.tem_senha ? 'Falta cadastrar a senha da caixa de e-mail.' : null
   const trava = semEnvio ?? travaEscrita(e) ?? (subindo ? 'Esperando o anexo terminar de subir.' : null)
-  const naFila = origem?.ia === 'pendente' || origem?.ia === 'lendo'
+  const naFila = ia === 'esperando'
+  const iaParada = ia === 'sem_resposta' || ia === 'desligada' ? AVISO_IA[ia] : null
+  useEffect(() => { if (iaParada && usarIa) { setUsarIa(false); setMexido((m) => m ?? antes.current) } }, [iaParada, usarIa])
   const temIa = origem && origem.direcao === 'entrada' && !['reclamacao', 'sair', 'devolucao'].includes(origem.classe ?? '')
 
   async function mandar() {
@@ -99,7 +102,7 @@ export default function Escrever({ inicial, origem, envio, aviso, onEnviado, onF
   async function outra(instrucao?: string) {
     if (!origem) return
     setOcupado(true)
-    try { await pedirIa(origem.id, instrucao); pendente.current = null; setMexido(null); setUsarIa(true); onPediuIa?.() } catch (x) { aviso(x instanceof Error ? x.message : 'Não deu certo.') } finally { setOcupado(false) }
+    try { await pedirIa(origem.id, instrucao); antes.current = mexido; pendente.current = null; setMexido(null); setUsarIa(true); onPediuIa?.() } catch (x) { aviso(x instanceof Error ? x.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
 
   const rot = { color: MUDO }
@@ -130,7 +133,8 @@ export default function Escrever({ inicial, origem, envio, aviso, onEnviado, onF
         <button type="button" disabled={ocupado || !!trava} title={trava ?? `Sai de ${origem?.caixa ?? envio?.de ?? 'caixa da RBR'}`} onClick={() => void mandar()} className={`${btn} px-6 text-white disabled:opacity-50`} style={{ background: AC }}>{ocupado ? 'Aguarde…' : 'Enviar'}</button>
         <input ref={arquivo} type="file" multiple hidden aria-label="Arquivos para anexar" onChange={(x) => { void anexar(x.target.files); x.target.value = '' }} />
         <button type="button" disabled={ocupado} onClick={() => arquivo.current?.click()} className={mini} style={{ borderColor: LINHA }}>Anexar</button>
-        {temIa && <span className="relative">
+        {temIa && iaParada && <span role="status" className="text-[12px] px-1" style={rot}>{iaParada}</span>}
+        {temIa && !iaParada && <span className="relative">
           <button type="button" disabled={ocupado || naFila} aria-expanded={menuIa} onClick={() => setMenuIa((v) => !v)} className={mini} style={{ borderColor: LINHA }}><span style={{ color: AC }} aria-hidden>✦</span> {naFila ? 'Escrevendo…' : 'Outro texto'}</button>
           {menuIa && !naFila && <span role="menu" className="absolute left-0 bottom-full mb-1 z-10 bg-white border rounded-[12px] p-1 flex flex-col w-[190px]" style={{ borderColor: LINHA, boxShadow: '0 8px 24px rgba(31,36,48,.16)' }}>
             {['Outra versão', ...AJUSTES].map((a, k) => <button key={a} type="button" role="menuitem" onClick={() => { setMenuIa(false); void outra(k ? a : undefined) }} className="text-left rounded-[8px] px-3 py-2 text-[13px] hover:bg-[#f7f8fa]">{a}</button>)}

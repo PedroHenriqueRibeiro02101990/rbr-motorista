@@ -181,5 +181,7 @@ function RotaProspeccao({ papel, tela, pessoaId }: { papel: string | null | unde
   if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
   if (!acesso?.papel || (tela === 'controle' && acesso.papel !== 'gestor')) return <Navigate to="/" replace />
   if (tela === 'controle') return <ControleApp papel={papel ?? ''} pessoaId={pessoaId ?? ''} />
-  return tela === 'conversas' ? <Conversas /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
+  const prospeccao = acesso.prospeccao !== false
+  if (!tela && !prospeccao) return <Navigate to="/conversas" replace />
+  return tela === 'conversas' ? <Conversas prospeccao={prospeccao} /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
 }

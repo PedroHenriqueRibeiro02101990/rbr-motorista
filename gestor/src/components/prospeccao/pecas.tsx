@@ -8,6 +8,7 @@ import {
   type Contato, type Conversa, type EscolhaResultado, type EstadoEnvio, type ItemTrab, type MsgConversa,
 } from '../../lib/prospeccaoTrab'
 import { dispensarSugestao, enviarEmailFicha, lerContato, lerConversa, lerEnvio, pedirSugestao, registrar, salvarContato, telefoneErrado, virarLead } from '../../lib/prospeccaoTrabDb'
+import { useEsperaIa } from '../../lib/useEsperaIa'
 import { AC, AC_TEXTO, LINHA, MUDO, TINTA, campo } from './estilo'
 
 // Peças da Prospecção usadas nos dois lugares: a ficha (janela) e o modo em sequência ("Começar").
@@ -173,9 +174,12 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   const arquivo = useRef<HTMLInputElement>(null)
   const carregar = useCallback(() => { void lerConversa(i.cnpj).then((x) => { setC(x); onConversa?.(x) }) }, [i.cnpj, onConversa])
   useEffect(() => { carregar() }, [carregar])
-  // pedido na fila: confere sozinho a cada 8 s até a IA devolver o texto
+  // pedido na fila: confere sozinho a cada 8 s até a IA devolver o texto; depois de 1 minuto a tela para de esperar e confere a cada 1 minuto
   const naFila = c?.sugestao?.status === 'pendente' || c?.sugestao?.status === 'lendo'
-  useEffect(() => { if (!naFila) return; const t = setInterval(carregar, 8000); return () => clearInterval(t) }, [naFila, carregar])
+  const tipo = c?.mensagens.some((m) => m.direcao === 'eles') ? 'resposta' : 'primeiro_contato'
+  const situacao = useEsperaIa(naFila ? c!.sugestao!.id : null, envio?.ia_ligada?.[tipo], c?.sugestao?.criado_em)
+  const iaParada = situacao === 'sem_resposta' || situacao === 'desligada'
+  useEffect(() => { if (!naFila) return; const t = setInterval(carregar, situacao === 'esperando' ? 8000 : 60_000); return () => clearInterval(t) }, [naFila, situacao, carregar])
   useEffect(() => { void lerEnvio().then(setEnvio) }, [])
   // botão "E-mail" da ficha: reabre a caixa (se foi fechada ou já enviada) e leva até ela
   useEffect(() => {
@@ -191,7 +195,6 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   const ia = s?.status === 'ok' && s.texto ? s : null
   const texto = ia ? ia.texto! : modelo.corpo
   const porque = ia ? (ia.motivo ?? 'Sugestão da IA.') : modelo.motivo
-  const tipo = c.mensagens.some((m) => m.direcao === 'eles') ? 'resposta' : 'primeiro_contato'
   const btn = 'rounded-[10px] px-3 py-2 text-[13px] font-semibold'
   const edit = parte !== 'conversa' && podeEditar && !dispensou ? mexido ?? { para: i.email ?? '', assunto: modelo.assunto, corpo: texto } : null
   const setEdit = setMexido
@@ -222,7 +225,7 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
   }
   async function outra() {
     setOcupado(true)
-    try { await pedirSugestao(i.cnpj, tipo); aviso(tipo === 'primeiro_contato' ? 'Pedido feito. A IA escreve o primeiro contato em instantes.' : 'Pedido feito. A IA responde quando o Agente do PC estiver ligado.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
+    try { await pedirSugestao(i.cnpj, tipo); aviso('Pedido feito. O texto aparece aqui sozinho.'); carregar() } catch (e) { aviso(e instanceof Error ? e.message : 'Não deu certo.') } finally { setOcupado(false) }
   }
   async function dispensar() {
     setDispensou(true); setEdit(null)
@@ -254,11 +257,11 @@ export function ConversaSugestao({ i, podeEditar, escrever = 0, aviso, onConvers
             <div className="min-w-0 flex-1 basis-[200px]">
               <b className="block text-[14px]" style={{ color: TINTA }}>Sugestão do agente{ia ? '' : ' · modelo'}</b>
               <small className="block" style={{ color: MUDO }}>{porque}</small>
-              {!ia && <small className="block" style={{ color: MUDO }}>{naFila ? 'Pedido na fila: a IA escreve quando o Agente do PC estiver ligado.' : s?.status === 'erro' ? 'A IA não conseguiu escrever desta vez. Tente "Outra versão".' : 'Toque em "Outra versão" para a IA escrever.'}</small>}
+              {!ia && <small className="block" style={{ color: MUDO }}>{situacao === 'desligada' ? 'A IA ainda não está ligada. Use este modelo e mude o que quiser.' : situacao === 'sem_resposta' ? 'A IA não respondeu. Use este modelo e mude o que quiser.' : naFila ? 'A IA está escrevendo. O texto aparece aqui sozinho.' : s?.status === 'erro' ? 'A IA não conseguiu escrever desta vez. Tente "Outra versão".' : 'Toque em "Outra versão" para a IA escrever.'}</small>}
             </div>
             <div className="flex gap-1.5 flex-wrap">
               {mexido && mexido.corpo !== texto && <button type="button" onClick={() => setEdit({ ...mexido, corpo: texto })} className="text-[12px] underline px-1" style={{ color: MUDO }}>Voltar ao texto sugerido</button>}
-              <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border bg-white disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>{naFila ? 'Na fila…' : 'Outra versão'}</button>
+              {!iaParada && <button type="button" disabled={ocupado || naFila} onClick={() => void outra()} className={`${btn} border bg-white disabled:opacity-50`} style={{ borderColor: LINHA, color: TINTA }}>{naFila ? 'Escrevendo…' : 'Outra versão'}</button>}
             </div>
           </div>
           <div className="text-[12px]" style={{ color: MUDO }}>De: <b style={{ color: TINTA }}>{envio?.de ?? 'caixa da RBR'}</b></div>

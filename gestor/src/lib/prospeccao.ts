@@ -217,7 +217,7 @@ export function linkWhatsapp(n: string | null | undefined): string | null {
 export const temHtml = (s: string) => /<\/?[a-z][\s\S]*>/i.test(s)
 
 // ---- Parte B: modelos, rampa e limite (espelho das regras dos robos em supabase/functions/_shared/prospeccaoRegras.ts) ----
-export const VARIAVEIS_MODELO = ['segmento_legivel', 'segmento_frase', 'cidade', 'nome', 'empresa', 'veiculo'] as const
+export const VARIAVEIS_MODELO = ['segmento_legivel', 'segmento_frase', 'cidade', 'nome', 'empresa', 'veiculo', 'whatsapp', 'assinante', 'apresentacao', 'saudacao', 'assinatura'] as const
 export function validarModelo(assunto: string, corpo: string): string | null {
   for (const txt of [assunto, corpo]) {
     if (/<\/?[a-z][\s\S]*?>/i.test(txt)) return 'O texto não pode conter HTML.'
@@ -228,6 +228,7 @@ export function validarModelo(assunto: string, corpo: string): string | null {
 export const modeloPendente = (m: { corpo: string; ativo: boolean }) => !m.ativo || /A DEFINIR/.test(m.corpo)
 export const EXEMPLO_MODELO: Record<string, string> = {
   segmento_legivel: 'bebidas', segmento_frase: 'distribuição de bebidas', cidade: 'Sorocaba', nome: 'Carlos', empresa: 'Distribuidora Exemplo', veiculo: 'baú',
+  whatsapp: '(11) 95397-7966', assinante: 'Pedro', apresentacao: 'sou o Pedro, da RBR Cargo', saudacao: 'bom dia', assinatura: 'Pedro\nRBR Cargo\nWhatsApp (11) 95397-7966',
 }
 export const MODELO_ROTULO: Record<string, string> = {
   toque1: '1º toque', toque2: '2º toque', toque3: '3º toque', toque4: '4º toque', resp_sair: 'Resposta: sair (confirmação)',

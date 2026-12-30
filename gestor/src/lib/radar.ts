@@ -295,7 +295,8 @@ export const progressoCurso = (concluidas: readonly number[]) => Math.round((new
 
 // ---- janela de envio em texto (R6) -----------------------------------------------------------------------
 /** "Quando" do e-mail aprovado: seg a sex, 7h às 18h em São Paulo (feriados não entram aqui; o robô confere). */
-export function quandoSai(agora: Date): string {
+export function quandoSai(agora: Date, modoTeste = false): string {
+  if (modoTeste) return 'na próxima rodada (a cada 5 min, 1 a 2 min entre e-mails), a qualquer hora: no modo teste não há horário comercial'
   const p = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Sao_Paulo', weekday: 'short', hour: 'numeric', hour12: false }).formatToParts(agora)
   const dia = p.find((x) => x.type === 'weekday')?.value ?? 'Mon'
   const hora = Number(p.find((x) => x.type === 'hour')?.value ?? 0) % 24

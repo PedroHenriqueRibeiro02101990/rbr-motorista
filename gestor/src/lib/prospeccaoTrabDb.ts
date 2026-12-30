@@ -46,8 +46,8 @@ export async function telefoneErrado(cnpj: string, numero: string, certo: string
 export type Retorno = { cnpj: string; empresa: string; municipio: string | null; uf: string | null; status: string; retornar_em: string | null; responsavel_nome: string | null }
 /** Retornos marcados ("Ligar depois"), do mais atrasado para o mais distante. Sem acesso à Prospecção o banco devolve lista vazia. */
 export async function lerRetornos(): Promise<Retorno[]> {
-  const { data, error } = await db.rpc('prospeccao_trab_quadro')
-  if (error || !Array.isArray(data)) return []
+  const [{ data, error }, acesso] = await Promise.all([db.rpc('prospeccao_trab_quadro'), lerAcesso()])
+  if (error || acesso.prospeccao === false || !Array.isArray(data)) return []
   return (data as Retorno[]).map(legivel).filter((r) => r.status === 'ligar_depois' && r.retornar_em).sort((a, b) => Date.parse(a.retornar_em!) - Date.parse(b.retornar_em!))
 }
 export async function virarLead(cnpj: string, contato: string, obs: string): Promise<string> {

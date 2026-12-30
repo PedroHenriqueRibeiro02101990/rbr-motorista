@@ -31,7 +31,7 @@ export default function ProspeccaoTrabalho({ acesso }: { acesso: Acesso }) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-x-5 gap-y-2 flex-wrap">
-        <h1 className="text-[20px] font-bold" style={{ fontFamily: 'Archivo, sans-serif' }}>Prospecção{acesso.em_teste && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 ml-2 align-middle" style={{ background: '#fbefd6', color: '#8a5f14', fontFamily: 'IBM Plex Sans, sans-serif' }}>em teste: só o Pedro vê</span>}</h1>
+        <h1 className="text-[20px] font-bold" style={{ fontFamily: 'Archivo, sans-serif' }}>Prospecção{acesso.em_teste && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 ml-2 align-middle" style={{ background: '#fbefd6', color: '#8a5f14', fontFamily: 'IBM Plex Sans, sans-serif' }}>em teste</span>}</h1>
         <nav className="inline-flex rounded-[12px] p-1 w-full sm:w-auto" style={{ background: '#eceef2' }} aria-label="Partes da Prospecção">
           {ABAS.map((a) => <button key={a.id} type="button" aria-current={aba === a.id ? 'page' : undefined} onClick={() => ir(a.id)} className="flex-1 sm:flex-none rounded-[9px] px-3 sm:px-5 py-2 text-[14px] font-semibold whitespace-nowrap"
             style={aba === a.id ? { background: '#fff', color: AC_TEXTO, boxShadow: '0 1px 3px rgba(31,36,48,.14)' } : { color: MUDO }}>{a.nome}</button>)}
