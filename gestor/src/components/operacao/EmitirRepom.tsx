@@ -52,12 +52,12 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
         const cfg = configImpostosDe(await lerParametro('repom_impostos'))
         if (!cfg || cfg.modo !== 'rbr') { if (vivo) setModoImpostos(cfg); return }
         const regras = (await lerParametro('retencoes_frete_regras')) as RegrasRetencao | null
-        let outras: number[] = []
+        let outras: { frete: number; inssBase: number; inssRetido: number }[] = []
         if (condId && competencia) {
-          const { data } = await supabase.from('condicoes_pagamento_operacao').select('frete_bruto').eq('parceiro_id', condId).eq('inss_competencia', competencia).neq('operacao_id', opId)
-          outras = (data ?? []).map((x) => Number(x.frete_bruto ?? 0)).filter((n) => n > 0)
+          const { data } = await supabase.from('condicoes_pagamento_operacao').select('frete_bruto, inss_base, inss_retido').eq('parceiro_id', condId).eq('inss_competencia', competencia).neq('operacao_id', opId)
+          outras = (data ?? []).map((x) => ({ frete: Number(x.frete_bruto ?? 0), inssBase: Number(x.inss_base ?? 0), inssRetido: Number(x.inss_retido ?? 0) })).filter((x) => x.frete > 0)
         }
-        if (vivo) setModoImpostos({ ...cfg, regras, fretesOutrasCargasNoMes: outras })
+        if (vivo) setModoImpostos({ ...cfg, regras, outrasCargasNoMes: outras })
       } catch { if (vivo) setModoImpostos(null) }
     })()
     return () => { vivo = false }

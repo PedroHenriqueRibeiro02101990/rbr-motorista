@@ -125,7 +125,7 @@ export function montarVale(d: DetalheOperacao, r: ResolvidoRepom, usuario: strin
  * confirmação do contador ou dado, trava e diz o que falta. {modo:'repom'}: a Repom calcula e não mandamos nada.
  */
 export type ModoImpostos = 'rbr' | 'repom'
-export type ConfigImpostos = { modo: ModoImpostos; regras?: RegrasRetencao | null; fretesOutrasCargasNoMes?: number[] }
+export type ConfigImpostos = { modo: ModoImpostos; regras?: RegrasRetencao | null; outrasCargasNoMes?: { frete: number; inssBase: number; inssRetido: number }[] }
 export const configImpostosDe = (v: unknown): ConfigImpostos | null => {
   const m = String((v as { modo?: unknown } | null)?.modo ?? '').trim().toLowerCase()
   return m === 'rbr' || m === 'repom' ? { modo: m } : null
@@ -144,7 +144,7 @@ export function impostosDoContrato(d: DetalheOperacao, cfg: ConfigImpostos | nul
   const competencia = String(c?.inss_competencia ?? '').slice(0, 7) || agora.toISOString().slice(0, 7)
   const calculada = !!c?.retencao_calculada_em
   const r = calcularRetencoesFrete({
-    competencia, freteDaCarga: Number(c?.frete_bruto ?? c?.valor_total_contrato ?? 0), fretesOutrasCargasNoMes: cfg.fretesOutrasCargasNoMes ?? [],
+    competencia, freteDaCarga: Number(c?.frete_bruto ?? c?.valor_total_contrato ?? 0), outrasCargasNoMes: cfg.outrasCargasNoMes ?? [], inssAplica: !!c?.retencao_aplica,
     inssRetido: calculada ? Number(c?.retencao_aplica ? c?.inss_retido : 0) || 0 : null, inssBase: calculada ? Number(c?.retencao_aplica ? c?.inss_base : 0) || 0 : null,
   }, cfg.regras)
   if (!r.ok) return { faltas: r.faltas.map((t, i) => F(`imposto_${i}`, t, 'O TMS não assume valor: resolva e confira de novo.', 'config')), avisos: [] }

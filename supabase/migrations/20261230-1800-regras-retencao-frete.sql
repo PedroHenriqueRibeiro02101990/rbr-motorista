@@ -1,16 +1,20 @@
 -- Regras de retenção do frete pago a motorista autônomo (INSS, SEST, SENAT, IRRF), com data de vigência. NÃO APLICADA.
 -- O TMS só calcula depois que o contador confirmar: confirmado_em começa nulo e as duas decisões abertas (desconto simplificado e
 -- redução da Lei 15.270 no IRRF do frete) começam nulas. Enquanto isso o CIOT de pessoa física em modo "rbr" não emite.
+-- Cada vigência tem início e fim: competência fora dela (ex.: janeiro de 2027) trava até alguém cadastrar a nova e o contador confirmar.
 -- Valores de partida: tabela mensal 2026 (Lei 15.191/2025, igual à de 2025) e Lei 15.270/2025. Conferir tabela vigente em janeiro de 2027.
 insert into public.parametros_sistema (chave, valor, descricao) values (
   'retencoes_frete_regras',
   jsonb_build_object('vigencias', jsonb_build_array(jsonb_build_object(
     'inicio', '2026-01-01',
+    'ate', '2026-12-31',
     'fonte', 'Tabela mensal IRRF 2026 (Lei 15.191/2025) e redução da Lei 15.270/2025; SEST 1,5% + SENAT 1% sobre 20% do frete e IRRF sobre 10% do frete (a confirmar com o contador)',
     'confirmado_em', null,
+    'inss', jsonb_build_object('aliquota', 0.11, 'base_frete', 0.20, 'teto_mensal', 8475.55, 'fonte_teto', 'Portaria Interministerial MPS/MF nº 13, de 9/1/2026 (teto do salário de contribuição 2026)'),
     'sest_senat', jsonb_build_object('sest', 0.015, 'senat', 0.01, 'base_frete', 0.20),
     'irrf', jsonb_build_object(
       'base_frete', 0.10,
+      'deduz_inss', null,
       'faixas', jsonb_build_array(
         jsonb_build_object('ate', 2428.80, 'aliquota', 0, 'deduzir', 0),
         jsonb_build_object('ate', 2826.65, 'aliquota', 0.075, 'deduzir', 182.16),
@@ -22,3 +26,8 @@ insert into public.parametros_sistema (chave, valor, descricao) values (
   ))),
   'Regras de retenção do frete ao autônomo por vigência. Só calcula com confirmado_em preenchido e as duas decisões (aplica) como true ou false.'
 ) on conflict (chave) do nothing;
+
+-- O cálculo do INSS da carga (calcular_retencao_inss) lê o teto de 'retencoes_parceiro'; estava vazio. Preenche só se vazio, com o teto de 2026.
+update public.parametros_sistema
+   set valor = jsonb_set(valor, '{inss_teto_salario_contribuicao}', to_jsonb(8475.55))
+ where chave = 'retencoes_parceiro' and nullif(valor->>'inss_teto_salario_contribuicao', '') is null;

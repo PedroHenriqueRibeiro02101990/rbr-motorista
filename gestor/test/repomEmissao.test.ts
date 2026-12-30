@@ -138,7 +138,7 @@ test('contrato leva IBGE de origem e destino e a distância da cotação (a Repo
 
 const REPOM = { modo: 'repom' as const }
 const FX = [{ ate: 2428.8, aliquota: 0, deduzir: 0 }, { ate: 2826.65, aliquota: 0.075, deduzir: 182.16 }, { ate: null, aliquota: 0.15, deduzir: 394.16 }]
-const REGRAS = (conf: string | null = '2026-12-30') => ({ vigencias: [{ inicio: '2026-01-01', fonte: 't', confirmado_em: conf, sest_senat: { sest: 0.015, senat: 0.01, base_frete: 0.2 }, irrf: { base_frete: 0.1, faixas: FX, desconto_simplificado: { aplica: false, valor: 607.2 }, reducao_lei_15270: { aplica: false, ate_rendimento: 5000, reducao_maxima: 312.89, faixa_ate: 7350, a: 978.62, b: 0.133145 } } }] })
+const REGRAS = (conf: string | null = '2026-12-30') => ({ vigencias: [{ inicio: '2026-01-01', ate: '2026-12-31', fonte: 't', confirmado_em: conf, inss: { aliquota: 0.11, base_frete: 0.2, teto_mensal: 8475.55, fonte_teto: 't' }, sest_senat: { sest: 0.015, senat: 0.01, base_frete: 0.2 }, irrf: { base_frete: 0.1, deduz_inss: false, faixas: FX, desconto_simplificado: { aplica: false, valor: 607.2 }, reducao_lei_15270: { aplica: false, ate_rendimento: 5000, reducao_maxima: 312.89, faixa_ate: 7350, a: 978.62, b: 0.133145 } } }] })
 const RBR = { modo: 'rbr' as const, regras: REGRAS() }
 test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr manda os quatro calculados pelo TMS com a conta aberta', () => {
   const pf = { ...d, condicao: { ...d.condicao, valor_total_contrato: 1800, frete_bruto: 1800, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 39.6, inss_base: 360, inss_competencia: '2026-12-01' } } as unknown as DetalheOperacao
