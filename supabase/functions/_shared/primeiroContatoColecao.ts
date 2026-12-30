@@ -36,15 +36,93 @@ export function familiaDoRamo(segmento?: string | null, cnaeDescricao?: string |
   return "geral";
 }
 
-/** Produto vendido/feito pela empresa, tirado da descricao do CNAE ("Comercio atacadista de bebidas" -> "bebidas"). Vago, comprido ou fora dos padroes -> null (o texto sem produto entra no lugar). */
+/** Nome de dia a dia do que a empresa faz/vende, a partir da descricao do CNAE da fila ("Fabricacao de produtos de trefilados de metal" -> "cabos e arames"). Sem nome bom -> null: a variacao sem {produto} entra no lugar. */
+const PRODUTOS_CNAE: [RegExp, string | null][] = [
+  [/produtos alimenticios|predominancia de produtos alimenticios/, "alimentos"],
+  [/feiras, congressos/, "eventos e feiras"],
+  [/outros equipamentos e artigos de uso pessoal|mercadorias em geral, sem predominancia/, null],
+  [/outras maquinas e equipamentos de uso geral/, "máquinas e equipamentos"],
+  [/pecas e acessorios novos para veiculos|pecas e acessorios para veiculos|sistema (de freios|motor)/, "autopeças"],
+  [/vestuario/, "roupas"],
+  [/roupas e acessorios para uso profissional/, "uniformes e roupas de segurança"],
+  [/outros produtos de metal/, "peças de metal"],
+  [/artefatos de material plastico para uso pessoal/, "utilidades plásticas"],
+  [/artefatos de material plastico/, "peças plásticas"],
+  [/embalagens de material plastico/, "embalagens plásticas"],
+  [/laminados planos e tubulares de material plastico/, "laminados plásticos"],
+  [/moveis com predominancia de madeira/, "móveis de madeira"],
+  [/moveis com predominancia de metal/, "móveis de metal"],
+  [/moveis e artigos de colchoaria/, "móveis e colchões"],
+  [/aluguel de maquinas e equipamentos para construcao/, "equipamentos para obra"],
+  [/aluguel de outras maquinas/, "máquinas e equipamentos"],
+  [/pneumaticos/, "pneus"],
+  [/artigos de metal para uso domestico/, "utensílios de metal"],
+  [/artefatos estampados de metal/, "peças estampadas de metal"],
+  [/residuos e sucatas metalicos/, "sucata metálica"],
+  [/residuos e sucatas nao-metalicos/, "sucata e resíduos"],
+  [/trefilados|arames|laminados planos de aco|relaminados/, "cabos e arames"],
+  [/panificacao industrial|padaria e confeitaria/, "pães e confeitaria"],
+  [/paes, bolos, biscoitos/, "pães e biscoitos"],
+  [/biscoitos e bolachas/, "biscoitos"],
+  [/equipamentos eletricos de uso pessoal/, "equipamentos elétricos"],
+  [/aparelhos e equipamentos de medida/, "equipamentos de medição"],
+  [/refrigeracao e ventilacao/, "equipamentos de refrigeração"],
+  [/massas alimenticias/, "massas"],
+  [/tratamento e revestimento em metais/, "tratamento de metais"],
+  [/distribuicao e controle de energia|transformadores|geradores de corrente/, "equipamentos elétricos"],
+  [/artefatos de material plastico para usos industriais/, "peças plásticas"],
+  [/artigos de escritorio e de papelaria/, "papelaria"],
+  [/livros, jornais/, "livros"],
+  [/sorvetes/, "sorvetes"],
+  [/alimentos para animais/, "ração"],
+  [/alimentos e pratos prontos/, "refeições prontas"],
+  [/valvulas, registros/, "válvulas"],
+  [/uso industrial especifico/, "máquinas industriais"],
+  [/ferramentas/, "ferramentas"],
+  [/papel, cartolina|embalagens de papel|fabricacao de papel$/, "papel e embalagens"],
+  [/tecidos/, "tecidos"],
+  [/sucos concentrados/, "sucos"],
+  [/aguas envasadas/, "água envasada"],
+  [/aguardente/, "aguardente"],
+  [/higiene, limpeza/, "produtos de limpeza"],
+  [/chocolates, confeitos/, "chocolates e balas"],
+  [/saneamento basico/, "equipamentos de saneamento"],
+  [/conservas de legumes/, "conservas"],
+  [/fios, cabos e condutores/, "fios e cabos elétricos"],
+  [/elevacao de cargas/, "equipamentos de elevação de carga"],
+  [/metais nao-ferrosos/, "metais"],
+  [/cama, mesa e banho/, "cama, mesa e banho"],
+  [/frutas, verduras/, "frutas e verduras"],
+  [/margarina/, "margarina e óleos"],
+  [/fornos industriais/, "fornos industriais"],
+  [/cafe torrado/, "café"],
+  [/luminarias/, "luminárias"],
+  [/embalagens metalicas/, "embalagens metálicas"],
+  [/carnes bovinas|frigorifico|abate de aves/, "carnes"],
+  [/artefatos de cimento/, "artefatos de cimento"],
+  [/estruturas pre-moldadas/, "pré-moldados de concreto"],
+  [/bebidas nao-alcoolicas|cerveja, chope|bebidas nao especificadas|bebidas/, "bebidas"],
+  [/perifericos para equipamentos de informatica/, "periféricos de informática"],
+  [/rolamentos/, "rolamentos"],
+  [/joias, relogios/, "joias e bijuterias"],
+  [/higienico-sanitario/, "papel e descartáveis"],
+  [/peixes, crustaceos/, "pescados"],
+  [/hidraulicos e pneumaticos/, "equipamentos hidráulicos"],
+  [/acucar/, "açúcar"],
+  [/bolsas, malas/, "bolsas e malas"],
+  [/fundicao/, "peças fundidas"],
+  [/carrocerias e reboques/, "carrocerias e reboques"],
+  [/farinhas, amidos/, "farinhas"],
+  [/maquinas-ferramenta/, "máquinas-ferramenta"],
+  [/alimentos, bebidas e fumo/, "máquinas para alimentos e bebidas"],
+  [/usinagem, tornearia/, "usinagem"],
+  [/sinalizacao e alarme/, "equipamentos de sinalização"],
+];
 export function produtoDoCnae(desc?: string | null): string | null {
-  const d = String(desc ?? "").replace(/\s+/g, " ").trim();
-  const m = d.match(/^(?:com[eé]rcio (?:atacadista|varejista|a varejo|por atacado)(?: de| do| da)?|fabrica[cç][aã]o de|aluguel de|loca[cç][aã]o de)\s+(.+)$/i);
-  if (!m) return null;
-  let p = m[1].split(/,| exceto | n[aã]o especificad| para outros usos| sem operador| inclusive /i)[0].trim().toLowerCase();
-  if (/^(outros|outras|produtos? em geral|mercadorias em geral|artigos? )/.test(semAcento(p))) return null;
-  if (p.length > 42 || p.length < 4) return null;
-  return p;
+  const d = semAcento(String(desc ?? "")).replace(/\s+/g, " ").trim();
+  if (!d) return null;
+  for (const [re, nome] of PRODUTOS_CNAE) if (re.test(d)) return nome;
+  return null;
 }
 
 const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e"]);
@@ -87,12 +165,11 @@ export function nomeParaTexto(razao?: string | null, fantasia?: string | null): 
   return gritando || n === n.toLowerCase() ? titulo(n) : n;
 }
 
-const CIDADES: Record<string, string> = { "sao paulo": "São Paulo", "sao bernardo do campo": "São Bernardo do Campo", "sao caetano do sul": "São Caetano do Sul", "santo andre": "Santo André", "taboao da serra": "Taboão da Serra", "embu das artes": "Embu das Artes", "mogi das cruzes": "Mogi das Cruzes", "jacarei": "Jacareí", "guarulhos": "Guarulhos", "itaquaquecetuba": "Itaquaquecetuba", "sao jose dos campos": "São José dos Campos", "ribeirao preto": "Ribeirão Preto", "sao jose do rio preto": "São José do Rio Preto", "jundiai": "Jundiaí", "maua": "Mauá", "aruja": "Arujá", "suzano": "Suzano", "cotia": "Cotia", "osasco": "Osasco", "barueri": "Barueri", "limeira": "Limeira", "piracicaba": "Piracicaba", "campinas": "Campinas", "sorocaba": "Sorocaba", "monte mor": "Monte Mor", "diadema": "Diadema" };
-/** Cidade com acento e caixa certos. Vazia ou so numeros/lixo -> null. */
+// So cidades conferidas (com acento certo). Fora desta lista -> null: o texto usa a variacao sem cidade (nada de "Sao Roque" sem acento).
+const CIDADES: Record<string, string> = { "sao paulo": "São Paulo", "guarulhos": "Guarulhos", "santo andre": "Santo André", "sao bernardo do campo": "São Bernardo do Campo", "diadema": "Diadema", "campinas": "Campinas", "sorocaba": "Sorocaba", "osasco": "Osasco", "itu": "Itu", "indaiatuba": "Indaiatuba", "barueri": "Barueri", "taboao da serra": "Taboão da Serra", "itupeva": "Itupeva", "aruja": "Arujá", "santana de parnaiba": "Santana de Parnaíba", "itaquaquecetuba": "Itaquaquecetuba", "franco da rocha": "Franco da Rocha", "monte mor": "Monte Mor", "embu das artes": "Embu das Artes", "maua": "Mauá", "piracicaba": "Piracicaba", "ribeirao pires": "Ribeirão Pires", "itapira": "Itapira", "valinhos": "Valinhos", "americana": "Americana", "pindamonhangaba": "Pindamonhangaba", "limeira": "Limeira", "suzano": "Suzano", "jundiai": "Jundiaí", "vargem grande paulista": "Vargem Grande Paulista", "santa isabel": "Santa Isabel", "sao caetano do sul": "São Caetano do Sul", "sao jose dos campos": "São José dos Campos", "santa barbara d'oeste": "Santa Bárbara d'oeste", "nova odessa": "Nova Odessa", "porto feliz": "Porto Feliz", "vinhedo": "Vinhedo", "caieiras": "Caieiras", "braganca paulista": "Bragança Paulista", "ferraz de vasconcelos": "Ferraz de Vasconcelos", "aguas de lindoia": "Águas de Lindóia", "louveira": "Louveira", "itapecerica da serra": "Itapecerica da Serra", "elias fausto": "Elias Fausto", "sumare": "Sumaré", "rafard": "Rafard", "aracariguama": "Araçariguama", "jacarei": "Jacareí", "cajamar": "Cajamar", "cabreuva": "Cabreúva", "mogi guacu": "Mogi Guaçu", "cotia": "Cotia", "carapicuiba": "Carapicuíba", "itatiba": "Itatiba", "cubatao": "Cubatão", "nazare paulista": "Nazaré Paulista", "boituva": "Boituva", "cordeiropolis": "Cordeirópolis", "mogi das cruzes": "Mogi das Cruzes", "sao jose do rio preto": "São José do Rio Preto", "ribeirao preto": "Ribeirão Preto", "sao roque": "São Roque", "santos": "Santos", "sao vicente": "São Vicente", "guaruja": "Guarujá", "bauru": "Bauru", "jaguariuna": "Jaguariúna", "paulinia": "Paulínia", "hortolandia": "Hortolândia", "atibaia": "Atibaia", "salto": "Salto" };
+/** Cidade com acento e caixa certos. Vazia ou fora da lista conferida -> null. */
 export function cidadeParaTexto(c?: string | null): string | null {
-  const s = String(c ?? "").replace(/\s+/g, " ").trim();
-  if (s.length < 2 || !/[A-Za-zÀ-ÿ]/.test(s)) return null;
-  return CIDADES[semAcento(s)] ?? titulo(s);
+  return CIDADES[semAcento(String(c ?? "").replace(/\s+/g, " ").trim())] ?? null;
 }
 
 function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -117,25 +194,26 @@ export const ABERTURAS_COM_NOME = [`Meu nome é {vendedor}, sou da RBR Cargo, ${
 export const ABERTURAS_SEM_NOME = [`Aqui é da RBR Cargo, ${QUEM}.`, `Sou da RBR Cargo, ${QUEM}.`, `Falo da RBR Cargo, ${QUEM}.`];
 
 // Chamada para acao (CTA) no fim do texto, antes da assinatura (a assinatura entra sozinha no envio: nao esta aqui). O WhatsApp e o do dono da caixa.
+// Chamadas NUNCA sao pergunta (a pergunta ja foi feita) e nao prometem prazo nem resposta imediata.
 export const CTAS_COM_WHATSAPP = [
   "Se tiver alguma carga para cotar, é só responder este e-mail ou me chamar no WhatsApp {whatsapp} que eu já vejo para você.",
   "Quando surgir uma carga, me chame no WhatsApp {whatsapp} ou responda este e-mail e eu cuido da cotação.",
-  "Qualquer carga que precisar de cotação, me mande por aqui ou pelo WhatsApp {whatsapp}, que eu retorno rápido.",
+  "Para cotar uma carga, pode me mandar por aqui ou pelo WhatsApp {whatsapp}.",
   "Se fizer sentido conversar, responda este e-mail ou fale comigo no WhatsApp {whatsapp}.",
-  "Tem uma carga parada esperando caminhão? Me chama no WhatsApp {whatsapp} que eu vejo na hora.",
+  "Fico à disposição neste e-mail e no WhatsApp {whatsapp} para quando vocês precisarem de um frete.",
   "Se quiser conhecer melhor o nosso trabalho, é só responder aqui ou me chamar no WhatsApp {whatsapp}.",
-  "Se precisar de um frete, me passe por e-mail ou WhatsApp ({whatsapp}) e eu volto com o valor o quanto antes.",
-  "Fico no WhatsApp {whatsapp} e neste e-mail para quando vocês precisarem.",
+  "Qualquer necessidade de frete, me chame no WhatsApp {whatsapp} ou por e-mail que eu atendo pessoalmente.",
+  "Deixo meu WhatsApp {whatsapp} e este e-mail para quando precisarem cotar um frete.",
 ];
 export const CTAS_SEM_WHATSAPP = [
   "Se tiver alguma carga para cotar, é só responder este e-mail que eu já vejo para você.",
   "Quando surgir uma carga, responda este e-mail e eu cuido da cotação.",
-  "Qualquer carga que precisar de cotação, me mande por aqui que eu retorno rápido.",
+  "Para cotar uma carga, pode me mandar por aqui mesmo.",
   "Se fizer sentido conversar, é só responder este e-mail.",
-  "Tem uma carga parada esperando caminhão? Responde aqui que eu vejo na hora.",
+  "Fico à disposição neste e-mail para quando vocês precisarem de um frete.",
   "Se quiser conhecer melhor o nosso trabalho, é só responder este e-mail.",
-  "Se precisar de um frete, me passe por aqui e eu volto com o valor o quanto antes.",
-  "Fico neste e-mail para quando vocês precisarem.",
+  "Qualquer necessidade de frete, me escreva por aqui que eu atendo pessoalmente.",
+  "Deixo este e-mail para quando precisarem cotar um frete.",
 ];
 /** WhatsApp para o texto: so digitos (10 a 13); 11 digitos viram (11) 91234-5678. Vazio ou invalido -> null (a chamada fala so em responder o e-mail). */
 export function whatsappParaTexto(w?: string | null): string | null {

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { produtoDoCnae, CTAS_SEM_WHATSAPP, whatsappParaTexto, ABERTURAS_COM_NOME, ABERTURAS_SEM_NOME, candidatas, cidadeParaTexto, escolherVariacao, familiaDoRamo, montarTexto, nomeParaTexto, primeiroNome, type Variacao } from "./primeiroContatoColecao.ts";
+import { CTAS_COM_WHATSAPP, produtoDoCnae, CTAS_SEM_WHATSAPP, whatsappParaTexto, ABERTURAS_COM_NOME, ABERTURAS_SEM_NOME, candidatas, cidadeParaTexto, escolherVariacao, familiaDoRamo, montarTexto, nomeParaTexto, primeiroNome, type Variacao } from "./primeiroContatoColecao.ts";
 
 test("nome: fantasia vence; razao social perde LTDA/S.A./Industria e Comercio; tudo maiusculo vira Titulo", () => {
   assert.equal(nomeParaTexto("TRIOSPUMA INDUSTRIA E COMERCIO LTDA", "TRIOSPUMA"), "Triospuma");
@@ -16,7 +16,7 @@ test("nome: fantasia vence; razao social perde LTDA/S.A./Industria e Comercio; t
 test("cidade: acento e caixa certos; vazia ou lixo vira null", () => {
   assert.equal(cidadeParaTexto("SAO PAULO"), "São Paulo");
   assert.equal(cidadeParaTexto("EMBU DAS ARTES"), "Embu das Artes");
-  assert.equal(cidadeParaTexto("ITU"), "Itu");
+  assert.equal(cidadeParaTexto("ITU"), "Itu"); assert.equal(cidadeParaTexto("TABOAO DA SERRA"), "Taboão da Serra");
   assert.equal(cidadeParaTexto("  "), null);
   assert.equal(cidadeParaTexto("123"), null);
   assert.equal(cidadeParaTexto(null), null);
@@ -86,10 +86,12 @@ test("CTA: com WhatsApp do dono da caixa cita o numero; sem numero (ou invalido)
   assert.ok(usadas.size >= 5, "varia a chamada");
 });
 
-test("produto do CNAE: tira o prefixo; vago, comprido ou fora do padrao vira null (e a variacao com {produto} sai da escolha)", () => {
-  assert.equal(produtoDoCnae("Comércio atacadista de bebidas"), "bebidas");
-  assert.equal(produtoDoCnae("Fabricação de embalagens de papel"), "embalagens de papel");
-  assert.equal(produtoDoCnae("Fabricação de artefatos de material plástico para outros usos não especificados anteriormente"), "artefatos de material plástico");
+test("produto do CNAE: nome de dia a dia; sem nome bom vira null (e a variacao com {produto} sai da escolha)", () => {
+  assert.equal(produtoDoCnae("Comércio atacadista de cerveja, chope e refrigerante"), "bebidas");
+  assert.equal(produtoDoCnae("Fabricação de produtos de trefilados de metal padronizados"), "cabos e arames");
+  assert.equal(produtoDoCnae("Fabricação de móveis com predominância de metal"), "móveis de metal");
+  assert.equal(produtoDoCnae("Comércio atacadista de resíduos e sucatas metálicos"), "sucata metálica");
+  assert.equal(produtoDoCnae("Fabricação de aparelhos e equipamentos de medida, teste e controle"), "equipamentos de medição");
   assert.equal(produtoDoCnae("Comércio atacadista de outros equipamentos e artigos de uso pessoal e doméstico não especificados anteriormente"), null);
   assert.equal(produtoDoCnae("Preparação de massa de concreto e argamassa para construção"), null);
   assert.equal(produtoDoCnae("Tratamento e disposição de resíduos não perigosos"), null);
@@ -97,4 +99,9 @@ test("produto do CNAE: tira o prefixo; vago, comprido ou fora do padrao vira nul
   const vs = [V("a", "plasticos", "{saudacao} {produto}?"), V("b", "plasticos", "{saudacao} oi?")];
   assert.deepEqual(candidatas(vs, "plasticos", true, true, false).map((v) => v.id), ["b"]);
   assert.equal((montarTexto(vs, { ...EMP, cnae_descricao: "Atividade rara" }, {}, MANHA) as { variacao_id: string }).variacao_id, "b");
+});
+test("CTAs: nenhuma e pergunta nem promete prazo; cidade fora da lista conferida vira null", () => {
+  for (const c of [...CTAS_SEM_WHATSAPP, ...CTAS_COM_WHATSAPP]) { assert.doesNotMatch(c, /\?/); assert.doesNotMatch(c, /na hora|imediat|em minutos/i); }
+  assert.equal(cidadeParaTexto("SAO ROQUE DO NADA"), null);
+  assert.equal(cidadeParaTexto("MOGI GUACU"), "Mogi Guaçu");
 });

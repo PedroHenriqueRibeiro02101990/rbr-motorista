@@ -6,168 +6,168 @@ begin;
 insert into public.prospeccao_textos_primeiro_contato (id, familia, texto) values
   ('atacadistas_1', 'atacadistas', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Queria me apresentar: fazemos carga fechada com baú, sider e truck, sempre com motorista homologado.
+Vi que vocês trabalham com {produto} e queria me apresentar. Temos baú, sider e truck, sempre com motorista homologado.
 
 Hoje as entregas de vocês saem com frota própria ou com transportadora?
 
 {cta}$t$),
   ('atacadistas_2', 'atacadistas', $t${saudacao}! {abertura}
 
-Estou me apresentando a empresas de {cidade}. Fazemos carga fechada com baú e sider, e o motorista já chega homologado na hora da coleta.
+Estou me apresentando a empresas de {cidade}. Trabalhamos com baú e sider, e o motorista já chega homologado na hora da coleta.
 
 Quem cuida do transporte por aí hoje?
 
 {cta}$t$),
   ('atacadistas_3', 'atacadistas', $t${saudacao}! {abertura}
 
-Passei para deixar meu contato com a {empresa}, para quando precisarem de um caminhão fechado. Temos truck e baú, com carga segurada.
+Passei para deixar meu contato, caso vocês precisem de um caminhão fechado. Temos truck e baú, com carga segurada.
 
 Vocês já têm uma transportadora de confiança ou costumam cotar a cada carga?
 
 {cta}$t$),
   ('atacadistas_4', 'atacadistas', $t${saudacao}! {abertura}
 
-Trabalhamos com caminhoneiros parceiros credenciados e homologados, com pesquisa de risco antes de cada viagem. Fazemos carga fechada de truck, baú e sider.
+Trabalhamos com caminhoneiros parceiros credenciados e homologados, com pesquisa de risco antes de cada viagem. Temos truck, baú e sider.
 
 De quem vocês costumam contratar frete hoje?
 
 {cta}$t$),
   ('atacadistas_5', 'atacadistas', $t${saudacao}! {abertura}
 
-Queria me colocar à disposição da {empresa} para quando surgir carga fechada. Temos baú, sider e truck, e a coleta é ágil depois que o frete é aprovado.
+Queria me colocar à disposição para quando surgir uma carga. Temos baú, sider e truck, e a coleta é ágil depois que o frete é aprovado.
 
 Com quem posso falar sobre frete aí?
 
 {cta}$t$),
   ('metalurgia_1', 'metalurgia', $t${saudacao}! {abertura}
 
-Vi que a {empresa} é de {cidade} e trabalha com {produto}. Somos a RBR, de carga fechada: temos carreta, truck e prancha, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto} e queria me apresentar. Para carga pesada temos carreta, truck e prancha, com motorista homologado e carga segurada.
 
 Hoje o frete de vocês é por conta de quem compra ou vocês contratam o transporte?
 
 {cta}$t$),
   ('metalurgia_2', 'metalurgia', $t${saudacao}! {abertura}
 
-Escrevo para me apresentar e deixar contato para quando vocês tiverem carga pesada para despachar. Trabalhamos com carreta e truck, e a coleta é ágil depois que o frete é aprovado.
+Escrevo para deixar meu contato, caso tenham peças pesadas para despachar. Temos carreta e truck, e a coleta é ágil depois que o frete é aprovado.
 
 Quem cuida da parte de transporte aí?
 
 {cta}$t$),
   ('autopecas_1', 'autopecas', $t${saudacao}! {abertura}
 
-Vi que a {empresa} fica em {cidade}. Queria me apresentar: fazemos carga fechada de baú, truck e sider, com motoristas homologados.
+Vi que vocês trabalham com {produto} e queria me apresentar. Temos baú, truck e sider, com motoristas homologados.
 
 Hoje vocês recebem e despacham com transportadora parceira?
 
 {cta}$t$),
   ('autopecas_2', 'autopecas', $t${saudacao}! {abertura}
 
-Estou entrando em contato para deixar a RBR à disposição quando vocês precisarem de carga fechada. Temos baú e sider, com carga segurada.
+Estou entrando em contato para deixar a RBR à disposição quando vocês precisarem de um frete. Temos baú e sider, com carga segurada.
 
 Vocês costumam fechar frete por viagem ou têm uma transportadora fixa?
 
 {cta}$t$),
   ('maquinas_1', 'maquinas', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Para equipamento mais pesado temos prancha, munck e carreta, todos com motorista homologado.
+Vi que vocês trabalham com {produto} e queria me apresentar. Para equipamento mais pesado temos prancha, munck e carreta, todos com motorista homologado.
 
 Hoje o transporte das máquinas de vocês fica com quem?
 
 {cta}$t$),
   ('maquinas_2', 'maquinas', $t${saudacao}! {abertura}
 
-Queria me apresentar e deixar contato para quando precisarem de prancha ou munck. Trabalhamos com caminhoneiros parceiros homologados, com pesquisa de risco.
+Escrevo para deixar meu contato, caso precisem de prancha ou munck. Os motoristas são parceiros credenciados e homologados, com pesquisa de risco.
 
 Quem cuida do frete aí na empresa?
 
 {cta}$t$),
   ('alimentos_1', 'alimentos', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}, em {cidade}. Fazemos carga fechada de baú, truck e carreta, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto}. Temos baú, truck e carreta, com motorista homologado e carga segurada.
 
 As entregas de vocês saem com frota própria ou terceirizada?
 
 {cta}$t$),
   ('alimentos_2', 'alimentos', $t${saudacao}! {abertura}
 
-Sou da RBR e queria deixar nosso contato para quando vocês precisarem de carga fechada. Temos baú e truck, e a coleta é ágil depois que o frete é aprovado.
+Queria deixar meu contato, caso vocês precisem de um frete. Temos baú e truck, e a coleta é ágil depois que o frete é aprovado.
 
 Vocês já têm transportadora parceira para as saídas?
 
 {cta}$t$),
   ('plasticos_1', 'plasticos', $t${saudacao}! {abertura}
 
-Vi que a {empresa} é de {cidade} e trabalha com {produto}. Fazemos carga fechada de baú, sider e truck, com motoristas homologados.
+Vi que vocês trabalham com {produto} e queria me apresentar. Temos baú, sider e truck, com motoristas homologados.
 
 Hoje vocês contratam transportadora ou entregam com frota própria?
 
 {cta}$t$),
   ('plasticos_2', 'plasticos', $t${saudacao}! {abertura}
 
-Escrevo para me apresentar. Temos baú e sider, com carga segurada, e caminhoneiros parceiros credenciados e homologados.
+Escrevo para me apresentar. Temos baú e sider, com carga segurada, e os motoristas são parceiros credenciados e homologados.
 
 Com quem eu falo sobre frete aí?
 
 {cta}$t$),
   ('eletro_eletronicos_1', 'eletro_eletronicos', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Fazemos carga fechada de baú e truck, com pesquisa de risco e carga segurada em cada viagem.
+Vi que vocês trabalham com {produto}. Temos baú e truck, com pesquisa de risco e carga segurada em cada viagem.
 
 Hoje quem faz o transporte das entregas de vocês?
 
 {cta}$t$),
   ('eletro_eletronicos_2', 'eletro_eletronicos', $t${saudacao}! {abertura}
 
-Queria me apresentar e deixar contato para quando precisarem de carga fechada. Temos baú, truck e sider, com motorista homologado.
+Queria me apresentar e deixar contato para quando precisarem de um frete. Temos baú, truck e sider, com motorista homologado.
 
 Vocês trabalham com transportadora parceira ou cotam por carga?
 
 {cta}$t$),
   ('eventos_shows_1', 'eventos_shows', $t${saudacao}! {abertura}
 
-Vi que a {empresa} atua com eventos em {cidade}. Fazemos carga fechada de baú, truck e munck, com motorista homologado e carga segurada.
+Vi que vocês organizam eventos em {cidade} e queria me apresentar. Temos baú, truck e munck, com motorista homologado e carga segurada.
 
 Para levar e trazer material de evento, vocês têm transportadora fixa?
 
 {cta}$t$),
   ('eventos_shows_2', 'eventos_shows', $t${saudacao}! {abertura}
 
-Escrevo para me apresentar. Temos baú e truck para carga fechada, e a coleta é ágil depois que o frete é aprovado.
+Escrevo para me apresentar. Temos baú e truck, e a coleta é ágil depois que o frete é aprovado.
 
 Quem cuida da logística dos eventos aí?
 
 {cta}$t$),
   ('moveis_colchoes_1', 'moveis_colchoes', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Fazemos carga fechada de baú, sider e truck, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto}. Temos baú, sider e truck, com motorista homologado e carga segurada.
 
 As entregas de vocês saem com frota própria?
 
 {cta}$t$),
   ('moveis_colchoes_2', 'moveis_colchoes', $t${saudacao}! {abertura}
 
-Queria me apresentar e deixar a RBR à disposição para quando precisarem de carga fechada. Temos truck e baú, com pesquisa de risco nos motoristas.
+Queria me apresentar e deixar a RBR à disposição para quando precisarem de um frete. Temos truck e baú, com pesquisa de risco nos motoristas.
 
 Hoje vocês contratam transportadora para as saídas?
 
 {cta}$t$),
   ('reciclagem_sucata_1', 'reciclagem_sucata', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}, em {cidade}. Temos truck, carreta e munck para carga fechada, com motorista homologado.
+Vi que vocês trabalham com {produto}. Temos truck, carreta e munck, com motorista homologado.
 
 Quando vocês fecham um lote, quem costuma levar?
 
 {cta}$t$),
   ('reciclagem_sucata_2', 'reciclagem_sucata', $t${saudacao}! {abertura}
 
-Sou da RBR e queria deixar nosso contato para quando precisarem de truck ou carreta. Os motoristas são homologados e a coleta é rápida depois do frete aprovado.
+Queria deixar meu contato, caso precisem de truck ou carreta. Os motoristas são homologados e a coleta é rápida depois do frete aprovado.
 
 Quem cuida do transporte aí com vocês?
 
 {cta}$t$),
   ('papel_embalagens_1', 'papel_embalagens', $t${saudacao}! {abertura}
 
-Vi que a {empresa} é de {cidade} e trabalha com {produto}. Fazemos carga fechada de sider, baú e carreta, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto} e queria me apresentar. Temos sider, baú e carreta, com motorista homologado e carga segurada.
 
 Hoje vocês têm transportadora fixa para as saídas?
 
@@ -181,7 +181,7 @@ Com quem posso falar sobre frete na empresa?
 {cta}$t$),
   ('locacao_maquinas_1', 'locacao_maquinas', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Temos prancha, munck e truck para carga fechada, com motorista homologado e carga segurada.
+Vi que vocês trabalham com locação de {produto}. Temos prancha, munck e truck, com motorista homologado e carga segurada.
 
 Hoje vocês levam e buscam os equipamentos com frota própria ou terceirizam?
 
@@ -195,77 +195,77 @@ Quem cuida dessa parte de transporte aí?
 {cta}$t$),
   ('bebidas_1', 'bebidas', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}, em {cidade}. Fazemos carga fechada de baú, sider e truck, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto}. Temos baú, sider e truck, com motorista homologado e carga segurada.
 
 As entregas de vocês saem com frota própria ou terceirizada?
 
 {cta}$t$),
   ('bebidas_2', 'bebidas', $t${saudacao}! {abertura}
 
-Escrevo para me apresentar. Temos baú e truck para carga fechada, com pesquisa de risco em cada viagem.
+Escrevo para me apresentar. Temos baú e truck, com pesquisa de risco em cada viagem.
 
 Vocês já trabalham com alguma transportadora parceira?
 
 {cta}$t$),
   ('cimento_1', 'cimento', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Fazemos carga fechada de carreta, sider e truck, com motorista homologado e carga segurada.
+Vi que vocês trabalham com {produto}. Temos carreta, sider e truck, com motorista homologado e carga segurada.
 
 Hoje o frete de vocês fica com quem?
 
 {cta}$t$),
   ('cimento_2', 'cimento', $t${saudacao}! {abertura}
 
-Queria me apresentar e deixar contato para quando precisarem de carga fechada. Temos truck e carreta, e a coleta é ágil depois que o frete é aprovado.
+Queria me apresentar e deixar contato para quando precisarem de um frete. Temos truck e carreta, e a coleta é ágil depois que o frete é aprovado.
 
 Quem cuida do transporte aí?
 
 {cta}$t$),
   ('estruturas_galpoes_1', 'estruturas_galpoes', $t${saudacao}! {abertura}
 
-Vi que a {empresa} trabalha com {produto}. Para peças grandes temos prancha, carreta e munck, com motorista homologado.
+Vi que vocês trabalham com {produto}. Para peças grandes temos prancha, carreta e munck, com motorista homologado.
 
 Hoje quem faz o transporte das peças de vocês?
 
 {cta}$t$),
   ('estruturas_galpoes_2', 'estruturas_galpoes', $t${saudacao}! {abertura}
 
-Escrevo para me apresentar. Temos prancha e carreta para carga fechada, com pesquisa de risco nos motoristas e carga segurada.
+Escrevo para me apresentar. Temos prancha e carreta, com pesquisa de risco nos motoristas e carga segurada.
 
 Com quem posso falar sobre frete aí?
 
 {cta}$t$),
   ('geral_1', 'geral', $t${saudacao}! {abertura}
 
-Vi que a {empresa} fica em {cidade} e queria me apresentar. Fazemos carga fechada de truck, carreta e baú, com motorista homologado e carga segurada.
+Estou me apresentando a empresas de {cidade}. Temos truck, carreta e baú, com motorista homologado e carga segurada.
 
 Hoje o transporte de vocês é feito com frota própria ou terceirizado?
 
 {cta}$t$),
   ('geral_2', 'geral', $t${saudacao}! {abertura}
 
-Sou da RBR e queria deixar nosso contato para quando vocês precisarem de carga fechada. Temos truck e carreta, e a coleta é ágil depois que o frete é aprovado.
+Queria deixar meu contato, caso vocês precisem de um frete. Temos truck e carreta, e a coleta é ágil depois que o frete é aprovado.
 
 Quem cuida do frete aí na empresa?
 
 {cta}$t$),
   ('geral_3', 'geral', $t${saudacao}! {abertura}
 
-Estou me apresentando a empresas que podem precisar de transporte de carga fechada. Trabalhamos com caminhoneiros parceiros credenciados e homologados, com pesquisa de risco.
+Estou me apresentando a empresas que podem precisar de transporte. Trabalhamos com caminhoneiros parceiros credenciados e homologados, com pesquisa de risco.
 
 Vocês já têm uma transportadora de confiança?
 
 {cta}$t$),
   ('geral_4', 'geral', $t${saudacao}! {abertura}
 
-Escrevo para deixar a RBR à disposição da {empresa}. Temos truck, carreta e baú, e a carga vai segurada.
+Escrevo para deixar a RBR à disposição de vocês. Temos truck, carreta e baú, e a carga vai segurada.
 
 Posso saber com quem falo sobre fretes?
 
 {cta}$t$),
   ('geral_5', 'geral', $t${saudacao}! {abertura}
 
-Queria me colocar à disposição para quando surgir carga fechada. Fazemos truck, carreta e baú, com motorista já homologado.
+Queria me colocar à disposição para quando surgir uma carga. Temos truck, carreta e baú, com motorista já homologado.
 
 Hoje vocês contratam frete ou entregam com frota própria?
 
