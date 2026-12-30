@@ -323,7 +323,7 @@ test('frete: pagamento (autorizar) com contrato emitido, valor acima do máximo 
   assert.equal(m.chamadas.length, 0)
   timeout = true
   assert.equal((await fluxoFrete({ acao: 'autorizar_pagamento', operacao_id: OP, valor: 1500, confirmacao: conf(), dados }, frete, deps(repo))).status, 202)
-  assert.equal(linhas.find((x) => x.tipo === 'pagamento')!.estado, 'enviado')
+  assert.equal(linhas.find((x) => x.tipo === 'autorizacao_saldo')!.estado, 'enviado')
   const envio = m.chamadas.find((c) => c.url.endsWith('/PaymentAuthorization'))!
   assert.equal(JSON.parse(envio.init.body!)[0].Branch, 1) // Branch numerico obrigatorio (728 sem ele)
   timeout = false

@@ -71,7 +71,7 @@ export function decidirConfirmacao(c: Partial<ConfirmacaoHumana> | null | undefi
   return ok ? { permitido: true } : { permitido: false, status: 400, erro: MSG_SEM_CONFIRMACAO }
 }
 
-/** Ações que mexem em dinheiro ou documento (exigem confirmação e valor). Leituras e cancelamentos não. */
+/** Ações que mexem em dinheiro ou documento (exigem confirmação e valor). Leituras não. Cancelar e interromper exigem só o nome (decidirConfirmacao), sem valor. */
 export const ACOES_COM_CONFIRMACAO = ['emitir_vale', 'emitir_contrato', 'pagamento', 'quitacao'] as const
 export type AcaoRepom = (typeof ACOES_COM_CONFIRMACAO)[number] | 'cancelar' | 'consulta'
 

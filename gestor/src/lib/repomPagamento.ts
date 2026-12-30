@@ -88,7 +88,7 @@ export function etapasPagamento(e: EntradaPagamento): Etapa[] {
     },
     {
       id: 'saldo', numero: 4, titulo: 'Pagar o saldo do frete', valor: saldo,
-      texto: 'Autoriza o pagamento do saldo na data escolhida. A Repom credita na conta digital do motorista nessa data. Consultar marca o contrato como pago.',
+      texto: 'Autoriza o pagamento do saldo na data escolhida. A Repom credita na conta digital do motorista nessa data. Depois de pagar, use Consultar: a Repom então passa o contrato para pago (isso muda o contrato na Repom, não só a tela).',
       estado: sd.estado, selo: !quitFeita && sd.estado === 'espera' ? 'Espera a quitação' : sd.selo, campo: sdAcoes.some((a) => a.id === 'autorizar_saldo') ? 'data' : undefined, acoes: sdAcoes, registro: e.saldoPago,
     },
   ]

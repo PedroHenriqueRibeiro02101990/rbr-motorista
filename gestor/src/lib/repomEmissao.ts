@@ -117,8 +117,37 @@ export function montarVale(d: DetalheOperacao, r: ResolvidoRepom, usuario: strin
 }
 
 /** Corpo de `repom-frete` (acao previa_contrato/emitir_contrato). Viagem digital (cartão 0): frete cai na conta digital Repom. */
-/** `ncm`: o NCM já resolvido pelo Fiscal (operação, depois NF-e, depois cotação); sem ele só olhamos a cotação e a operação, e a OP com NCM só na NF-e acusaria falta sem ter. */
-export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = new Date(), ncmResolvido?: string | null): PedidoMontado<{ contrato: Record<string, unknown>; valor: number }> {
+/** Quem calcula os impostos do frete do motorista pessoa física no CIOT. Sem escolha gravada, o CIOT de pessoa física fica travado (não há padrão que emita). */
+export type ModoImpostos = 'rbr' | 'repom'
+export const modoImpostosDe = (v: unknown): ModoImpostos | null => {
+  const m = String((v as { modo?: unknown } | null)?.modo ?? '').trim().toLowerCase()
+  return m === 'rbr' || m === 'repom' ? m : null
+}
+export type OpcoesContrato = {
+  /** o NCM já resolvido pelo Fiscal (operação, depois NF-e, depois cotação); sem ele só olhamos a cotação e a operação, e a OP com NCM só na NF-e acusaria falta sem ter */
+  ncm?: string | null
+  /** parametros_sistema 'repom_impostos'.modo */
+  impostos?: ModoImpostos | null
+}
+/**
+ * Impostos do frete de pessoa física (IRRF, SEST, SENAT, INSS). O QA da Repom recusou contrato de PF sem os quatro.
+ * 'repom': a Repom calcula, não mandamos nada. 'rbr': mandamos os valores do TMS; o INSS vem da retenção já calculada na carga
+ * (condicoes_pagamento_operacao.inss_retido); SEST/SENAT e IRRF o TMS ainda não calcula (parâmetros desligados), então vão como zero e a tela avisa.
+ */
+export function impostosDoContrato(d: DetalheOperacao, modo: ModoImpostos | null | undefined): { impostos?: { tipo: 'IRRF' | 'SEST' | 'SENAT' | 'INSS'; valor: number }[]; faltas: Falta[]; avisos: string[] } {
+  const tit = d.titular ?? d.motorista
+  if (dig(tit?.cnpj).length === 14) return { faltas: [], avisos: [] } // pessoa jurídica: o INSS retido não se aplica
+  if (!modo) return { faltas: [F('impostos', 'Quem calcula os impostos do frete do motorista (RBR ou Repom).', 'Escolha em Financeiro > Retenções do parceiro > "Impostos no CIOT". Enquanto não escolher, o CIOT de pessoa física não é emitido.', 'config')], avisos: [] }
+  if (modo === 'repom') return { faltas: [], avisos: ['Os impostos do frete serão calculados pela Repom.'] }
+  const c = d.condicao
+  if (!c?.retencao_calculada_em) return { faltas: [F('inss', 'Retenção de INSS da carga ainda não calculada.', 'Abra as condições de pagamento da operação e confirme a retenção: o INSS do CIOT vem dela.')], avisos: [] }
+  return {
+    impostos: [{ tipo: 'IRRF', valor: 0 }, { tipo: 'SEST', valor: 0 }, { tipo: 'SENAT', valor: 0 }, { tipo: 'INSS', valor: Number(c.retencao_aplica ? c.inss_retido : 0) || 0 }],
+    faltas: [], avisos: [`Impostos enviados pela RBR: INSS ${brl(c.retencao_aplica ? Number(c.inss_retido) : 0)}; SEST, SENAT e IRRF vão como zero porque o TMS ainda não calcula (confirmar com o contador).`],
+  }
+}
+
+export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = new Date(), opc: OpcoesContrato = {}): PedidoMontado<{ contrato: Record<string, unknown>; valor: number }> {
   const f: Falta[] = []
   const tit = d.titular ?? d.motorista
   const docTit = dig(tit?.cnpj) || dig(tit?.cpf)
@@ -128,7 +157,9 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   const adiant = num(d.condicao?.valor_adiantamento) ?? 0
   const peso = num(d.operacao.peso_bruto)
   const valorCarga = num(d.operacao.valor_declarado_nfe)
-  const ncm = dig(ncmResolvido || (d.cotacao?.ncms_produtos ?? [])[0] || d.operacao.ncm)
+  const ncm = dig(opc.ncm || (d.cotacao?.ncms_produtos ?? [])[0] || d.operacao.ncm)
+  const imp = impostosDoContrato(d, opc.impostos)
+  f.push(...imp.faltas)
   const cte = d.documentos.find((x) => x.tipo === 'cte')
   const cteSN = serieNumeroDaChave(cte?.chave_acesso)
   const nfChave = dig(d.cotacao?.nf_chave_acesso)
@@ -150,7 +181,7 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   if (docCli.length !== 11 && docCli.length !== 14) f.push(F('destinatario', 'Documento do cliente.', 'Complete o cadastro do cliente.'))
   if (tipoAntt == null) f.push(F('tipo', 'Tipo de carga ANTT.', `A cotação diz "${d.cotacao?.tipo_carga ?? 'sem tipo'}", que não bate com os tipos da ANTT. Ajuste o tipo de carga na cotação.`))
   if (!rota) f.push(F('rota', r.frete ? erroDe(r.frete, '') : 'Roteiro, percurso e filial do contrato.', r.frete ? 'Veja a mensagem acima: se for a filial, grave o código dela no Vault (REPOM_FRETE_FILIAL).' : 'Buscando na Repom pela rota da cotação…', 'repom'))
-  const avisos = avisosCadastroRepom(d)
+  const avisos = [...imp.avisos, ...avisosCadastroRepom(d)]
   if (f.length) return { pedido: null, faltas: f, avisos }
   const filial = rota!.filial
   return {
@@ -162,7 +193,8 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
         hiredNationalId: docTit, operationIdentifier: String(d.operacao.sequencia ?? d.operacao.id).slice(0, 30), cardNumber: 0,
         routeTraceCode: rota!.percurso, routeRouteCode: rota!.roteiro, issueDate: agora.toISOString(),
         ...(dig(d.cotacao?.ibge_origem).length === 7 && dig(d.cotacao?.ibge_destino).length === 7 ? { ibgeOrigem: dig(d.cotacao?.ibge_origem), ibgeDestino: dig(d.cotacao?.ibge_destino) } : {}),
-        ...(num(d.cotacao?.distancia_km) != null ? { distanciaKm: num(d.cotacao?.distancia_km)! } : {}),
+        ...(num(d.cotacao?.distancia_km) != null ? { distanciaKm: num(d.cotacao?.distancia_km)!, pisoFrete: { distanceTravel: num(d.cotacao?.distancia_km)!, emptyReturn: !!d.cotacao?.incluir_volta, highPerformanceTransport: false, veichleComposition: false } } : {}),
+        ...(imp.impostos ? { impostos: imp.impostos } : {}),
         totalFreightValue: frete!, totalLoadWeight: peso!, totalLoadValue: valorCarga!, advanceMoneyValue: Math.min(adiant, frete!),
         branchCode: filial, ncm, anttCodeType: tipoAntt!,
         entrega: { esperadaEm: new Date(entrega!).toISOString(), tipoLocal: 'DigitalPayment' },

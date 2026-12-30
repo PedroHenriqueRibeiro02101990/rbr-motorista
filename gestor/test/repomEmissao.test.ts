@@ -20,14 +20,14 @@ const d = {
 const m: ResolvidoRepom = { frete: { roteiro: 148993, percurso: 4, filial: '1' }, vale: { roteiro: 148993, percurso: 4 } }
 
 test('sem a resposta da Repom o contrato não monta e diz de onde puxar', () => {
-  const r = montarContrato(d, RESOLVIDO_VAZIO)
+  const r = montarContrato(d, RESOLVIDO_VAZIO, new Date(), { impostos: 'repom' })
   assert.equal(r.pedido, null)
   assert.deepEqual(r.faltas.map((x) => x.id), ['rota'])
   assert.equal(r.faltas[0]!.onde, 'repom')
 })
 
 test('filial que falta no Vault aparece com a mensagem exata do servidor', () => {
-  const r = montarContrato(d, { frete: { erro: 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).' }, vale: null })
+  const r = montarContrato(d, { frete: { erro: 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).' }, vale: null }, new Date(), { impostos: 'repom' })
   assert.match(r.faltas[0]!.texto, /REPOM_FRETE_FILIAL/)
 })
 
@@ -39,7 +39,7 @@ test('tipo de carga ANTT e série/número saem da cotação e da chave, sem digi
 })
 
 test('contrato completo: viagem digital, adiantamento limitado ao frete, CT-e e NF-e', () => {
-  const r = montarContrato(d, m, new Date('2026-12-21T12:00:00Z'))
+  const r = montarContrato(d, m, new Date('2026-12-21T12:00:00Z'), { impostos: 'repom' })
   assert.equal(r.faltas.length, 0)
   const c = r.pedido!.contrato as Record<string, unknown> & { documentos: unknown[]; placas: string[] }
   assert.equal(c.cardNumber, 0)
@@ -114,7 +114,7 @@ test('cadastro que a Repom pede para cadastrar vira aviso (não trava); o que o 
   const av = avisosCadastroRepom(d)
   assert.ok(av.some((x) => /RG/.test(x)) && av.some((x) => /dependentes/.test(x)) && av.some((x) => /Endereco/i.test(x)))
   assert.ok(!av.some((x) => /CPF do motorista|NCM|Placa do veiculo|Tipo de carga/.test(x)))
-  const r = montarContrato(d, m)
+  const r = montarContrato(d, m, new Date(), { impostos: 'repom' })
   assert.equal(r.faltas.length, 0)
   assert.ok(r.pedido && r.avisos && r.avisos.length > 0)
   assert.equal(montarVale(d, m, 'Pedro').avisos, undefined)
@@ -122,8 +122,8 @@ test('cadastro que a Repom pede para cadastrar vira aviso (não trava); o que o 
 
 test('NCM só na NF-e (OP-0360): o contrato usa o NCM já resolvido pelo Fiscal em vez de acusar falta', () => {
   const semNcm = { ...d, operacao: { ...d.operacao, ncm: null }, cotacao: { ...d.cotacao, ncms_produtos: [] } } as unknown as DetalheOperacao
-  assert.ok(montarContrato(semNcm, m).faltas.some((x) => x.id === 'ncm'))
-  const r = montarContrato(semNcm, m, new Date(), '94069090')
+  assert.ok(montarContrato(semNcm, m, new Date(), { impostos: 'repom' }).faltas.some((x) => x.id === 'ncm'))
+  const r = montarContrato(semNcm, m, new Date(), { ncm: '94069090', impostos: 'repom' })
   assert.equal(r.faltas.length, 0)
   assert.equal((r.pedido!.contrato as { ncm: string }).ncm, '94069090')
   assert.equal(dadosDeDetalhe(semNcm, '94069090').carga.ncm, '94069090')
@@ -131,7 +131,23 @@ test('NCM só na NF-e (OP-0360): o contrato usa o NCM já resolvido pelo Fiscal 
 
 test('contrato leva IBGE de origem e destino e a distância da cotação (a Repom recusou sem IBGE no QA, erro 725)', () => {
   const com = { ...d, cotacao: { ...d.cotacao, ibge_origem: '3550308', ibge_destino: '3304557', distancia_km: 430 } } as unknown as DetalheOperacao
-  const c = montarContrato(com, m).pedido!.contrato as Record<string, unknown>
+  const c = montarContrato(com, m, new Date(), { impostos: 'repom' }).pedido!.contrato as Record<string, unknown>
   assert.equal(c.ibgeOrigem, '3550308'); assert.equal(c.ibgeDestino, '3304557'); assert.equal(c.distanciaKm, 430)
-  assert.equal('ibgeOrigem' in (montarContrato(d, m).pedido!.contrato as object), false)
+  assert.equal('ibgeOrigem' in (montarContrato(d, m, new Date(), { impostos: 'repom' }).pedido!.contrato as object), false)
+})
+
+test('impostos do CIOT: sem configuração trava; repom não manda nada; rbr manda os quatro com o INSS da retenção', () => {
+  const pf = { ...d, condicao: { ...d.condicao, retencao_calculada_em: '2026-12-20T10:00:00Z', retencao_aplica: true, inss_retido: 321.5 } } as unknown as DetalheOperacao
+  const sem = montarContrato(pf, m)
+  assert.ok(sem.faltas.some((x) => x.id === 'impostos') && !sem.pedido)
+  const rep = montarContrato(pf, m, new Date(), { impostos: 'repom' })
+  assert.equal(rep.faltas.length, 0)
+  assert.equal((rep.pedido!.contrato as Record<string, unknown>).impostos, undefined)
+  const rbr = montarContrato(pf, m, new Date(), { impostos: 'rbr' })
+  assert.equal(rbr.faltas.length, 0)
+  const imp = (rbr.pedido!.contrato as { impostos: { tipo: string; valor: number }[] }).impostos
+  assert.deepEqual(imp.map((x) => x.tipo), ['IRRF', 'SEST', 'SENAT', 'INSS'])
+  assert.equal(imp[3].valor, 321.5)
+  const nao = montarContrato({ ...pf, condicao: { ...pf.condicao, retencao_calculada_em: null } } as unknown as DetalheOperacao, m, new Date(), { impostos: 'rbr' })
+  assert.ok(nao.faltas.some((x) => x.id === 'inss'))
 })

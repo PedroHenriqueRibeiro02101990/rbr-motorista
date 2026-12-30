@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { carregarDetalhe, type DetalheOperacao } from '../../lib/operacaoDetalhe'
-import { dadosDeDetalhe, interpretarRecusa, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
+import { lerParametro } from '../../lib/financeiro'
+import { dadosDeDetalhe, interpretarRecusa, modoImpostosDe, type ModoImpostos, lancadoPorFora, montarContrato, montarVale, RESOLVIDO_VAZIO, serieNumeroDaChave, tipoCargaAntt, type RegistroRepom, type ResolvidoRepom } from '../../lib/repomEmissao'
 import PainelRepom, { type PreviaRepom, type PropsBloco } from './CartaoRepom'
 
 // Liga o CartaoRepom às Edge Functions repom-frete (CIOT) e repom-vpo (vale-pedágio). Só chama as funções; a trava
@@ -40,6 +41,8 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
   useEffect(() => {
     void supabase.auth.getUser().then(({ data }) => { const e = data.user?.email; if (e) setUsuario(e.split('@')[0]) })
   }, [])
+  const [modoImpostos, setModoImpostos] = useState<ModoImpostos | null>(null)
+  useEffect(() => { void lerParametro('repom_impostos').then((v) => setModoImpostos(modoImpostosDe(v)), () => setModoImpostos(null)) }, [])
   const [resolvido, setResolvido] = useState<ResolvidoRepom>(RESOLVIDO_VAZIO)
   const [ciot, setCiot] = useState<Estado>(INICIAL)
   const [vpo, setVpo] = useState<Estado>(INICIAL)
@@ -47,7 +50,7 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
   const [ambiente, setAmbiente] = useState<string | null>(null)
   useEffect(() => { onDesligada?.(desligada) }, [desligada, onDesligada])
 
-  const contrato = useMemo(() => montarContrato(d, resolvido, new Date(), ncm), [d, resolvido, ncm])
+  const contrato = useMemo(() => montarContrato(d, resolvido, new Date(), { ncm, impostos: modoImpostos }), [d, resolvido, ncm, modoImpostos])
   const vale = useMemo(() => montarVale(d, resolvido, usuario), [d, resolvido, usuario])
 
   const marcar = useCallback((r: { status: number | null; corpo: Resp }) => {

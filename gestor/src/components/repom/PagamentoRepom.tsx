@@ -87,7 +87,7 @@ export default function PagamentoRepom(p: PropsPagamento) {
                 {e.acoes.length > 0 && (
                   <div className="acts" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))' }}>
                     {e.acoes.map((a) => (
-                      <button key={a.id} type="button" className={`btn sm ${a.principal ? 'p' : ''} ${a.perigo ? 'red' : ''}`} disabled={p.ocupado} onClick={() => (a.id === 'consultar' ? p.onConsultar(pedido(e, a)) : setPendente({ etapa: e, acao: a }))}>{a.rotulo}</button>
+                      <button key={a.id} type="button" className={`btn sm ${a.principal ? 'p' : ''} ${a.perigo ? 'red' : ''}`} disabled={p.ocupado || (p.desligada && a.id !== 'consultar')} title={p.desligada && a.id !== 'consultar' ? 'Repom desligada: pague pelo portal.' : undefined} onClick={() => (a.id === 'consultar' ? p.onConsultar(pedido(e, a)) : setPendente({ etapa: e, acao: a }))}>{a.rotulo}</button>
                     ))}
                   </div>
                 )}

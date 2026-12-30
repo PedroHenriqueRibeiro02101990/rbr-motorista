@@ -2,7 +2,7 @@
 // A função (index.ts) só autentica (verify_jwt + gestor_rbr), lê segredos do Vault, monta as dependências e chama estes fluxos.
 // Nada aqui lê banco nem rede por conta própria: tudo entra por `deps`. Respostas nunca carregam segredo nem token.
 import { executarComEstado, identificadorContratoDe, processoCodigoDe, sha256Hex, type Conferencia, type RegistroOperacaoRepom, type RepositorioOperacaoRepom, type SaidaOperacao } from './repomOperacao.ts'
-import { decidirApi, type ConfirmacaoHumana } from './repomTrava.ts'
+import { decidirApi, decidirConfirmacao, type ConfirmacaoHumana } from './repomTrava.ts'
 import { lerErroRepom } from './repomClient.ts'
 import { normalizarPlaca, validarPedidoVale, type ClienteRepomVpr, type PedidoVale } from './repomVprClient.ts'
 import { chaveCanonicaRota, codigoRoteiroDe, ufDoIbge } from './repomClient.ts'
@@ -188,7 +188,7 @@ export function efeitoCiotNaEsteira(acao: string, s: SaidaFluxo): EfeitoEsteira 
 export type AcaoFrete =
   | 'previa_contrato' | 'emitir_contrato' | 'consultar_contrato' | 'cancelar_contrato' | 'interromper_contrato'
   | 'autorizar_pagamento' | 'quitar' | 'consultar_pagamento' | 'cancelar_autorizacao' | 'cancelar_quitacao'
-  | 'ciot_retificar' | 'ciot_cancelar' | 'ciot_encerrar'
+  | 'ciot_retificar' | 'ciot_cancelar' | 'ciot_encerrar' | 'comprovante'
   | 'cadastro' | 'validar' | 'consultar_saldo' | 'verificar_token' | 'diagnosticar_token' | 'rota'
 
 export interface EntradaFrete {
@@ -343,13 +343,32 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
     return { status: 200, corpo: { ok: true, registro: registroPublico(reg) } }
   }
 
+  // Desfazer também mexe em documento e dinheiro: exige nome e hora, como emitir. O nome e o motivo ficam gravados no registro.
+  const DESFAZER = ['cancelar_contrato', 'interromper_contrato', 'cancelar_autorizacao', 'cancelar_quitacao'] as const
+  if ((DESFAZER as readonly string[]).includes(e.acao)) {
+    const c = decidirConfirmacao(e.confirmacao, deps.agora)
+    if (!c.permitido) return recusa(c.status, c.erro)
+  }
+
   if (e.acao === 'cancelar_contrato' || e.acao === 'interromper_contrato') {
     if (!reg || reg.estado !== 'emitido' || !idRegistro(reg)) return recusa(404, 'Não há contrato emitido para esta operação.')
     const l = await limitar()
     if (l) return l
-    const r = e.acao === 'cancelar_contrato' ? await frete.cancelarContrato(reg.codigo_contrato!) : await frete.interromperContrato(reg.codigo_contrato!)
+    const motivo = String(e.motivo ?? '').trim()
+    const r = e.acao === 'cancelar_contrato' ? (motivo ? await frete.cancelarContratoComMotivo(reg.codigo_contrato!, motivo) : await frete.cancelarContrato(reg.codigo_contrato!)) : await frete.interromperContrato(reg.codigo_contrato!)
     if (!r.ok) return resp(r)
-    return { status: 200, corpo: { ok: true, registro: registroPublico(await deps.repo.atualizar(reg.id, { estado: 'cancelado', erro: null })) } }
+    const feito = { acao: e.acao === 'cancelar_contrato' ? 'cancelado' : 'interrompido', por: String(e.confirmacao?.nome ?? '').trim(), em: e.confirmacao?.em ?? null, motivo: motivo || null }
+    return { status: 200, corpo: { ok: true, registro: registroPublico(await deps.repo.atualizar(reg.id, { estado: 'cancelado', erro: null, resposta_sanitizada: { ...((reg.resposta_sanitizada as object | null) ?? {}), desfeito: feito } })) } }
+  }
+
+  if (e.acao === 'comprovante') {
+    if (!reg?.codigo_contrato) return recusa(404, 'Não há contrato Repom para esta operação.')
+    const l = await limitar()
+    if (l) return l
+    const r = await frete.baixarComprovanteContrato(reg.codigo_contrato)
+    if (!r.ok) return resp(r)
+    if (!r.dados) return recusa(404, 'A Repom não devolveu o comprovante. Baixe pelo portal da Repom.')
+    return { status: 200, corpo: { ok: true, arquivo: { base64: r.dados.base64, tamanho: r.dados.tamanho, pdf: r.dados.pdf }, ambiente: deps.ambiente } }
   }
 
   if (e.acao === 'ciot_retificar' || e.acao === 'ciot_cancelar' || e.acao === 'ciot_encerrar') {
@@ -372,9 +391,12 @@ export async function fluxoFrete(e: EntradaFrete, frete: ClienteRepomFrete, deps
     if (!contrato || contrato.estado !== 'emitido' || !contrato.codigo_contrato) return recusa(409, 'O contrato precisa estar emitido na Repom antes do pagamento.')
     const d = e.dados ?? {}
     const valor = Number(e.valor)
-    const chave = await sha256Hex(JSON.stringify([e.acao, operacaoId, contrato.codigo_contrato, valor]))
+    // Um registro para cada passo (adiantamento, saldo, quitação): com um só "pagamento" por operação, o segundo passo achava o primeiro pronto e não fazia nada.
+    const finalidade = String(d.finalidade ?? 'saldo') === 'adiantamento' ? 'adiantamento' : 'saldo'
+    const tipoPag = e.acao === 'quitar' ? 'quitacao' : finalidade === 'adiantamento' ? 'autorizacao_adiantamento' : 'autorizacao_saldo'
+    const chave = await sha256Hex(JSON.stringify([tipoPag, operacaoId, contrato.codigo_contrato, valor]))
     return saida(await executarComEstado({
-      repo: deps.repo, operacaoId, tipo: 'pagamento', acao: e.acao === 'quitar' ? 'quitacao' : 'pagamento', ambiente: deps.ambiente, apiLiberada: deps.apiLiberada, valorMaximo: deps.valorMaximo,
+      repo: deps.repo, operacaoId, tipo: tipoPag, acao: e.acao === 'quitar' ? 'quitacao' : 'pagamento', ambiente: deps.ambiente, apiLiberada: deps.apiLiberada, valorMaximo: deps.valorMaximo,
       valor: Number.isFinite(valor) ? valor : null, confirmacao: e.confirmacao, chaveExterna: async () => chave.slice(0, 20).toUpperCase(),
       payload: d, antesDeChamar: deps.antesDeChamar, agora: deps.agora, // sem conferência pela API: pagamento "enviado" sem resposta nunca é reenviado (vai ao portal)
       async enviar() {

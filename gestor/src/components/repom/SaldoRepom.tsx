@@ -38,7 +38,7 @@ export default function SaldoRepom(p: PropsSaldo) {
             </section>
           ))}
         </div>
-        <div className="muted">A Repom informou o caminho do saldo da conta 9520 fora do guia; o formato da resposta ainda não foi confirmado por ela. Se o número parecer estranho, confira no portal antes de agir.</div>
+        <div className="muted">Confira no portal se o valor parecer estranho.</div>
       </div>
     </Pagina>
   )
