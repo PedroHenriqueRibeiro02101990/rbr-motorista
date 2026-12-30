@@ -5,7 +5,7 @@ import { calcularRetencoesFrete, irrfDaTabela, vigenciaDe, type RegrasRetencao }
 // Números de teste: tabela mensal 2026 (Lei 15.191/2025) e redução da Lei 15.270/2025, como estão na migration de exemplo.
 const FAIXAS = [{ ate: 2428.8, aliquota: 0, deduzir: 0 }, { ate: 2826.65, aliquota: 0.075, deduzir: 182.16 }, { ate: 3751.05, aliquota: 0.15, deduzir: 394.16 }, { ate: 4664.68, aliquota: 0.225, deduzir: 675.49 }, { ate: null, aliquota: 0.275, deduzir: 908.73 }]
 const regras = (o: { conf?: string | null; ds?: boolean | null; red?: boolean | null; teto?: number | null; dedInss?: boolean | null; trans?: string | null } = {}): RegrasRetencao => ({ vigencias: [{
-  inicio: '2026-01-01', ate: '2026-12-31', transicao_ate: o.trans ?? null, fonte: 'teste',
+  inicio: '2026-01-01', ate: '2026-12-31', transicao_ate: o.trans ?? null, transicao_margem_teto: o.trans ? 0.5 : null, transicao_margem_irrf: o.trans ? 0.8 : null, fonte: 'teste',
   inss: { aliquota: 0.11, base_frete: 0.2, teto_mensal: o.teto === undefined ? 8475.55 : o.teto, fonte_teto: 'Portaria MPS/MF 13/2026' }, confirmado_em: o.conf === undefined ? '2026-12-30' : o.conf,
   sest_senat: { sest: 0.015, senat: 0.01, base_frete: 0.2 },
   irrf: { base_frete: 0.1, deduz_inss: o.dedInss === undefined ? false : o.dedInss, faixas: FAIXAS, desconto_simplificado: { aplica: o.ds === undefined ? false : o.ds, valor: 607.2 }, reducao_lei_15270: { aplica: o.red === undefined ? false : o.red, ate_rendimento: 5000, reducao_maxima: 312.89, faixa_ate: 7350, a: 978.62, b: 0.133145 } },
@@ -104,4 +104,23 @@ test('janela de transição de janeiro: só com IRRF zero e mês longe do teto; 
   assert.equal(perto.ok, false); assert.match(perto.faltas[0], /janela/)
   assert.equal(calcularRetencoesFrete({ ...ent(5000), competencia: '2027-02' }, regras({ dedInss: true, trans: '2027-01-31' })).ok, false)
   assert.match(calcularRetencoesFrete(ent(5000), regras({ dedInss: true })).avisos.join(' '), /fora dele/)
+})
+
+test('janeiro de 2027 (04/01), carga por carga: R$ 2.000 sem outras cargas emite marcada como valores de 2026; passou da margem trava', () => {
+  const R = regras({ dedInss: true, trans: '2027-01-31' })
+  const jan = (f: number, outras: number[] = []) => ({ ...ent(f, outras), competencia: '2027-01' })
+  const ok = calcularRetencoesFrete(jan(2000), R)
+  assert.equal(ok.ok, true); assert.equal(ok.valoresDeOutroAno, true)
+  assert.deepEqual(ok.valores, { inss: 44, sest: 6, senat: 4, irrf: 0, liquido: 1946 })
+  assert.match(ok.avisos.join(' '), /CALCULADO COM VALORES DE 2026/)
+  assert.equal(calcularRetencoesFrete(jan(19000), R).ok, true)
+  const trava = calcularRetencoesFrete(jan(20000), R)
+  assert.equal(trava.ok, false); assert.match(trava.faltas[0], /margem de 80% da faixa isenta/)
+  // acumulado do mês também conta
+  assert.equal(calcularRetencoesFrete(jan(2000, [18000]), R).ok, false)
+  // sem as margens escritas, a janela não vale
+  const semMargem = regras({ dedInss: true, trans: '2027-01-31' }); semMargem.vigencias[0].transicao_margem_teto = null
+  assert.match(calcularRetencoesFrete(jan(2000), semMargem).faltas.join(' '), /margens de segurança/)
+  // em dezembro de 2026 a marca não aparece
+  assert.equal(calcularRetencoesFrete(ent(2000), R).valoresDeOutroAno, false)
 })
