@@ -10,6 +10,9 @@ export type VigenciaRetencao = {
   ate: string
   /** opcional: último dia em que esta vigência ainda pode ser usada DEPOIS do fim, enquanto a nova não sai (ex.: 2027-01-31). Só emite se o resultado não depender de nada em aberto e o mês estiver longe do teto. Vazio = trava no fim. */
   transicao_ate?: string | null
+  /** margens da janela, escritas aqui para o contador conferir: fração do teto do INSS que o mês do CPF pode usar (ex. 0,5) e fração da faixa isenta do IRRF que o rendimento do mês pode usar (ex. 0,8). Sem as duas, a janela não vale. */
+  transicao_margem_teto?: number | null
+  transicao_margem_irrf?: number | null
   fonte: string
   /** data em que o contador (ou quem responde pela RBR) conferiu esta vigência; sem ela nada é calculado */
   confirmado_em: string | null
@@ -38,9 +41,11 @@ export type EntradaRetencao = {
   inssBase: number | null
   /** false = parceiro dispensado de INSS na carga (recolhe direto): INSS zero vale e não se compara com a tabela */
   inssAplica: boolean
+  /** relatório: usa o INSS calculado aqui em vez de exigir que bata com o gravado na carga (a carga pode ter sido dividida entre meses de pagamento) */
+  naoConferirInssGravado?: boolean
 }
 export type LinhaConta = { rotulo: string; formula: string; valor: number }
-export type ResultadoRetencao = { ok: boolean; faltas: string[]; valores?: { inss: number; sest: number; senat: number; irrf: number; liquido: number }; conta: LinhaConta[]; avisos: string[]; vigencia?: string }
+export type ResultadoRetencao = { ok: boolean; faltas: string[]; valores?: { inss: number; sest: number; senat: number; irrf: number; liquido: number }; conta: LinhaConta[]; avisos: string[]; vigencia?: string; /** true = calculado com a regra de um ano anterior, na janela de transição: conferir quando a tabela nova sair */ valoresDeOutroAno?: boolean }
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100
 const reais = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -85,6 +90,7 @@ export function calcularRetencoesFrete(e: EntradaRetencao, regras: RegrasRetenca
   if (!v.confirmado_em) faltas.push(`As regras de ${v.inicio.slice(0, 4)} ainda não foram confirmadas pelo contador (campo confirmado_em).`)
   if (v.inss.teto_mensal == null || !(v.inss.teto_mensal > 0)) faltas.push('Falta o teto do salário de contribuição do mês (portaria do INSS).')
   if (v.irrf.deduz_inss == null) faltas.push('Falta decidir se o INSS retido reduz a base do IRRF do frete (confirmar com o contador).')
+  if (transicao && !(Number(v.transicao_margem_teto) > 0 && Number(v.transicao_margem_irrf) > 0)) faltas.push('A janela de transição não tem as margens de segurança escritas (transicao_margem_teto e transicao_margem_irrf).')
   if (e.inssRetido == null || e.inssBase == null) faltas.push('INSS da carga ainda não calculado: abra as condições de pagamento da operação e confirme a retenção.')
   if (!(e.freteDaCarga > 0)) faltas.push('Frete da carga sem valor.')
   if (faltas.length) return { ok: false, faltas, conta: [], avisos, vigencia: v.inicio }
@@ -97,7 +103,7 @@ export function calcularRetencoesFrete(e: EntradaRetencao, regras: RegrasRetenca
   const sobra = Math.max(r2(v.inss.teto_mensal! - baseOutras), 0)
   const baseInss = Math.min(r2(e.freteDaCarga * v.inss.base_frete), sobra)
   const inss = e.inssAplica ? r2(baseInss * v.inss.aliquota) : 0
-  if (e.inssAplica && Math.abs(inss - e.inssRetido!) > 0.01) return { ok: false, faltas: [`O INSS gravado na carga (${reais(e.inssRetido!)}) não bate com o cálculo com o teto de ${reais(v.inss.teto_mensal!)} (${reais(inss)}). Recalcule a retenção da carga: o teto do cálculo antigo está vazio ou desatualizado.`], conta: [], avisos, vigencia: v.inicio }
+  if (e.inssAplica && !e.naoConferirInssGravado && Math.abs(inss - e.inssRetido!) > 0.01) return { ok: false, faltas: [`O INSS gravado na carga (${reais(e.inssRetido!)}) não bate com o cálculo com o teto de ${reais(v.inss.teto_mensal!)} (${reais(inss)}). Recalcule a retenção da carga: o teto do cálculo antigo está vazio ou desatualizado.`], conta: [], avisos, vigencia: v.inicio }
   conta.push({ rotulo: 'INSS', formula: `${pct(v.inss.aliquota)} de ${reais(baseInss)} (${pct(v.inss.base_frete)} do frete ${reais(e.freteDaCarga)}${baseInss < r2(e.freteDaCarga * v.inss.base_frete) ? `, limitado pelo teto de ${reais(v.inss.teto_mensal!)}: outras cargas do mês já usaram ${reais(baseOutras)}` : ''})`, valor: inss })
   conta.push({ rotulo: 'SEST', formula: `${pct(v.sest_senat.sest)} de ${reais(baseSest)} (${pct(v.sest_senat.base_frete)} do frete ${reais(e.freteDaCarga)}; sem teto)`, valor: sest })
   conta.push({ rotulo: 'SENAT', formula: `${pct(v.sest_senat.senat)} de ${reais(baseSest)}`, valor: senat })
@@ -120,13 +126,16 @@ export function calcularRetencoesFrete(e: EntradaRetencao, regras: RegrasRetenca
   const irrf = rigido.irrf
   if (transicao) {
     const usado = r2(baseOutras + baseInss)
-    if (irrf !== 0 || usado > r2(v.inss.teto_mensal! * 0.5)) return { ok: false, faltas: [`A regra de ${v.inicio.slice(0, 4)} acabou em ${v.ate} e a nova ainda não foi cadastrada. Nesta janela só emite com IRRF zero e o mês longe do teto do INSS (até 50%); esta carga passa disso. Cadastre a regra de ${e.competencia.slice(0, 4)} e confirme com o contador.`], conta: [], avisos, vigencia: v.inicio }
-    avisos.push(`Usando a regra de ${v.inicio.slice(0, 4)} na janela de transição até ${v.transicao_ate}: confira a tabela e o teto novos assim que saírem.`)
+    const rendimentoMes = r2(r2(antes + e.freteDaCarga) * v.irrf.base_frete)
+    const limiteTeto = r2(v.inss.teto_mensal! * v.transicao_margem_teto!)
+    const limiteIrrf = r2(v.irrf.faixas[0].ate! * v.transicao_margem_irrf!)
+    if (irrf !== 0 || usado > limiteTeto || rendimentoMes > limiteIrrf) return { ok: false, faltas: [`A regra de ${v.inicio.slice(0, 4)} acabou em ${v.ate} e a de ${e.competencia.slice(0, 4)} ainda não foi cadastrada. Nesta janela só emite carga pequena: o mês do CPF fica até ${reais(r2(limiteTeto / v.inss.base_frete))} de frete (margem de ${Math.round(v.transicao_margem_teto! * 100)}% do teto do INSS) e até ${reais(r2(limiteIrrf / v.irrf.base_frete))} (margem de ${Math.round(v.transicao_margem_irrf! * 100)}% da faixa isenta do IRRF). Esta carga passa disso: cadastre a regra de ${e.competencia.slice(0, 4)} e confirme.`], conta: [], avisos, vigencia: v.inicio }
+    avisos.push(`CALCULADO COM VALORES DE ${v.inicio.slice(0, 4)}, na janela de transição até ${v.transicao_ate}: confira com a tabela e o teto novos assim que saírem.`)
   }
   const liquidoIrrf = rigido.comEsta
   const aberto = v.irrf.desconto_simplificado.aplica == null || v.irrf.reducao_lei_15270.aplica == null
   conta.push({ rotulo: 'IRRF', formula: `mês: frete ${reais(r2(antes + e.freteDaCarga))} × ${pct(v.irrf.base_frete)}${v.irrf.deduz_inss ? ' − INSS retido no mês' : ''} → tabela ${reais(liquidoIrrf.bruto)}; já devido pelas outras cargas do mês ${reais(rigido.semEsta.devido)}${aberto ? '; desconto simplificado e redução da Lei 15.270 não mudam este resultado' : ''}`, valor: irrf })
   const liquido = r2(e.freteDaCarga - inss - sest - senat - irrf)
   conta.push({ rotulo: 'Líquido do frete', formula: `frete ${reais(e.freteDaCarga)} − INSS − SEST − SENAT − IRRF (o vale-pedágio fica fora de todas as bases)`, valor: liquido })
-  return { ok: true, faltas: [], valores: { inss, sest, senat, irrf, liquido }, conta, avisos, vigencia: v.inicio }
+  return { ok: true, faltas: [], valores: { inss, sest, senat, irrf, liquido }, conta, avisos, vigencia: v.inicio, valoresDeOutroAno: !!transicao }
 }
