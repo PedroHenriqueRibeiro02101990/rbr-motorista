@@ -1,0 +1,11 @@
+begin;
+drop trigger if exists prospeccao_textos_usos_atualizar on public.prospeccao_emails;
+drop trigger if exists prospeccao_textos_usos_resposta on public.prospeccao_emails;
+drop function if exists public.prospeccao_textos_usos_atualizar();
+drop function if exists public.prospeccao_textos_usos_resposta();
+drop function if exists public.prospeccao_texto_contagem();
+drop function if exists public.prospeccao_texto_registrar(text, text, text, text);
+drop function if exists public.prospeccao_texto_salvar(text, text, text, boolean);
+drop table if exists public.prospeccao_textos_usos;
+drop table if exists public.prospeccao_textos_primeiro_contato;
+commit;
