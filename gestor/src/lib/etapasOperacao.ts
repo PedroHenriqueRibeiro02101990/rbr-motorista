@@ -235,7 +235,8 @@ export function etapasDaOperacao(d: DetalheOperacao): Etapa[] {
 
   add('liberar', 'Liberar para coleta', o.liberada_em ? 'concluida' : 'pendente')
   if (o.liberada_em && o.status !== 'cancelada') {
-    add('viagem', o.status === 'fechada' ? 'Viagem e fechamento' : 'Viagem', o.status === 'fechada' ? 'concluida' : 'pendente')
+    const encerrada = o.status === 'fechada' || (o.status as string) === 'finalizada'
+    add('viagem', encerrada ? 'Viagem e fechamento' : 'Viagem', encerrada ? 'concluida' : 'pendente')
   }
 
   // A primeira etapa pendente é a "atual"; as seguintes ficam para depois.
@@ -294,7 +295,7 @@ export interface ProximoPasso {
 export function proximoPasso(d: DetalheOperacao, etapas: Etapa[] = etapasDaOperacao(d)): ProximoPasso {
   const o = d.operacao
   if (o.status === 'cancelada') return { texto: 'Operação cancelada', pronto: false, etapa: null }
-  if (o.status === 'fechada') return { texto: 'Operação fechada', pronto: false, etapa: null }
+  if (o.status === 'fechada' || (o.status as string) === 'finalizada') return { texto: 'Operação fechada', pronto: false, etapa: null }
   if (o.status === 'entregue') return { texto: 'Fechar a operação', pronto: false, etapa: 'viagem' }
   if (o.status === 'carregando' || o.status === 'em_transito') return { texto: 'Acompanhar a viagem até a entrega', pronto: false, etapa: 'viagem' }
   if (o.status === 'liberada_coleta') return { texto: 'Aguardando a coleta pelo motorista', pronto: false, etapa: 'viagem' }

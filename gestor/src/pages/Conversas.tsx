@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { CLASSES, PASTAS, VAZIA, encaminhar, fraseAprendizado, linkCotacao, nomeDe, quandoLista, quemE, responder, retomar, separarEntrada, type Acao, type Cadastro, type Classe, type Escrita, type ItemCaixa, type Lista, type MsgAberta, type Pasta, type ResumoIa } from '../lib/comercialCaixa'
 import { abrir, buscarCadastro, corrigirClasse, esquecer, lerResumoIa, listar, mudar, type AcaoCaixa } from '../lib/comercialCaixaDb'
+import { useEsperaIa } from '../lib/useEsperaIa'
 import { lerEnvio, registrar } from '../lib/prospeccaoTrabDb'
 import type { EstadoEnvio } from '../lib/prospeccaoTrab'
 import Escrever from '../components/emails/Escrever'
@@ -18,7 +19,7 @@ const msgErro = (e: unknown) => (e instanceof Error ? e.message : 'Não deu cert
 const btnTopo = 'rounded-[10px] px-2.5 py-1.5 text-[13px] font-semibold border bg-white'
 const menor = 'rounded-[8px] px-2 py-1.5 text-[12px] font-medium hover:bg-[#f0f2f5] disabled:opacity-50'
 
-export default function Conversas() {
+export default function Conversas({ prospeccao }: { prospeccao: boolean }) {
   const [params, setParams] = useSearchParams()
   const nav = useNavigate()
   const [pasta, setPasta] = useState<Pasta>('entrada')
@@ -51,10 +52,11 @@ export default function Conversas() {
   useAoVivo(() => void carregar())
   useEffect(() => { void lerEnvio().then(setEnvio) }, [])
 
-  // a IA ainda está lendo: confere sozinho a cada 8 s, sem tocar no que a pessoa já escreveu
+  // a IA ainda está lendo: confere sozinho a cada 8 s (depois de 1 minuto sem resposta, a cada 1 minuto), sem tocar no que a pessoa já escreveu
   const lendo = aberta?.ia === 'pendente' || aberta?.ia === 'lendo'
+  const situacao = useEsperaIa(lendo && aberta ? aberta.id : null, envio?.ia_ligada?.caixa)
   const recarregarAberta = useCallback(async (id: string) => { try { const m = await abrir(id); if (alvo.current === id) setAberta(m) } catch { /* tenta de novo depois */ } }, [])
-  useEffect(() => { if (!lendo || !aberta) return; const t = setInterval(() => void recarregarAberta(aberta.id), 8000); return () => clearInterval(t) }, [lendo, aberta, recarregarAberta])
+  useEffect(() => { if (!lendo || !aberta) return; const t = setInterval(() => void recarregarAberta(aberta.id), situacao === 'esperando' ? 8000 : 60_000); return () => clearInterval(t) }, [lendo, situacao, aberta, recarregarAberta])
 
   // já tem cadastro ou não? O vendedor precisa saber antes de cotar
   const abertaId = aberta?.id, abertaCnpj = aberta?.cnpj ?? null, abertaContato = aberta?.contato ?? null
@@ -188,7 +190,7 @@ export default function Conversas() {
           <button type="button" onClick={verAprendizado} className="mt-auto rounded-[10px] px-3 py-2 text-[13px] text-left font-semibold" style={{ color: TINTA }}><span style={{ color: AC }} aria-hidden>✦</span> O que a IA aprendeu</button>
         </nav>
 
-        {clientes ? <div className="lg:col-span-2 min-w-0 lg:overflow-y-auto"><EmConversa aviso={avisar} /></div> : <>
+        {clientes ? <div className="lg:col-span-2 min-w-0 lg:overflow-y-auto"><EmConversa aviso={avisar} prospeccao={prospeccao} /></div> : <>
         <section aria-label="Lista" className={`${lendoAlgo ? 'hidden lg:flex' : 'flex'} flex-col min-h-0 min-w-0 lg:border-r`} style={{ borderColor: LINHA }}>
           <div className="p-2 border-b" style={{ borderColor: LINHA }}><input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nesta pasta" aria-label="Buscar nesta pasta" className={`${campo} w-full`} style={{ borderColor: LINHA }} /></div>
           <ul className="lg:overflow-y-auto flex-1">
@@ -214,14 +216,14 @@ export default function Conversas() {
             </>
           ) : aberta ? (
             <>
-              <Topo key={`t-${aberta.id}`} m={aberta} cadastro={aberta.direcao === 'entrada' && aberta.classe !== 'promocao' ? cadastro : undefined} onClasse={(c) => void corrigir(c)} />
+              <Topo key={`t-${aberta.id}`} m={aberta} lendo={situacao === 'esperando'} prospeccao={prospeccao} cadastro={aberta.direcao === 'entrada' && aberta.classe !== 'promocao' ? cadastro : undefined} onClasse={(c) => void corrigir(c)} />
               {aberta.pasta === 'saida' && <div role="status" className="rounded-[12px] px-3 py-2.5 text-[13px] flex items-center gap-3 flex-wrap" style={{ background: '#fbe9e9', color: '#7d2020' }}>
                 <span className="flex-1 basis-[220px]">{aberta.envio_erro ? 'Este e-mail não saiu, ou a conexão caiu no meio. Confira em Enviados da Hostinger antes de mandar de novo.' : 'Este e-mail está saindo agora.'}</span>
                 {aberta.envio_erro && !respondendo && <button type="button" onClick={() => setRespondendo(true)} className={btnTopo} style={{ borderColor: '#e3b9b9', color: '#7d2020' }}>Tentar de novo</button>}</div>}
               {aberta.pasta !== 'rascunhos' && !(aberta.pasta === 'saida' && respondendo) && <Conversa key={`c-${aberta.id}`} m={aberta} aviso={avisar} />}
               {aberta.direcao === 'entrada' && <ProximoPasso m={aberta} semCadastro={cadastro === null} ocupado={ocupado} onAcao={(a) => void agir(a)} />}
               {respondendo && <div>
-                <Escrever key={`e-${aberta.id}`} inicial={aberta.direcao === 'entrada' ? responder(aberta) : retomar(aberta)} origem={aberta.direcao === 'entrada' ? aberta : undefined} envio={envio} aviso={avisar}
+                <Escrever key={`e-${aberta.id}`} inicial={aberta.direcao === 'entrada' ? responder(aberta) : retomar(aberta)} origem={aberta.direcao === 'entrada' ? aberta : undefined} ia={situacao} envio={envio} aviso={avisar}
                   onEnviado={() => void depoisDeEnviar()} onFechar={() => { setRespondendo(false); if (aberta.pasta === 'rascunhos') fechar(); void carregar() }} onPediuIa={() => void recarregarAberta(aberta.id)} onRascunho={() => void carregar()} acoes={acoes} />
               </div>}
               {!respondendo && <div className="sticky bottom-0 lg:-bottom-4 bg-white border-t py-2.5 flex items-center gap-2 flex-wrap" style={{ borderColor: LINHA }}>

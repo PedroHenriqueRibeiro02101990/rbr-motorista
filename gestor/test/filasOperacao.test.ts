@@ -44,3 +44,8 @@ test('para assumir e devolvidas pelo fiscal têm fila própria', () => {
   assert.ok(filasDe({ ...base, status: 'devolvida_pelo_fiscal' }).includes('devolvidas'))
   assert.ok(!filasDe(base).includes('para_assumir'))
 })
+
+test('operação finalizada não entra em nenhuma fila (nem no aviso de cargas)', () => {
+  const base = { status: 'finalizada', pessoaAlocada: false, bloqueioFiscal: false, ehTeste: false, nfes: 0, docsComProblema: 0 } as unknown as DadosFila
+  assert.deepEqual(filasDe(base), [])
+})

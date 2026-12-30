@@ -26,8 +26,8 @@ const DADOS: DadosDemo = {
   vpo: { idvpo: null, valor: null },
 }
 const FALTA_FILIAL: Falta[] = [{ id: 'rota', texto: 'Falta o código da filial da RBR na Repom (segredo REPOM_FRETE_FILIAL no Vault).', como: 'Pedro grava o código da filial no Vault uma vez; depois é automático.', onde: 'repom' }]
-const REG_CIOT: RegistroRepom = { estado: 'emitido', ciot: '123456789012', valor: 2800, confirmado_por: 'Pedro (demonstração)' }
-const REG_VPO: RegistroRepom = { estado: 'emitido', idvpo: '987654321', valor: 120.84, confirmado_por: 'Pedro (demonstração)' }
+const REG_CIOT: RegistroRepom = { estado: 'emitido', ciot: '123456789012', valor: 2800, confirmado_por: 'Pedro (demonstração)', confirmado_em: new Date(Date.now() - 3 * 3_600_000).toISOString() }
+const REG_VPO: RegistroRepom = { estado: 'emitido', idvpo: '987654321', valor: 120.84, confirmado_por: 'Pedro (demonstração)', confirmado_em: new Date(Date.now() - 3 * 3_600_000).toISOString() }
 
 export default function DemoRepom() {
   const [tela, setTela] = useState<Tela>('desligada')
@@ -54,6 +54,9 @@ export default function DemoRepom() {
       },
       onEmitir: async () => { setTela('emitido'); setCanc({}); return true },
       onConsultar: () => setInfo((i) => ({ ...i, [tipo]: 'Consultado agora (demonstração: nada foi enviado).' })),
+      atalhoPagamento: tipo === 'ciot' ? '#pagamento' : undefined,
+      onInterromper: tipo === 'ciot' ? async () => { setCanc((c) => ({ ...c, [tipo]: true })); return true } : undefined,
+      onComprovante: tipo === 'ciot' ? () => setInfo((i) => ({ ...i, [tipo]: 'Comprovante baixado (demonstração).' })) : undefined,
       onCancelar: async () => { setCanc((c) => ({ ...c, [tipo]: true })); return true },
       onTag: tipo === 'vpo' ? async () => 'placa ABC1D23: tag ativa e apta (demonstração).' : undefined,
     }

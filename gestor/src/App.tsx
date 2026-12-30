@@ -1,3 +1,4 @@
+import { ativarMascaraTeste } from '@rbr/shared/mascaraTeste'
 import { BrowserRouter, MemoryRouter, Routes, Route, Navigate } from 'react-router-dom'
 import { useAuth } from '@rbr/shared/useAuth'
 import AppShell from './components/AppShell'
@@ -14,6 +15,7 @@ import Risco from './pages/Risco'
 import Cadastros from './pages/Cadastros'
 import DemoCiot from './pages/DemoCiot'
 import DemoRepom from './pages/DemoRepom'
+import DemoRepomTelas from './pages/DemoRepomTelas'
 import SaudeFiscal from './pages/SaudeFiscal'
 import Avisos from './pages/Avisos'
 import Busca from './pages/Busca'
@@ -54,6 +56,7 @@ export default function App() {
   const auth = useAuth()
   if (DEMO_CIOT && window.location.pathname === '/demo-ciot') return <DemoCiot />
   if (DEMO_CIOT && window.location.pathname === '/demo-repom') return <DemoRepom />
+  if (DEMO_CIOT && window.location.pathname === '/demo-repom-telas') return <DemoRepomTelas />
   if (DEMO_RADAR && window.location.pathname.startsWith('/radar')) {
     return <BrowserRouter><Routes><Route path="/radar/*" element={<RadarApp papel="gestor_rbr" pessoaId="00000000-0000-0000-0000-000000000000" />} /></Routes></BrowserRouter>
   }
@@ -88,6 +91,8 @@ export default function App() {
   // (current_papel() devolve gestor_rbr para ler; gatilho recusa qualquer gravação) e as Edge Functions
   // (emissão, CIOT, VPO, e-mail exigem pessoas.papel = 'gestor_rbr'). Aqui é só a tela.
   const somenteLeitura = (auth.pessoa?.papel as string | undefined) === 'auditor'
+  // CPF, telefone e chave de NF-e do login de teste saem cortados (shared/mascaraTeste.ts). Equipe: sem mudança.
+  ativarMascaraTeste(somenteLeitura)
   const pessoa = auth.pessoa && somenteLeitura ? { ...auth.pessoa, papel: 'gestor_rbr' as typeof auth.pessoa.papel } : auth.pessoa
 
   // Papéis que entram no painel: o gestor (acesso total) e as funções da equipe. O que cada função enxerga quem decide é o banco (RLS).
@@ -181,5 +186,7 @@ function RotaProspeccao({ papel, tela, pessoaId }: { papel: string | null | unde
   if (carregando) return <div className="text-sm text-[color:var(--rbr-muted)]">Carregando…</div>
   if (!acesso?.papel || (tela === 'controle' && acesso.papel !== 'gestor')) return <Navigate to="/" replace />
   if (tela === 'controle') return <ControleApp papel={papel ?? ''} pessoaId={pessoaId ?? ''} />
-  return tela === 'conversas' ? <Conversas /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
+  const prospeccao = acesso.prospeccao !== false
+  if (!tela && !prospeccao) return <Navigate to="/conversas" replace />
+  return tela === 'conversas' ? <Conversas prospeccao={prospeccao} /> : tela === 'perfil' ? <Perfil /> : <ProspeccaoTrabalho acesso={acesso} />
 }

@@ -5,6 +5,9 @@ export type AbaDoPreVoo = 'fiscal' | 'motorista' | 'financeiro'
 const ABA_POR_ITEM: Record<string, AbaDoPreVoo> = {
   motorista_veiculo: 'motorista',
   rntrc: 'motorista',
+  cadastro_pix: 'motorista',
+  cadastro_celular: 'motorista',
+  cadastro_crlv: 'motorista',
   rastreio: 'motorista',
   piso_antt: 'financeiro',
   valor: 'financeiro',

@@ -8,7 +8,7 @@ import Ficha from '../prospeccao/Ficha'
 import { AC_TEXTO, LINHA, MUDO, campo } from '../prospeccao/estilo'
 
 /** Empresas que já falaram com a gente (atenderam ou responderam), por qualquer canal. Quem ainda não respondeu fica na Prospecção. */
-export default function EmConversa({ aviso }: { aviso: (m: string) => void }) {
+export default function EmConversa({ aviso, prospeccao }: { aviso: (m: string) => void; prospeccao: boolean }) {
   const [itens, setItens] = useState<ItemMeu[] | null>(null)
   const [erro, setErro] = useState('')
   const [q, setQ] = useState('')
@@ -22,7 +22,7 @@ export default function EmConversa({ aviso }: { aviso: (m: string) => void }) {
   return (
     <section aria-label="Clientes em conversa" className="flex flex-col">
       <div className="p-3 flex gap-3 items-center flex-wrap border-b" style={{ borderColor: LINHA }}>
-        <p className="text-[13px] flex-1 basis-[260px]" style={{ color: MUDO }}>Quem atendeu ou respondeu. Quem ainda não respondeu fica na <Link to="/prospeccao" className="underline" style={{ color: AC_TEXTO }}>Prospecção</Link>.</p>
+        <p className="text-[13px] flex-1 basis-[260px]" style={{ color: MUDO }}>Quem atendeu ou respondeu. {prospeccao && <>Quem ainda não respondeu fica na <Link to="/prospeccao" className="underline" style={{ color: AC_TEXTO }}>Prospecção</Link>.</>}</p>
         <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar empresa" aria-label="Buscar empresa em conversa" className={`${campo} w-full sm:w-[220px]`} style={{ borderColor: LINHA }} />
       </div>
       {erro && <p role="alert" className="p-4 text-[13px]">{erro}</p>}

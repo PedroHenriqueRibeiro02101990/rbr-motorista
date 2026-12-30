@@ -80,3 +80,8 @@ test('Quadro e Cotações acendem separados; /cotacao acende Cotações', () => 
   assert.equal(itemAtivoDoGrupo(com, '/relatorio-comercial', '')?.label, 'Relatório')
   assert.equal(itemAtivoDoGrupo(com, '/quadros', '?q=comercial')?.label, 'Quadro')
 })
+
+test('quem não trabalha a Prospecção fica só com Conversas no Comercial', () => {
+  const c = montarMenu('gestor_rbr', { trabalho: { visivel: true, emTeste: true, prospeccao: false } }).find((g) => g.id === 'comercial')!.itens
+  assert.deepEqual(c.map((i) => i.label), ['Quadro', 'Conversas', 'Cotações', 'Relatório'])
+})

@@ -62,7 +62,7 @@ test('B) NCM da OP-0360 vem da NF-e 1375 quando operacoes.ncm e nulo; MDF-e e Re
   const dados = readFileSync(new URL('../src/lib/fiscalV3Dados.ts', import.meta.url), 'utf8')
   assert.match(dados, /ncm: ncmDaOperacao\(/)
   const painel = readFileSync(new URL('../src/components/operacao/FiscalV3Painel.tsx', import.meta.url), 'utf8')
-  assert.match(painel, /ncm: d\.ncm/)
+  assert.match(painel, /<RepomNoFiscal ncm=\{dados\.ncm\}/) // o cartão da Repom recebe o MESMO NCM (antes ia no pré-voo do próprio painel)
 })
 
 // C) um so estado por cartao

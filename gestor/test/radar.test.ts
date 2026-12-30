@@ -197,4 +197,5 @@ test('quando sai: dentro da janela, antes, depois e fim de semana (horario de Sa
   assert.match(quandoSai(new Date('2026-11-18T23:00:00Z')), /amanhã/) // qua 20h
   assert.match(quandoSai(new Date('2026-11-20T23:00:00Z')), /segunda/) // sex 20h
   assert.match(quandoSai(new Date('2026-11-21T15:00:00Z')), /segunda/) // sab
+  assert.match(quandoSai(new Date('2026-11-21T15:00:00Z'), true), /modo teste/) // modo teste ignora horario
 })

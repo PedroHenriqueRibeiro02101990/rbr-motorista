@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database.types'
+import { fetchComMascara } from './mascaraTeste'
 
 // URL e chave publishable do projeto real "ERP RBR" (kwscmegsfbtvlnyxougt).
 // A chave publishable/anon é segura para expor no cliente — o acesso real é
@@ -14,4 +15,6 @@ export const supabase = createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABL
     persistSession: true,
     autoRefreshToken: true,
   },
+  // Só muda a resposta quando a máscara de login de teste está ligada (ver mascaraTeste.ts).
+  global: { fetch: fetchComMascara((...a) => fetch(...a)) },
 })

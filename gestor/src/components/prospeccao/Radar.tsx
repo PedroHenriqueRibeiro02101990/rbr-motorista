@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { SEGMENTOS_RADAR } from '../../lib/radar'
 import { FILTROS_RADAR, POR_PAGINA, motivos, nomeCidade, textoPegou, type EmpresaRadar, type FiltrosRadar, type RespostaRadar } from '../../lib/radarVendedor'
 import { buscarRadar, pegarVarias } from '../../lib/radarVendedorDb'
+import { lerEnvio } from '../../lib/prospeccaoTrabDb'
 import { AC, AC_TEXTO, LINHA, MUDO, TINTA, campo, notaTxt } from './estilo'
 import Mapa from './Mapa'
 
@@ -19,6 +20,8 @@ export default function Radar({ onPegou }: { onPegou: (jaComeca: boolean) => voi
   const [buscando, setBuscando] = useState(true)
   const [sel, setSel] = useState<string[]>([])
   const [ia, setIa] = useState(true)
+  const [semIa, setSemIa] = useState(false) // ninguém atende a fila da IA: não promete o e-mail escrito
+  useEffect(() => { void lerEnvio().then((e) => setSemIa(e.ia_ligada?.primeiro_contato === false)) }, [])
   const [maisSeg, setMaisSeg] = useState(false)
   const [pegando, setPegando] = useState(false)
   const [aviso, setAviso] = useState('')
@@ -49,7 +52,7 @@ export default function Radar({ onPegou }: { onPegou: (jaComeca: boolean) => voi
   async function pegar(jaComeca: boolean) {
     setPegando(true)
     try {
-      const x = await pegarVarias(sel, ia)
+      const x = await pegarVarias(sel, ia && !semIa)
       setSel([])
       if (x.pegas > 0 && jaComeca) return onPegou(true)
       setAviso(textoPegou(x)); setVersao((v) => v + 1)
@@ -109,7 +112,8 @@ export default function Radar({ onPegou }: { onPegou: (jaComeca: boolean) => voi
         {sel.length > 0 && (
           <div className="sticky z-20 bg-white rounded-[16px] border p-3 flex items-center gap-x-4 gap-y-2 flex-wrap" style={{ bottom: 'calc(var(--faixa, 0px) + 10px)', borderColor: AC, boxShadow: '0 10px 30px rgba(31,36,48,.18)' }} role="region" aria-label="Escolhidas" data-barra-acao>
             <span className="text-[14px]"><b>{sel.length} {sel.length === 1 ? 'escolhida' : 'escolhidas'}</b> <span style={{ color: MUDO }}>de {teto} que cabem</span> <button type="button" onClick={() => setSel([])} className="underline text-[13px] ml-1" style={{ color: MUDO }}>Desmarcar</button></span>
-            <label className="text-[13px] flex items-center gap-2 mr-auto"><input type="checkbox" checked={ia} onChange={(e) => setIa(e.target.checked)} />A IA já deixa o primeiro e-mail escrito</label>
+            {semIa ? <span className="text-[13px] mr-auto" style={{ color: MUDO }}>A IA ainda não está ligada: o primeiro e-mail vem de um modelo.</span>
+              : <label className="text-[13px] flex items-center gap-2 mr-auto"><input type="checkbox" checked={ia} onChange={(e) => setIa(e.target.checked)} />A IA já deixa o primeiro e-mail escrito</label>}
             <span className="flex gap-2 w-full sm:w-auto">
               <button type="button" disabled={pegando} onClick={() => void pegar(false)} className={`${btn} flex-1 sm:flex-none border`} style={{ borderColor: LINHA }}>Só pegar</button>
               <button type="button" disabled={pegando} onClick={() => void pegar(true)} className={`${btn} flex-1 sm:flex-none text-white`} style={{ background: AC }}>{pegando ? 'Pegando…' : 'Pegar e começar'}</button>

@@ -2,7 +2,8 @@
 // Quem decide acesso, reserva e horário é o banco (funções prospeccao_trab_*); aqui só montamos links e textos.
 
 export type PapelTrab = 'gestor' | 'vendedor' | null
-export type Acesso = { papel: PapelTrab; em_teste: boolean }
+/** `prospeccao` false = usa Conversas, mas a Prospecção não é trabalho dela (tabela prospeccao_liberados). Ausente = banco antigo, vale como sim. */
+export type Acesso = { papel: PapelTrab; em_teste: boolean; prospeccao?: boolean }
 
 export type ItemTrab = {
   cnpj: string; empresa: string; razao_social: string; municipio: string | null; uf: string | null; segmento: string | null; porte: string | null
@@ -155,7 +156,7 @@ export function atalhosRetorno(agora: Date): { rotulo: string; quando: Date }[] 
 }
 
 /** Menu: o banco devolve o papel (gestor/vendedor) ou nulo. Em teste só o Pedro recebe papel. */
-export const visibilidadeTrabalho = (a: Acesso | null) => ({ visivel: !!a?.papel, emTeste: !!a?.papel && a.em_teste })
+export const visibilidadeTrabalho = (a: Acesso | null) => ({ visivel: !!a?.papel, emTeste: !!a?.papel && a.em_teste, prospeccao: !!a?.papel && a.prospeccao !== false })
 
 /** Data/hora padrão para "ligar depois": amanhã às 9h (hora local de quem usa). */
 export function amanhaNove(agora: Date): Date {
@@ -167,7 +168,14 @@ export type MsgConversa = { quando: string; direcao: 'nos' | 'eles'; canal: stri
 export type SugestaoIA = { id: string; status: 'pendente' | 'lendo' | 'ok' | 'erro'; texto: string | null; motivo: string | null; criado_em: string }
 export type Conversa = { mensagens: MsgConversa[]; sugestao: SugestaoIA | null }
 
-export type EstadoEnvio = { ligado: boolean; teste: boolean; de: string | null; tem_senha: boolean }
+export type EstadoEnvio = { ligado: boolean; teste: boolean; de: string | null; tem_senha: boolean; /** alguém atende a fila da IA, por tipo de pedido; ausente = banco antigo, a tela só descobre esperando */ ia_ligada?: Record<'caixa' | 'resposta' | 'primeiro_contato', boolean> }
+
+export const ESPERA_IA_MS = 60_000
+/** esperando = dentro do minuto; sem_resposta = venceu; desligada = ninguém atende a fila; livre = nada na fila. */
+export type SituacaoIa = 'livre' | 'esperando' | 'sem_resposta' | 'desligada'
+export const situacaoIa = (naFila: boolean, venceu: boolean, ligada: boolean | undefined): SituacaoIa =>
+  ligada === false ? 'desligada' : !naFila ? 'livre' : venceu ? 'sem_resposta' : 'esperando'
+export const AVISO_IA: Record<'sem_resposta' | 'desligada', string> = { sem_resposta: 'A IA não respondeu. Pode escrever.', desligada: 'A IA ainda não está ligada.' }
 /** Por que o botão "Enviar e-mail" está apagado; null = pode enviar. */
 export function travaEnvio(e: EstadoEnvio | null, para: string, assunto: string, corpo: string): string | null {
   if (!e) return 'Conferindo a caixa de e-mail…'

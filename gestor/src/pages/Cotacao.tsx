@@ -2243,6 +2243,7 @@ export default function Cotacao() {
   // modo 'whatsapp': em vez de só baixar, tenta compartilhar o PDF já anexado (celular/Windows
   // com Web Share API pra arquivo); sem suporte, abre a conversa no WhatsApp Web e baixa o PDF
   // pra anexar na hora — mesmo padrão já usado no envio de fatura.
+  const avisoPisoVisto = useRef<string | null>(null)
   async function emitirPdf(modo: 'baixar' | 'whatsapp' | 'email' = 'baixar') {
     if (!form || !editingId) return
     setFormError(null)
@@ -2259,6 +2260,19 @@ export default function Cotacao() {
       if (composicao.erro) {
         setFormError(composicao.erro)
         return
+      }
+      // Antes de mandar ao cliente (WhatsApp ou e-mail): origem, destino e frete não podem estar vazios nem abaixo do piso.
+      if (modo !== 'baixar') {
+        if (!form.cidade_origem.trim() || !form.uf_origem.trim() || !form.cidade_destino.trim() || !form.uf_destino.trim()) {
+          setFormError('Preencha cidade e UF de origem e de destino antes de enviar a proposta ao cliente.')
+          return
+        }
+        // Abaixo do piso: aviso forte; só segue no segundo clique (o CIOT será rejeitado se o frete não subir antes de fechar).
+        if (freteAbaixoDoPiso && avisoPisoVisto.current !== editingId) {
+          avisoPisoVisto.current = editingId
+          setFormError(`Atenção: o frete do motorista (${formatMoney(composicao.frete)}) está abaixo do piso mínimo ANTT (${formatMoney(pisoReferencia)}). Para enviar assim mesmo, clique em enviar de novo. A operação só poderá ser criada depois de ajustar o frete.`)
+          return
+        }
       }
     } else {
       const erroDestinos = validarDestinos()
@@ -2509,7 +2523,8 @@ export default function Cotacao() {
         c.nf_destinatario_razao_social ?? '',
       ]
       if (campos.some((x) => normalizar(x).includes(termo))) return true
-      if (digitos.length >= 4) {
+      // Só busca por documento quando o termo é número/CNPJ puro: "S-0012" tem letra e antes casava qualquer chave de NF com "0012" (Muse, 29/12).
+      if (digitos.length >= 4 && !/[a-z]/i.test(termo)) {
         const docs = [c.nf_chave_acesso, c.nf_remetente_cnpj, c.nf_destinatario_cnpj].map((x) => (x ?? '').replace(/\D/g, ''))
         if (docs.some((d) => d.includes(digitos))) return true
       }
@@ -2614,6 +2629,10 @@ export default function Cotacao() {
               linhas={[
                 { rotulo: 'Frete do motorista', valor: composicao?.frete ?? null },
                 { rotulo: 'Pedágio', dica: 'histórico da rota', valor: composicao?.pedagio ?? null },
+                // As linhas abaixo só aparecem quando têm valor, para a soma do cartão fechar com o preço.
+                ...((composicao?.seguroTag ?? 0) > 0 ? [{ rotulo: 'Seguro (TAG)', valor: composicao?.seguroTag ?? null }] : []),
+                ...((composicao?.adicionais ?? 0) !== 0 ? [{ rotulo: 'Custos adicionais', valor: composicao?.adicionais ?? null }] : []),
+                ...((composicao?.custoFinanceiro ?? 0) > 0 ? [{ rotulo: 'Custo financeiro do giro', valor: composicao?.custoFinanceiro ?? null }] : []),
                 { rotulo: `Imposto (${((composicao?.aliquota ?? 0) * 100).toFixed(0)}% sobre o valor final)`, valor: composicao?.imposto ?? null },
                 { rotulo: 'Lucro da RBR', valor: composicao?.lucro ?? null, verde: true },
               ]}

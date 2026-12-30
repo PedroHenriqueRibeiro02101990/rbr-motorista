@@ -10,7 +10,8 @@
 import { higienizar } from './repomClient.ts'
 import { decidirOperacao, type AcaoRepom, type ConfirmacaoHumana } from './repomTrava.ts'
 
-export type TipoOperacaoRepom = 'vpo' | 'ciot' | 'pagamento'
+/** 'pagamento' é o tipo antigo (um só por operação): autorização e quitação colidiam. Novos: um registro para cada. */
+export type TipoOperacaoRepom = 'vpo' | 'ciot' | 'pagamento' | 'autorizacao_adiantamento' | 'autorizacao_saldo' | 'quitacao'
 export type EstadoOperacaoRepom = 'pendente' | 'enviado' | 'emitido' | 'erro' | 'cancelado'
 
 export interface RegistroOperacaoRepom {

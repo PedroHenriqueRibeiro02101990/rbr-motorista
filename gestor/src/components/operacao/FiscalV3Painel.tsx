@@ -20,12 +20,11 @@ import { Link } from 'react-router-dom'
 import { contarBloqueios, destinoDoItem, linhasConferenciaMdfe, linhasDoQueEnviamos, modeloFiscal, rotuloFaltam, type ChaveCartao, type EstadoFiscal } from '../../lib/fiscalV3Modelo'
 import ErroFiscalExplicado from './ErroFiscalExplicado'
 import { etapaCiot, etapaVpo } from '../../../../supabase/functions/_shared/lancamentoManual.ts'
-import { faltaParaRepom, type ItemFalta } from '../../../../supabase/functions/_shared/repomPreVoo.ts'
 
 // Aba Fiscal v3 IGUAL A PREVIA APROVADA (docs/design/preview-fiscal-completo-v3-2026-11-18.html): esteira de 4 cartoes clicaveis no topo e UMA visao por cartao
 // (fita de etapas + painel da esquerda + painel Acoes). So desenho: emitir, cancelar, carta de correcao e trocar condutor chamam as MESMAS rotinas da tela
 // (props). Estado e avisos vem do BANCO (G5). Atras de VITE_FISCAL_V3 (so operacao real manual; DEMO/teste ficam como estao).
-const CSS = `
+export const CSS = `
 .fv3{--navy:var(--ac);--gold-t:var(--tinta);--line:var(--linha);--soft:#f6f7f9;--fg:var(--tinta);--mut:var(--mudo);--ok:#1F7A4D;--okbg:#E4F3EA;--warn:#8F6A2A;--warnbg:#F7EBD3;--bad:#A3281F;--badbg:#FBE4E1;color:var(--fg);font:14px/1.45 'IBM Plex Sans',system-ui,sans-serif}
 .fv3 *{box-sizing:border-box}
 .fv3 .steps{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:6px 0 4px}
@@ -110,7 +109,6 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [preVoo, setPreVoo] = useState<EstadoFiscal['preVoo']>(null)
   const [payloadPrevia, setPayloadPrevia] = useState<Record<string, unknown> | null>(null)
   const [conferindo, setConferindo] = useState(false)
-  const [repom, setRepom] = useState<ItemFalta[] | null>(null)
   const [erro, setErro] = useState(false)
   const [vista, setVista] = useState<ChaveCartao | null>(p.foco ?? null)
   useEffect(() => { if (p.foco) setVista(p.foco) }, [p.foco])
@@ -129,23 +127,6 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
       const d = await carregarDadosFiscais(p.operacaoId)
       setDados(d); setErro(false)
       void conferir()
-      // pre-voo da Repom: usa a MESMA funcao de NCM do pre-voo do MDF-e (causa do erro B: um lia operacoes.ncm, o outro as NF-e)
-      // Motorista da Repom = quem dirige (condutor); prestador = o titular que recebe (como no MDF-e: condutorTitular.ts).
-      // Antes lia só pessoa_alocada_id: com titular diferente do condutor (ex.: OP-9187) acusava CNH/RG "faltando" no dono do caminhão.
-      const { data: o2 } = await supabase.from('operacoes').select('entrega_prevista, tipo_carga_antt, pessoa_alocada_id, condutor_id, motorista_id, titular_id' as never).eq('id', p.operacaoId).maybeSingle()
-      const oo = (o2 ?? {}) as unknown as { entrega_prevista?: string | null; tipo_carga_antt?: number | null; pessoa_alocada_id?: string | null; condutor_id?: string | null; motorista_id?: string | null; titular_id?: string | null }
-      const idCondutor = oo.condutor_id ?? oo.motorista_id ?? oo.pessoa_alocada_id ?? null
-      const idTitular = oo.titular_id ?? oo.pessoa_alocada_id ?? idCondutor
-      const CAMPOS_PESSOA = 'nome, cpf, cnpj, cnh_numero_registro, data_nascimento, celular, cep, logradouro, rntrc_numero, genero, rg_numero, rg_orgao_emissor, rg_uf, numero_dependentes, optante_simples_nacional'
-      const lerPessoa = async (id: string | null) => id ? ((await supabase.from('pessoas').select(CAMPOS_PESSOA as never).eq('id', id).maybeSingle()).data ?? null) as unknown as Record<string, unknown> | null : null
-      const [mm, tt] = await Promise.all([lerPessoa(idCondutor), idTitular === idCondutor ? Promise.resolve(null) : lerPessoa(idTitular)])
-      const tit = tt ?? mm
-      const { data: cfg } = await supabase.from('repom_config' as never).select('valor').eq('chave', 'filial_codigo').maybeSingle()
-      setRepom(mm ? faltaParaRepom({
-        motorista: mm as never, prestador: { documento: ((tit?.cnpj as string | null) || (tit?.cpf as string | null)) ?? null, rntrc: (tit?.rntrc_numero as string | null) ?? null, optante_simples_nacional: (tit?.optante_simples_nacional as boolean | null) ?? null },
-        veiculos: [...(d.placa ? [{ placa: d.placa, quantidade_eixos: d.eixos, e_reboque: false, tipo_veiculo: d.placaReboques.length ? 'cavalo' : 'truck' }] : []), ...d.placaReboques.map((pl) => ({ placa: pl, quantidade_eixos: 3, e_reboque: true, tipo_veiculo: 'semirreboque' }))],
-        operacao: { tipo_carga_antt: oo.tipo_carga_antt ?? null, entrega_prevista: oo.entrega_prevista ?? null, ncm: d.ncm, filial_repom: (cfg as { valor?: string } | null)?.valor ?? null },
-      }) : null)
     } catch { setErro(true) }
   }, [p.operacaoId, conferir])
 
@@ -248,7 +229,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
               <li>{dados.motoristaNome && dados.placa ? <><span className="y">✓</span><span>Dados conferidos (motorista e veículo)</span></> : <><span className="x">✗</span><span>Faltam dados do motorista ou do veículo</span></>}</li>
             </ul>
       </section>
-      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
+      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal ncm={dados.ncm} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
       <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 12 }}>
         <details key={`manual-vpo-${repomDesligada}`} open={repomDesligada && !vpo.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Comprou fora do sistema? Lançar o vale à mão</summary>
           <div className="grid" style={{ marginTop: 12 }}>
@@ -262,11 +243,6 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
 
       {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
-        {repom && repom.length > 0 && !ciot.concluida && (
-          <details className="panel" style={{ display: 'block', marginBottom: 12 }}><summary>Cadastro para a Repom: {repom.length === 1 ? 'falta 1 dado' : `faltam ${repom.length} dados`}</summary>
-            <ul className="chk" style={{ marginTop: 8 }}>{repom.map((i) => <li key={i.campo}><span className="a">!</span><span>{i.mensagem}</span></li>)}</ul>
-          </details>
-        )}
         <details key={`manual-ciot-${repomDesligada}`} open={repomDesligada && !ciot.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Emitiu fora do sistema? Lançar o CIOT à mão</summary>
           <div className="grid" style={{ marginTop: 12 }}>
             <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" /></div>

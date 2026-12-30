@@ -335,6 +335,11 @@ async function tratar(tipo: "resposta" | "descadastro_alias" | "devolucao", uid:
   if (eIns) { if (eIns.code !== "23505") await logar("ler", "gravar_resposta_falhou", { empresa_id: empresaId, erro: eIns.message, caixa_id: caixa.id }); return; }
   const respId = (ins as { id: string }).id;
   await somarDia(c.hojeYmd, "respostas");
+  try { // o texto do 1o toque que esta empresa recebeu "gerou resposta" (colecao de primeiro contato); melhor esforco
+    const { data: ce } = await admin.from("prospeccao_empresas").select("cnpj").eq("id", empresaId).maybeSingle();
+    const cn = (ce as { cnpj: string } | null)?.cnpj;
+    if (cn) await admin.from("prospeccao_textos_usos").update({ respondeu: true, respondeu_em: new Date().toISOString() }).eq("cnpj", cn).not("enviado_em", "is", null).eq("respondeu", false);
+  } catch { /* melhor esforco */ }
   const { data: emp } = await admin.from("prospeccao_empresas").select("id, razao_social, nome_fantasia, telefone, segmento, cidade").eq("id", empresaId).maybeSingle();
   const e = emp as { razao_social: string; nome_fantasia: string | null; telefone: string | null; segmento: string; cidade: string | null } | null;
   const nomeEmp = e?.nome_fantasia ?? e?.razao_social ?? "empresa";

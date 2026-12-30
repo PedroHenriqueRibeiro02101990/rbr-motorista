@@ -13,9 +13,8 @@ const quando = (iso: string) => new Date(iso).toLocaleString('pt-BR', { day: '2-
 // A mensagem aberta segue a ordem em que a pessoa trabalha: 1) quem é e o que quer (uma frase da IA), 2) a conversa, 3) o próximo passo e a resposta.
 
 /** Quem é, do que se trata e, em uma frase, o que a pessoa quer. */
-export function Topo({ m, cadastro, onClasse }: { m: MsgAberta; cadastro?: Cadastro; onClasse: (c: Classe) => void }) {
+export function Topo({ m, cadastro, lendo, prospeccao, onClasse }: { m: MsgAberta; cadastro?: Cadastro; /** a IA ainda está dentro do minuto */ lendo: boolean; prospeccao: boolean; onClasse: (c: Classe) => void }) {
   const [corrigindo, setCorrigindo] = useState(false)
-  const lendo = m.ia === 'pendente' || m.ia === 'lendo'
   const entrada = m.direcao === 'entrada'
   const carga = entrada && (m.classe === 'cotacao' || m.classe === 'preco') ? dadosDaCarga(m.dados).tem : []
   return (
@@ -23,7 +22,7 @@ export function Topo({ m, cadastro, onClasse }: { m: MsgAberta; cadastro?: Cadas
       <h2 className="text-[20px] font-bold leading-snug break-words" style={{ fontFamily: 'Archivo, sans-serif' }}>{m.assunto || 'Sem assunto'}</h2>
       <div className="text-[13px] flex items-center gap-x-2 gap-y-1 flex-wrap" style={{ color: MUDO }}>
         <span className="break-all">{entrada ? nomeDe(m.de) : `Para ${m.para || '…'}`}</span>
-        {m.empresa && (m.cnpj ? <Link to={`/prospeccao?empresa=${m.cnpj}`} className="underline font-semibold" style={{ color: AC_TEXTO }}>{m.empresa}</Link> : <span className="font-semibold" style={{ color: TINTA }}>{m.empresa}</span>)}
+        {m.empresa && (m.cnpj && prospeccao ? <Link to={`/prospeccao?empresa=${m.cnpj}`} className="underline font-semibold" style={{ color: AC_TEXTO }}>{m.empresa}</Link> : <span className="font-semibold" style={{ color: TINTA }}>{m.empresa}</span>)}
         {cadastro && <Link to={`/cadastros?aba=clientes&cliente=${cadastro.id}`} className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: '#e3f3ea', color: '#1a6b3c' }} title={cadastro.nome}>Já é cliente</Link>}
         {cadastro === null && <span className="text-[11px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: '#fff0d6', color: '#7a5200' }}>Sem cadastro</span>}
         {entrada && <button type="button" onClick={() => setCorrigindo((v) => !v)} aria-expanded={corrigindo} title="Trocar o tipo ensina a IA" aria-label={`Tipo: ${m.classe ? CLASSES[m.classe].nome : 'sem tipo'}. Trocar`}>{m.classe ? <SeloClasse c={m.classe} /> : <span className="underline">Dizer o que é</span>}</button>}

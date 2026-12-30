@@ -119,7 +119,7 @@ export default function AppShell({
             <span className="block text-[11px] truncate" style={{ color: 'var(--mudo)' }}>{SUBTITULO[pessoa.papel] ?? 'Painel da equipe'}</span>
           </span>
         </Link>
-        <nav className="order-last md:order-none w-full md:w-auto md:flex-1 min-w-0 flex gap-0.5 overflow-x-auto rbr-sem-barra -mx-1 md:mx-0" aria-label="Menu principal">
+        <nav className="order-last md:order-none w-full md:w-auto md:flex-1 min-w-0 flex gap-0.5 overflow-x-auto rbr-sem-barra -mx-1 md:mx-0 [mask-image:linear-gradient(to_right,#000_86%,transparent)] md:[mask-image:none]" aria-label="Menu principal">
           {grupos.map((g) => {
             const ativo = !naConfig && !!itemAtivoDoGrupo(g, pathname, search)
             return (
@@ -170,7 +170,7 @@ export default function AppShell({
       </header>
 
       {grupoAtual && grupoAtual.itens.length > 1 && (
-        <div className="flex gap-1 overflow-x-auto px-3 md:px-5 pt-3 rbr-sem-barra max-w-[1480px] w-full mx-auto" aria-label="Sub-menu">
+        <div className="flex gap-1 overflow-x-auto px-3 md:px-5 pt-3 rbr-sem-barra [mask-image:linear-gradient(to_right,#000_90%,transparent)] md:[mask-image:none] max-w-[1480px] w-full mx-auto" aria-label="Sub-menu">
           {grupoAtual.itens.map((i) => {
             const ativo = itemAtual === i
             return (

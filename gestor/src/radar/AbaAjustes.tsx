@@ -65,6 +65,15 @@ export default function AbaAjustes() {
     // o gatilho do banco já grava prospeccao_flag_alterada na auditoria_log
     setTroca(null); toast(`${CHAVES_AJUSTES.find((x) => x.chave === chave)?.rotulo}: ${para === 'sim' ? 'sim' : 'não'}`); refaz()
   }
+  // Um toque, sem confirmação: desliga o ENVIO e a RESPOSTA AUTOMÁTICA de uma vez (a leitura de respostas continua). O próximo ciclo do robô já não envia nada.
+  async function pararTudo() {
+    if (emExemplo()) return
+    if (!ehPedro) return toast('Só o usuário do Pedro altera as chaves.')
+    const { error } = await db.from('parametros_sistema').update({ valor: 'nao', updated_at: new Date().toISOString() }).in('chave', ['PROSPECCAO_ENVIO_LIBERADO', 'PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA'])
+    if (error) return toast(mensagemDeErro(error.message))
+    try { await auditar('prospeccao_parar_tudo', {}) } catch { /* melhor esforço */ }
+    setTroca(null); toast('Parado: envio e resposta automática desligados. Nada mais sai.'); refaz()
+  }
   async function salvarAssinatura(c: Caixa) {
     if (emExemplo()) return
     const { error } = await db.from('prospeccao_caixas').update({ assinatura: (assin[c.id] ?? c.assinatura).trim() }).eq('id', c.id)
@@ -108,7 +117,8 @@ export default function AbaAjustes() {
       <AvisoErro erro={exemplos ? null : dados.erro} />
       {d.parada?.parada_motivo && <div className="note" style={{ background: 'var(--badbg)' }}><Ic n="info" /><div><b>O agente parou sozinho{d.parada.parada_em ? ` em ${quando(d.parada.parada_em)}` : ''}:</b> {d.parada.parada_motivo}. Para religar, ligue o envio abaixo.</div></div>}
       <div className="split">
-        <div className="card pad"><h3 style={{ marginBottom: 6 }}>Chaves de liberação</h3><p className="xs faint" style={{ marginBottom: 6 }}>Só o Pedro altera. Para ligar envio, leitura ou resposta automática, digite LIGAR para confirmar. Tudo fica na auditoria.</p>
+        <div className="card pad"><h3 style={{ marginBottom: 6 }}>Chaves de liberação</h3>{(valorFlag('PROSPECCAO_ENVIO_LIBERADO') || valorFlag('PROSPECCAO_RESPOSTA_AUTOMATICA_LIBERADA')) && <button className="btn" disabled={!ehPedro && !exemplos} style={{ width: '100%', margin: '4px 0 10px', background: 'var(--bad)', color: '#fff', fontWeight: 700 }} onClick={() => void pararTudo()}>PARAR TUDO AGORA (envio e resposta automática)</button>}
+          <p className="xs faint" style={{ marginBottom: 6 }}>Só o Pedro altera. Para ligar envio, leitura ou resposta automática, digite LIGAR para confirmar. Tudo fica na auditoria.</p>
           {CHAVES_AJUSTES.map((c, i) => {
             const v = valorFlag(c.chave)
             return (
