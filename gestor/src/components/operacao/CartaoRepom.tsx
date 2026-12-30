@@ -30,6 +30,8 @@ export type PropsBloco = {
   onInterromper?: (nome: string, motivo: string) => Promise<boolean>
   /** só CIOT: baixa o comprovante pela Repom */
   onComprovante?: () => void
+  /** só CIOT: caminho do pagamento desta carga no Financeiro */
+  atalhoPagamento?: string
   onTag?: () => Promise<string | null>
 }
 export type PropsPainelRepom = {
@@ -147,6 +149,7 @@ function Acoes({ b, desligada, dados, fv }: { b: PropsBloco; desligada: boolean;
         <button type="button" className={bt} style={btEstilo} disabled={!r} onClick={baixarJson}>Baixar JSON</button>
         {emitido && <button type="button" className={fv ? 'btn red full' : `${botao} col-span-2`} style={fv ? undefined : { borderColor: 'var(--rbr-danger)', color: 'var(--rbr-danger)' }} disabled={!livre} onClick={() => { setNome(''); setMotivo(''); setCancelando('cancelar') }}>{vpo ? 'Cancelar vale' : 'Cancelar CIOT'}</button>}
         {emitido && !vpo && b.onInterromper && <button type="button" className={fv ? 'btn full' : `${botao} col-span-2`} style={fv ? undefined : borda} disabled={!livre} onClick={() => { setNome(''); setMotivo(''); setCancelando('interromper') }}>Interromper viagem</button>}
+        {emitido && !vpo && b.atalhoPagamento && <a href={b.atalhoPagamento} className={fv ? 'btn p full' : `${botao} col-span-2`} style={{ textAlign: 'center', textDecoration: 'none' }}>Pagar pela Repom (Financeiro)</a>}
         {emitido && !vpo && b.onComprovante && <button type="button" className={bt} style={btEstilo} disabled={!livre} onClick={b.onComprovante}>{b.ocupado === 'comprovante' ? 'Baixando…' : 'Baixar comprovante'}</button>}
       </div>
 

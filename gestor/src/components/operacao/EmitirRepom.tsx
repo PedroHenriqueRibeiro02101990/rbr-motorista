@@ -149,6 +149,7 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
         const n = Array.isArray(r.corpo.tags) ? r.corpo.tags.length : null
         return n === 0 ? `placa ${placa}: nenhuma tag encontrada na Repom.` : `placa ${placa}: consulta feita na Repom${n ? ` (${n} tag)` : ''}.`
       } : undefined,
+      atalhoPagamento: tipo === 'ciot' ? `/financeiro?aba=repom&parte=pagamento&op=${opId}` : undefined,
       onInterromper: tipo === 'ciot' ? (nome, motivo) => rodar('cancelar', async () => {
         const r = await chamar(funcao, { acao: 'interromper_contrato', operacao_id: opId, usuario: nome, motivo, confirmacao: { nome, em: new Date().toISOString() } })
         const rec = marcar(r)
