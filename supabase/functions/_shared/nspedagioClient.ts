@@ -243,17 +243,22 @@ export function criarNsPedagioReal(config: ConfigNsPedagio, fetchFn: Fetch = (u,
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       const t = await obterToken(tentativa > 0)
       // Limite de tempo: sem ele a chamada pode ficar pendurada e a linha de vpo_requisicoes fica sem resposta.
-      const r = await fetchFn(`${base}/${caminho}`, {
-        signal: AbortSignal.timeout(config.limiteMs ?? 60_000),
-        method: metodo,
-        headers: { authorization: `Bearer ${t}`, accept: 'application/json', ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
-        body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
-      })
-      if (r.status === 401 && tentativa === 0) continue // token vencido: renova e tenta uma vez
-      const texto = await r.text()
-      let json: unknown = texto
-      try { json = JSON.parse(texto) } catch { /* corpo não-JSON fica como texto */ }
-      return { status: r.status, corpo: json }
+      // Temporizador comum (e não AbortSignal.timeout): este mantém o processo vivo até disparar e é limpo no fim, o que também deixa o teste de timeout rodar no Node.
+      const ctl = new AbortController()
+      const limite = setTimeout(() => ctl.abort(new DOMException('A chamada passou do limite de tempo.', 'TimeoutError')), config.limiteMs ?? 60_000)
+      try {
+        const r = await fetchFn(`${base}/${caminho}`, {
+          signal: ctl.signal,
+          method: metodo,
+          headers: { authorization: `Bearer ${t}`, accept: 'application/json', ...(corpo !== undefined ? { 'content-type': 'application/json' } : {}) },
+          body: corpo !== undefined ? JSON.stringify(corpo) : undefined,
+        })
+        if (r.status === 401 && tentativa === 0) continue // token vencido: renova e tenta uma vez
+        const texto = await r.text()
+        let json: unknown = texto
+        try { json = JSON.parse(texto) } catch { /* corpo não-JSON fica como texto */ }
+        return { status: r.status, corpo: json }
+      } finally { clearTimeout(limite) }
     }
     throw new Error('NSPEDAGIO recusou o token duas vezes.')
   }
