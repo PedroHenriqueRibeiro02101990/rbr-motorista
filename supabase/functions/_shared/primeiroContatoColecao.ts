@@ -36,6 +36,17 @@ export function familiaDoRamo(segmento?: string | null, cnaeDescricao?: string |
   return "geral";
 }
 
+/** Produto vendido/feito pela empresa, tirado da descricao do CNAE ("Comercio atacadista de bebidas" -> "bebidas"). Vago, comprido ou fora dos padroes -> null (o texto sem produto entra no lugar). */
+export function produtoDoCnae(desc?: string | null): string | null {
+  const d = String(desc ?? "").replace(/\s+/g, " ").trim();
+  const m = d.match(/^(?:com[eé]rcio (?:atacadista|varejista|a varejo|por atacado)(?: de| do| da)?|fabrica[cç][aã]o de|aluguel de|loca[cç][aã]o de)\s+(.+)$/i);
+  if (!m) return null;
+  let p = m[1].split(/,| exceto | n[aã]o especificad| para outros usos| sem operador| inclusive /i)[0].trim().toLowerCase();
+  if (/^(outros|outras|produtos? em geral|mercadorias em geral|artigos? )/.test(semAcento(p))) return null;
+  if (p.length > 42 || p.length < 4) return null;
+  return p;
+}
+
 const MINUSCULAS = new Set(["de", "da", "do", "das", "dos", "e"]);
 const SUFIXOS = /\b(ltda\.?|s\.?\s?\/?\s?a\.?|sa|epp|eireli|me|mei|ss|cia\.?|companhia)\b\.?/gi;
 const GENERICAS = new Set(["industria", "ind", "comercio", "com", "importacao", "exportacao", "servicos", "participacoes"]);
@@ -87,8 +98,8 @@ export function cidadeParaTexto(c?: string | null): string | null {
 function hash(s: string): number { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
 /** Variacoes da familia (ou da geral, se a familia nao tiver). Sem {cidade} no texto quando a cidade e desconhecida. */
-export function candidatas(vars: Variacao[], familia: Familia, temCidade: boolean, temNome: boolean): Variacao[] {
-  const ok = (v: Variacao) => v.ativa !== false && (temCidade || !v.texto.includes("{cidade}")) && (temNome || !v.texto.includes("{empresa}"));
+export function candidatas(vars: Variacao[], familia: Familia, temCidade: boolean, temNome: boolean, temProduto = true): Variacao[] {
+  const ok = (v: Variacao) => v.ativa !== false && (temCidade || !v.texto.includes("{cidade}")) && (temNome || !v.texto.includes("{empresa}")) && (temProduto || !v.texto.includes("{produto}"));
   const da = vars.filter((v) => v.familia === familia && ok(v));
   return da.length ? da : vars.filter((v) => v.familia === "geral" && ok(v));
 }
@@ -101,17 +112,61 @@ export function escolherVariacao(cands: Variacao[], usos: Record<string, number>
   return menos[hash(cnpj) % menos.length];
 }
 
+const QUEM = "transportadora de carga fechada de São Paulo";
+export const ABERTURAS_COM_NOME = [`Meu nome é {vendedor}, sou da RBR Cargo, ${QUEM}.`, `Aqui é {vendedor}, da RBR Cargo, ${QUEM}.`, `Me chamo {vendedor} e falo da RBR Cargo, ${QUEM}.`];
+export const ABERTURAS_SEM_NOME = [`Aqui é da RBR Cargo, ${QUEM}.`, `Sou da RBR Cargo, ${QUEM}.`, `Falo da RBR Cargo, ${QUEM}.`];
+
+// Chamada para acao (CTA) no fim do texto, antes da assinatura (a assinatura entra sozinha no envio: nao esta aqui). O WhatsApp e o do dono da caixa.
+export const CTAS_COM_WHATSAPP = [
+  "Se tiver alguma carga para cotar, é só responder este e-mail ou me chamar no WhatsApp {whatsapp} que eu já vejo para você.",
+  "Quando surgir uma carga, me chame no WhatsApp {whatsapp} ou responda este e-mail e eu cuido da cotação.",
+  "Qualquer carga que precisar de cotação, me mande por aqui ou pelo WhatsApp {whatsapp}, que eu retorno rápido.",
+  "Se fizer sentido conversar, responda este e-mail ou fale comigo no WhatsApp {whatsapp}.",
+  "Tem uma carga parada esperando caminhão? Me chama no WhatsApp {whatsapp} que eu vejo na hora.",
+  "Se quiser conhecer melhor o nosso trabalho, é só responder aqui ou me chamar no WhatsApp {whatsapp}.",
+  "Se precisar de um frete, me passe por e-mail ou WhatsApp ({whatsapp}) e eu volto com o valor o quanto antes.",
+  "Fico no WhatsApp {whatsapp} e neste e-mail para quando vocês precisarem.",
+];
+export const CTAS_SEM_WHATSAPP = [
+  "Se tiver alguma carga para cotar, é só responder este e-mail que eu já vejo para você.",
+  "Quando surgir uma carga, responda este e-mail e eu cuido da cotação.",
+  "Qualquer carga que precisar de cotação, me mande por aqui que eu retorno rápido.",
+  "Se fizer sentido conversar, é só responder este e-mail.",
+  "Tem uma carga parada esperando caminhão? Responde aqui que eu vejo na hora.",
+  "Se quiser conhecer melhor o nosso trabalho, é só responder este e-mail.",
+  "Se precisar de um frete, me passe por aqui e eu volto com o valor o quanto antes.",
+  "Fico neste e-mail para quando vocês precisarem.",
+];
+/** WhatsApp para o texto: so digitos (10 a 13); 11 digitos viram (11) 91234-5678. Vazio ou invalido -> null (a chamada fala so em responder o e-mail). */
+export function whatsappParaTexto(w?: string | null): string | null {
+  let d = String(w ?? "").replace(/\D/g, "");
+  if (d.length >= 12 && d.startsWith("55")) d = d.slice(2);
+  if (d.length === 11) return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`;
+  if (d.length === 10) return `(${d.slice(0, 2)}) ${d.slice(2, 6)}-${d.slice(6)}`;
+  return null;
+}
+
+/** Nome do vendedor como esta no cadastro (dono da caixa que envia), com o sobrenome se tiver. Vazio, so numero ou muito curto -> null (a abertura sai sem nome; nunca o nome de outra pessoa). */
+export function primeiroNome(nome?: string | null): string | null {
+  const n = String(nome ?? "").replace(/\|.*$/, "").replace(/\s+/g, " ").trim(); // "José Carlos | RBR Cargo" (assinatura da caixa) -> "José Carlos"
+  if (n.length < 2 || n.length > 40 || !/^[A-Za-zÀ-ÿ'\- ]+$/.test(n)) return null;
+  return titulo(n);
+}
+
 export interface TextoPronto { ok: true; texto: string; variacao_id: string; familia: Familia }
 export interface TextoFalha { ok: false; erro: "sem_variacao" | "marcador_sobrando" }
 
 /** Preenche {saudacao} ("Bom dia"/"Boa tarde"), {empresa} e {cidade}. Se sobrar qualquer {marcador}, falha em vez de mandar texto quebrado. */
-export function montarTexto(vars: Variacao[], e: EmpresaTexto, usos: Record<string, number>, agora: Date = new Date()): TextoPronto | TextoFalha {
+export function montarTexto(vars: Variacao[], e: EmpresaTexto, usos: Record<string, number>, agora: Date = new Date(), vendedor?: string | null, whatsapp?: string | null): TextoPronto | TextoFalha {
   const familia = familiaDoRamo(e.segmento, e.cnae_descricao);
-  const nome = nomeParaTexto(e.razao_social, e.nome_fantasia), cidade = cidadeParaTexto(e.municipio);
-  const v = escolherVariacao(candidatas(vars, familia, !!cidade, !!nome), usos, e.cnpj);
+  const nome = nomeParaTexto(e.razao_social, e.nome_fantasia), cidade = cidadeParaTexto(e.municipio), produto = produtoDoCnae(e.cnae_descricao);
+  const v = escolherVariacao(candidatas(vars, familia, !!cidade, !!nome, !!produto), usos, e.cnpj);
   if (!v) return { ok: false, erro: "sem_variacao" };
-  const sd = saudacaoDoHorario(agora);
-  const texto = v.texto.replaceAll("{saudacao}", sd.charAt(0).toUpperCase() + sd.slice(1)).replaceAll("{empresa}", nome ?? "").replaceAll("{cidade}", cidade ?? "");
+  const wa = whatsappParaTexto(whatsapp);
+  const cta = (wa ? CTAS_COM_WHATSAPP : CTAS_SEM_WHATSAPP)[hash(e.cnpj + "c") % 8].replaceAll("{whatsapp}", wa ?? "");
+  const sd = saudacaoDoHorario(agora), nomeV = primeiroNome(vendedor);
+  const ab = nomeV ? ABERTURAS_COM_NOME[hash(e.cnpj + "a") % ABERTURAS_COM_NOME.length].replaceAll("{vendedor}", nomeV) : ABERTURAS_SEM_NOME[hash(e.cnpj + "a") % ABERTURAS_SEM_NOME.length];
+  const texto = v.texto.replaceAll("{abertura}", ab).replaceAll("{cta}", cta).replaceAll("{saudacao}", sd.charAt(0).toUpperCase() + sd.slice(1)).replaceAll("{empresa}", nome ?? "").replaceAll("{produto}", produto ?? "").replaceAll("{cidade}", cidade ?? "");
   if (/\{[a-z_]+\}/i.test(texto)) return { ok: false, erro: "marcador_sobrando" };
   return { ok: true, texto, variacao_id: v.id, familia: v.familia === "geral" ? "geral" : familia };
 }

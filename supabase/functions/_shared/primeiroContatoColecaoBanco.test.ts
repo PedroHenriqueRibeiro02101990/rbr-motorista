@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 const pg = await import(process.env.PGLITE_PATH ?? "@electric-sql/pglite").catch(() => null);
 const sql = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
-const BOM = "{saudacao}! Aqui é da RBR Cargo, transportadora de carga fechada de São Paulo. Temos baú e sider para {empresa}. Hoje vocês trabalham com transportadoras parceiras nas entregas?";
+const BOM = "{saudacao}! {abertura}\n\nTemos baú e sider para {empresa}.\n\nHoje vocês trabalham com transportadoras parceiras nas entregas?\n\n{cta}";
 
 test("banco: só o Pedro salva texto; marcador e regra do Guia validados; uso, enviado/mudou, resposta e teste; rollback", { skip: !pg }, async () => {
   const db = new pg!.PGlite();
@@ -14,6 +14,8 @@ test("banco: só o Pedro salva texto; marcador e regra do Guia validados; uso, e
     insert into parametros_sistema values ('PROSPECCAO_MODO_TESTE_PESSOA','"nao"');
     create table pessoas(id uuid primary key, email text);
     insert into pessoas values ('00000000-0000-0000-0000-000000000001','pedro@rbrcargo.com.br'), ('00000000-0000-0000-0000-000000000002','outro@rbrcargo.com.br');
+    create table prospeccao_caixas(id uuid primary key, endereco text); create table comercial_caixa_pessoas(caixa_id uuid, pessoa_id uuid);
+    insert into prospeccao_caixas values ('00000000-0000-0000-0000-0000000000c1','pedro@rbrcargo.com.br'); insert into comercial_caixa_pessoas values ('00000000-0000-0000-0000-0000000000c1','00000000-0000-0000-0000-000000000001');
     create table vars(k text primary key, v text); insert into vars values ('pessoa','00000000-0000-0000-0000-000000000001');
     create function current_papel() returns text language sql as $$ select 'gestor_rbr' $$;
     create function current_pessoa_id() returns uuid language sql as $$ select v::uuid from vars where k='pessoa' $$;

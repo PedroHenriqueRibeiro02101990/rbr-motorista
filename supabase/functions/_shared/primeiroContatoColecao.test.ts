@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { candidatas, cidadeParaTexto, escolherVariacao, familiaDoRamo, montarTexto, nomeParaTexto, type Variacao } from "./primeiroContatoColecao.ts";
+import { produtoDoCnae, CTAS_SEM_WHATSAPP, whatsappParaTexto, ABERTURAS_COM_NOME, ABERTURAS_SEM_NOME, candidatas, cidadeParaTexto, escolherVariacao, familiaDoRamo, montarTexto, nomeParaTexto, primeiroNome, type Variacao } from "./primeiroContatoColecao.ts";
 
 test("nome: fantasia vence; razao social perde LTDA/S.A./Industria e Comercio; tudo maiusculo vira Titulo", () => {
   assert.equal(nomeParaTexto("TRIOSPUMA INDUSTRIA E COMERCIO LTDA", "TRIOSPUMA"), "Triospuma");
@@ -57,4 +57,44 @@ test("escolha: menos usada primeiro; empate decidido pelo CNPJ (mesmo CNPJ, mesm
   for (let i = 0; i < 30; i++) { const v = escolherVariacao(c, usos, String(i))!; usos[v.id] = (usos[v.id] ?? 0) + 1; }
   assert.ok(Math.max(...Object.values(usos)) - Math.min(...Object.values(usos)) <= 1, JSON.stringify(usos));
   assert.equal(escolherVariacao([], {}, "1"), null);
+});
+
+test("abertura: leva o nome do vendedor (so o primeiro); sem nome, sai sem nome, nunca com outro", () => {
+  const v = [V("a1", "plasticos", "{saudacao}! {abertura}\nPergunta?")];
+  assert.equal(primeiroNome("  maria da Silva "), "Maria da Silva"); assert.equal(primeiroNome("José Carlos | RBR Cargo"), "José Carlos");
+  assert.equal(primeiroNome("J"), null); assert.equal(primeiroNome(""), null); assert.equal(primeiroNome(null), null); assert.equal(primeiroNome("123"), null);
+  const com = (montarTexto(v, EMP, {}, MANHA, "JOSE CARLOS SILVA") as { texto: string }).texto;
+  assert.ok(ABERTURAS_COM_NOME.some((a) => com.includes(a.replace("{vendedor}", "Jose Carlos Silva"))), com);
+  const sem = (montarTexto(v, EMP, {}, MANHA, null) as { texto: string }).texto;
+  assert.ok(ABERTURAS_SEM_NOME.some((a) => sem.includes(a)), sem);
+  assert.doesNotMatch(sem, /nome é|Aqui é [A-Z]/);
+});
+
+test("CTA: com WhatsApp do dono da caixa cita o numero; sem numero (ou invalido) fala so em responder o e-mail; nunca sobra marcador", () => {
+  assert.equal(whatsappParaTexto("11953977966"), "(11) 95397-7966");
+  assert.equal(whatsappParaTexto("+55 (11) 95397-7966"), "(11) 95397-7966");
+  assert.equal(whatsappParaTexto("123"), null); assert.equal(whatsappParaTexto(null), null);
+  const v = [V("c1", "plasticos", "{saudacao}! {abertura}\nPergunta?\n{cta}")];
+  for (let i = 0; i < 12; i++) {
+    const e = { ...EMP, cnpj: String(1000 + i) };
+    const com = (montarTexto(v, e, {}, MANHA, "Pedro", "11953977966") as { texto: string }).texto;
+    assert.match(com, /\(11\) 95397-7966/); assert.doesNotMatch(com, /[{}]/);
+    const sem = (montarTexto(v, e, {}, MANHA, "Pedro", null) as { texto: string }).texto;
+    assert.doesNotMatch(sem, /WhatsApp/); assert.ok(CTAS_SEM_WHATSAPP.some((c) => sem.endsWith(c)), sem);
+  }
+  const usadas = new Set(Array.from({ length: 30 }, (_, i) => (montarTexto(v, { ...EMP, cnpj: String(5000 + i * 31) }, {}, MANHA, "P", null) as { texto: string }).texto.split("\n").pop()));
+  assert.ok(usadas.size >= 5, "varia a chamada");
+});
+
+test("produto do CNAE: tira o prefixo; vago, comprido ou fora do padrao vira null (e a variacao com {produto} sai da escolha)", () => {
+  assert.equal(produtoDoCnae("Comércio atacadista de bebidas"), "bebidas");
+  assert.equal(produtoDoCnae("Fabricação de embalagens de papel"), "embalagens de papel");
+  assert.equal(produtoDoCnae("Fabricação de artefatos de material plástico para outros usos não especificados anteriormente"), "artefatos de material plástico");
+  assert.equal(produtoDoCnae("Comércio atacadista de outros equipamentos e artigos de uso pessoal e doméstico não especificados anteriormente"), null);
+  assert.equal(produtoDoCnae("Preparação de massa de concreto e argamassa para construção"), null);
+  assert.equal(produtoDoCnae("Tratamento e disposição de resíduos não perigosos"), null);
+  assert.equal(produtoDoCnae(null), null);
+  const vs = [V("a", "plasticos", "{saudacao} {produto}?"), V("b", "plasticos", "{saudacao} oi?")];
+  assert.deepEqual(candidatas(vs, "plasticos", true, true, false).map((v) => v.id), ["b"]);
+  assert.equal((montarTexto(vs, { ...EMP, cnae_descricao: "Atividade rara" }, {}, MANHA) as { variacao_id: string }).variacao_id, "b");
 });

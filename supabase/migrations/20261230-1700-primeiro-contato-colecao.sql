@@ -40,10 +40,10 @@ grant select on public.prospeccao_textos_usos to authenticated;
 create or replace function public.prospeccao_texto_salvar(p_id text, p_familia text, p_texto text, p_ativa boolean default true) returns void
 language plpgsql security definer set search_path = public, pg_temp as $$
 begin
-  if public.current_papel()::text <> 'gestor_rbr' or not exists (select 1 from public.pessoas p where p.id = public.current_pessoa_id() and lower(p.email) = 'pedro@rbrcargo.com.br') then raise exception 'So o Pedro edita os textos.'; end if;
+  if public.current_papel()::text <> 'gestor_rbr' or not exists (select 1 from public.comercial_caixa_pessoas l join public.prospeccao_caixas c on c.id = l.caixa_id where l.pessoa_id = public.current_pessoa_id() and c.endereco = 'pedro@rbrcargo.com.br') then raise exception 'So o Pedro edita os textos.'; end if;
   if coalesce(p_familia, '') !~ '^[a-z_]{3,30}$' then raise exception 'Familia invalida.'; end if;
-  if p_texto ~ '\{(?!saudacao\}|empresa\}|cidade\})[^}]*\}' then raise exception 'Marcador desconhecido: so {saudacao}, {empresa} e {cidade}.'; end if;
-  if p_texto !~ '\{saudacao\}' or p_texto !~ '\?' then raise exception 'O texto precisa de {saudacao} e de uma pergunta.'; end if;
+  if p_texto ~ '\{(?!saudacao\}|abertura\}|empresa\}|cidade\}|produto\}|cta\})[^}]*\}' then raise exception 'Marcador desconhecido: so {saudacao}, {abertura}, {empresa}, {cidade}, {produto} e {cta}.'; end if;
+  if p_texto !~ '\{saudacao\}' or p_texto !~ '\{abertura\}' or p_texto !~ '\{cta\}' or p_texto !~ '\?' then raise exception 'O texto precisa de {saudacao}, {abertura}, {cta} e de uma pergunta.'; end if;
   if p_texto ~* '(já|ja) (atendemos|trabalhamos com (a |o )?(voc|sua|seu))|origem, destino|time comercial|agenciador|pre[cç]o|margem' then raise exception 'Texto fora do Guia (preco, dados de cotacao ou "ja atendemos").'; end if;
   insert into public.prospeccao_textos_primeiro_contato (id, familia, texto, ativa, atualizado_por) values (p_id, p_familia, btrim(p_texto), coalesce(p_ativa, true), public.current_pessoa_id())
   on conflict (id) do update set familia = excluded.familia, texto = excluded.texto, ativa = excluded.ativa, atualizado_em = now(), atualizado_por = excluded.atualizado_por;
