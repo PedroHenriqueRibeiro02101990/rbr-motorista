@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { Aviso, Carregando } from '../components/financeiro/ui'
 import { mensagemClara } from '../lib/mensagemClara'
@@ -30,6 +30,13 @@ export default function Busca() {
   const [erro, setErro] = useState<string | null>(null)
   const [res, setRes] = useState<Resultado | null>(null)
   const [papel, setPapel] = useState<string | null>(null)
+  const nav = useNavigate()
+  // Esc sai da busca (ela é uma página, não uma janela): volta para onde a pessoa estava.
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') nav(-1) }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [nav])
   useEffect(() => {
     void supabase.rpc('current_papel').then(({ data }) => setPapel((data as unknown as string) ?? null))
   }, [])

@@ -174,7 +174,7 @@ export default function Pendencias({ onContagem }: { onContagem?: (n: number) =>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
         <Kpi label="Para conferir" valor={String(emAnalise.length + veicAnalise.length)} tom={emAnalise.length + veicAnalise.length ? 'atencao' : 'bom'} />
-        <Kpi label="Cadastros novos (7 dias)" valor={String(kpi.novos7)} sub={`${kpi.aprov7} aprovados`} />
+        <Kpi label="Cadastros novos (7 dias)" valor={String(kpi.novos7)} sub={`${kpi.aprov7} ${kpi.aprov7 === 1 ? 'aprovado' : 'aprovados'}`} />
         <Kpi label="Liberados sem intervenção" valor={`${taxaAuto}%`} sub="dos novos em 7 dias" tom="bom" />
         <Kpi label="Faltando documentos" valor={String(aguardando.length)} />
       </div>
