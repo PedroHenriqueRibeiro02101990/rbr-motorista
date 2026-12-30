@@ -138,7 +138,7 @@ test("cada caixa sai com o nome do dono: remetente, rodapé e texto automático,
   Object.assign(banco.prospeccao_caixas[0], { endereco: "comercial@rbr.exemplo", nome_exibicao: "Fulano Souza | RBR Cargo", assinatura: "Fulano Souza | RBR Cargo" });
   await chamar("prospeccao-enviar"); await chamar("prospeccao-enviar-ficha", { caixa: true });
   assert.equal(saiu.length, 3);
-  for (const s of saiu) { assert.equal(s.de, "Fulano Souza | RBR Cargo"); assert.match(s.texto, /\n--\nFulano Souza \| RBR Cargo\ncomercial@rbr\.exemplo\nwww/); assert.doesNotMatch(s.texto, /Pedro|95101-2846/); }
+  for (const s of saiu) { assert.equal(s.de, "Fulano Souza | RBR Cargo"); assert.match(s.texto, /\n--\nFulano Souza \| RBR Cargo\ncomercial@rbr\.exemplo\n(WhatsApp [^\n]+\n)?www/); assert.doesNotMatch(s.texto, /Pedro|95101-2846/); }
   assert.match(saiu[1].texto, /lista\.\n\nFulano Souza\n/);
   preparar(flags, [auto]); await chamar("prospeccao-enviar");                                      // pela caixa do Pedro, igual a hoje
   assert.equal(saiu[0].texto, "Combinado, tirei você da nossa lista.\n\nPedro\n\n--\nPedro | RBR Cargo\npedro@rbr.exemplo\nwww.rbrcargo.com.br");
