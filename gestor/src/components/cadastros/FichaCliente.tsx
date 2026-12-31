@@ -1,3 +1,5 @@
+import { lerRegraProtesto, lerUltimaConsulta } from '../../lib/protesto'
+import { seloDaConsulta } from '../../lib/seloProtesto'
 import { supabase } from '@rbr/shared/supabaseClient'
 import { useCallback, useEffect, useState } from 'react'
 import { brl, dataBr, msgErro } from '../../lib/novoDb'
@@ -108,7 +110,12 @@ export default function FichaCliente({ cliente, onFechar }: { cliente: ClienteRi
     setErro(e ? msgErro(e) : null)
     setQual((q.data as Qualidade | null) ?? null)
     setHist((h.data as Historico[] | null) ?? [])
-    setProt((p.data as Protesto | null) ?? null)
+    let prot = (p.data as Protesto | null) ?? null
+    if (prot?.selo === 'nao_consultado' && cliente.cnpj) {
+      const [c, regra] = await Promise.all([lerUltimaConsulta(cliente.cnpj), lerRegraProtesto()])
+      if (c) prot = { selo: seloDaConsulta(c, regra), consultado_em: c.created_at, dias_desde_consulta: Math.max(0, Math.floor((Date.now() - new Date(c.created_at).getTime()) / 86_400_000)) }
+    }
+    setProt(prot)
   }, [cliente.id])
 
   useEffect(() => {

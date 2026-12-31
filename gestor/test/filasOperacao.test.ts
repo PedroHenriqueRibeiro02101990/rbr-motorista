@@ -56,3 +56,14 @@ test('textoLegivel do histórico tira "post focus" e "HTTP 202"', () => {
   assert.equal(textoLegivel('Focus respondeu HTTP 202'), 'O emissor recebeu o pedido e está processando.')
   assert.equal(textoLegivel('Focus respondeu HTTP 422'), 'O emissor não aceitou o pedido (código 422).')
 })
+
+test('seloDaConsulta: usa a consulta real, não a view com CNPJ pontuado', async () => {
+  const { seloDaConsulta } = await import('../src/lib/seloProtesto.ts')
+  const regra = { validade_dias: 60, custo_centavos: 0, fonte: 'x' }
+  const agora = Date.parse('2026-12-30T12:00:00Z')
+  const c = (dias: number, tem: boolean) => ({ cnpj: '1', created_at: new Date(agora - dias * 86_400_000).toISOString(), tem_protesto: tem, resultado: null, consultado_por: null }) as never
+  assert.equal(seloDaConsulta(null, regra, agora), 'nao_consultado')
+  assert.equal(seloDaConsulta(c(10, false), regra, agora), 'nada_consta')
+  assert.equal(seloDaConsulta(c(90, false), regra, agora), 'consulta_antiga')
+  assert.equal(seloDaConsulta(c(90, true), regra, agora), 'com_protesto')
+})
