@@ -23,7 +23,8 @@ type Estado = { registro: RegistroRepom | null; ocupado: string | null; erro: st
 const INICIAL: Estado = { registro: null, ocupado: null, erro: null, info: null }
 
 /** Na aba Fiscal: carrega a operação e mostra só o documento do cartão escolhido. `versao` muda quando um documento muda (o CIOT precisa do CT-e). */
-export function RepomNoFiscal({ operacaoId, so, versao, ncm, onMudou, onDesligada }: { operacaoId: string; so: 'vpo' | 'ciot'; versao: string; ncm?: string | null; onMudou?: () => void; onDesligada?: (v: boolean) => void }) {
+export type RegistrosRepom = { ciot: RegistroRepom | null; vpo: RegistroRepom | null }
+export function RepomNoFiscal({ operacaoId, so, versao, ncm, cteChave, onMudou, onDesligada, onRegistros }: { operacaoId: string; so: 'vpo' | 'ciot'; versao: string; ncm?: string | null; cteChave?: string | null; onMudou?: () => void; onDesligada?: (v: boolean) => void; onRegistros?: (r: RegistrosRepom) => void }) {
   const [d, setD] = useState<DetalheOperacao | null>(null)
   const [erro, setErro] = useState<string | null>(null)
   useEffect(() => {
@@ -33,10 +34,10 @@ export function RepomNoFiscal({ operacaoId, so, versao, ncm, onMudou, onDesligad
   }, [operacaoId, versao])
   if (erro) return <div className="text-[13px]" style={{ color: '#b42318' }}>Não consegui ler a operação para emitir pela Repom: {erro}</div>
   if (!d) return <div className="text-[13px]" style={{ color: 'var(--mudo)' }}>Preparando os dados da Repom…</div>
-  return <EmitirRepom d={d} so={so} ncm={ncm} onMudou={onMudou} onDesligada={onDesligada} />
+  return <EmitirRepom d={d} so={so} ncm={ncm} cteChave={cteChave} onMudou={onMudou} onDesligada={onDesligada} onRegistros={onRegistros} />
 }
 
-export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: DetalheOperacao; so?: 'vpo' | 'ciot'; ncm?: string | null; onMudou?: () => void; onDesligada?: (v: boolean) => void }) {
+export default function EmitirRepom({ d, so, ncm, cteChave, onMudou, onDesligada, onRegistros }: { d: DetalheOperacao; so?: 'vpo' | 'ciot'; ncm?: string | null; cteChave?: string | null; onMudou?: () => void; onDesligada?: (v: boolean) => void; onRegistros?: (r: RegistrosRepom) => void }) {
   const opId = d.operacao.id
   const [usuario, setUsuario] = useState('Gestor RBR')
   useEffect(() => {
@@ -68,8 +69,9 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
   const [desligada, setDesligada] = useState(true)
   const [ambiente, setAmbiente] = useState<string | null>(null)
   useEffect(() => { onDesligada?.(desligada) }, [desligada, onDesligada])
+  useEffect(() => { onRegistros?.({ ciot: ciot.registro, vpo: vpo.registro }) }, [ciot.registro, vpo.registro, onRegistros])
 
-  const contrato = useMemo(() => montarContrato(d, resolvido, new Date(), { ncm, impostos: modoImpostos }), [d, resolvido, ncm, modoImpostos])
+  const contrato = useMemo(() => montarContrato(d, resolvido, new Date(), { ncm, impostos: modoImpostos, cteChave }), [d, resolvido, ncm, modoImpostos, cteChave])
   const vale = useMemo(() => montarVale(d, resolvido, usuario), [d, resolvido, usuario])
 
   const marcar = useCallback((r: { status: number | null; corpo: Resp }) => {
@@ -218,7 +220,8 @@ export default function EmitirRepom({ d, so, ncm, onMudou, onDesligada }: { d: D
   }
 
   const dados = useMemo(() => dadosDeDetalhe(d, ncm), [d, ncm])
-  const sn = serieNumeroDaChave(d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso)
+  const chaveDoc = d.documentos.find((x) => x.tipo === 'cte')?.chave_acesso
+  const sn = serieNumeroDaChave(String(chaveDoc ?? '').replace(/\D/g, '').length === 44 ? chaveDoc : cteChave)
   const extra = useMemo(() => ({ tipoCarga: tipoCargaAntt(d.cotacao?.tipo_carga) != null ? `${d.cotacao?.tipo_carga} (código ${tipoCargaAntt(d.cotacao?.tipo_carga)})` : null, cte: sn ? `série ${sn.serie} · nº ${sn.numero}` : null }), [d, sn])
   // Vale ou CIOT já lançado nesta operação por fora da integração: não há o que emitir, e oferecer aqui contradiz o "Emitido" do topo.
   const lancado = lancadoPorFora(d.ciotVpo, { ciot: ciot.registro, vpo: vpo.registro })

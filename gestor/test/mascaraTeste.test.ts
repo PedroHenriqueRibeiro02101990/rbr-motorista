@@ -9,6 +9,8 @@ test('mascara CPF, telefone e chave de NF-e, e deixa o resto', () => {
   assert.match(r[0].nf_chave_acesso, /^3511••+9999$/)
   assert.equal(r[0].cnpj, '12345678000195')
   assert.equal(r[0].nome, 'Ana')
+  assert.equal(mascararLinhas({ email_contato: 'maria.silva@cliente.com.br' }).email_contato, 'ma•••@cliente.com.br')
+  assert.equal(mascararLinhas({ observacao: 'x@y.com' }).observacao, 'x@y.com')
 })
 
 test('com a máscara desligada a resposta passa igual; ligada, só mexe em /rest/v1/', async () => {

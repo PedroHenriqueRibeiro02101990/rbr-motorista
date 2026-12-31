@@ -51,3 +51,11 @@ test('quitação pede documento e peso válido', () => {
   const q = pedidoQuitacao('1', 24000, [{ numero: '1234', serie: '1', tipo: 'CTE', status: 'Delivered' }]).dados!
   assert.equal(q.branchCode, '1'); assert.equal((q.documentos as unknown[]).length, 1)
 })
+
+test('CIOT lançado à mão: etapa 1 feita, pagamentos pelo portal, sem botão da API', async () => {
+  const { etapasPagamento } = await import('../src/lib/repomPagamento.ts')
+  const et = etapasPagamento({ contrato: null, adiantamento: null, quitacao: null, saldoPago: null, frete: 3000, valorAdiantamento: 1000, entregue: true, contratoManual: { ciot: '123456789012' } })
+  assert.equal(et[0]!.estado, 'feito'); assert.equal(et[0]!.selo, 'Lançado à mão'); assert.match(et[0]!.texto, /portal da Repom/)
+  assert.equal(et[1]!.selo, 'Pelo portal da Repom'); assert.equal(et[1]!.acoes.length, 0)
+  assert.equal(et[2]!.acoes.length, 0); assert.equal(et[3]!.acoes.length, 0)
+})

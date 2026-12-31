@@ -458,7 +458,7 @@ export default function OperacaoFluxo({
         const alertas = alertasDePrazo(
           {
             entregaPrevista: o.entrega_prevista ? Date.parse(o.entrega_prevista) : null,
-            finalizada: ['entregue', 'fechada', 'cancelada'].includes(o.status),
+            finalizada: ['entregue', 'fechada', 'finalizando', 'finalizada', 'cancelada'].includes(o.status as string),
             ciotFimPrevisto: ciotPrazo?.fim ?? null,
             ciotEncerrado: ciotPrazo?.encerrado ?? true,
             mdfeEmitidoEm: mdfe?.emitido_em ? Date.parse(mdfe.emitido_em) : null,

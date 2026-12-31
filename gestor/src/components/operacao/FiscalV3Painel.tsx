@@ -3,7 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { supabase } from '@rbr/shared/supabaseClient'
 import { formatMoney } from '@rbr/shared/format'
 import NfesCliente, { resumoNfes } from './NfesCliente'
-import { RepomNoFiscal } from './EmitirRepom'
+import { RepomNoFiscal, type RegistrosRepom } from './EmitirRepom'
+import { situacaoDocumento } from '../../lib/repomManualApi'
+import { EscolhaCaminho } from './EscolhaCaminho'
 import CiotNoFiscal from './CiotNoFiscal'
 import type { Pessoa } from '../../lib/operacaoDetalhe'
 import CartaoFiscalManual from './CartaoFiscalManual'
@@ -112,6 +114,8 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const [erro, setErro] = useState(false)
   const [vista, setVista] = useState<ChaveCartao | null>(p.foco ?? null)
   useEffect(() => { if (p.foco) setVista(p.foco) }, [p.foco])
+  const [regsRepom, setRegsRepom] = useState<RegistrosRepom>({ ciot: null, vpo: null })
+  const [caminho, setCaminho] = useState<{ vpo: 'api' | 'manual' | null; ciot: 'api' | 'manual' | null }>({ vpo: null, ciot: null })
   const [repomDesligada, setRepomDesligada] = useState(true) // desligada: o lançamento à mão já vem aberto, porque é o caminho do dia
   const [regras, setRegras] = useState(false)
 
@@ -161,6 +165,8 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
   const totalNfes = dados.nfes.reduce((s, n) => s + (Number(n.valor) || 0), 0)
   const baixar = async (tipo: 'cte' | 'mdfe', f: 'pdf' | 'xml', chave: string | null) => { const e = await baixarArquivoFiscal(p.operacaoId, tipo, chave, f); if (e) window.alert(e) }
   const existente = (t: string) => { const d = doc(t); return d ? { id: d.id, arquivo_path: d.arquivo_nome ? 'sim' : null, arquivo_nome: d.arquivo_nome, arquivo_enviado_em: d.arquivo_enviado_em, versao: d.versao } : null }
+
+  const modoDe = (d: 'vpo' | 'ciot'): 'api' | 'manual' => caminho[d] ?? (situacaoDocumento(d, lv, regsRepom[d]).manual || repomDesligada ? 'manual' : 'api')
 
   const cartao = (c: (typeof m.cartoes)[number]) => (
     <button key={c.chave} type="button" role="tab" aria-selected={sel === c.chave} onClick={() => setVista(c.chave)} className={`step ${c.classe} ${sel === c.chave ? 'sel' : ''}`}>
@@ -229,28 +235,29 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
               <li>{dados.motoristaNome && dados.placa ? <><span className="y">✓</span><span>Dados conferidos (motorista e veículo)</span></> : <><span className="x">✗</span><span>Faltam dados do motorista ou do veículo</span></>}</li>
             </ul>
       </section>
-      {repomAberta && <div hidden={sel !== 'vpo' && sel !== 'ciot'}><RepomNoFiscal ncm={dados.ncm} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} /></div>}
+      {(sel === 'vpo' || sel === 'ciot') && <EscolhaCaminho doc={sel} modo={modoDe(sel)} onModo={(x) => setCaminho((c) => ({ ...c, [sel]: x }))} sit={situacaoDocumento(sel, lv, regsRepom[sel])} apiDesligada={repomDesligada} />}
+      {repomAberta && <div hidden={(sel !== 'vpo' && sel !== 'ciot') || modoDe(sel === 'ciot' ? 'ciot' : 'vpo') !== 'api'}><RepomNoFiscal ncm={dados.ncm} cteChave={cte?.chave_acesso ?? null} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} onRegistros={setRegsRepom} /></div>}
       <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 12 }}>
-        <details key={`manual-vpo-${repomDesligada}`} open={repomDesligada && !vpo.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Comprou fora do sistema? Lançar o vale à mão</summary>
+        <div hidden={modoDe('vpo') !== 'manual'} className="panel" style={{ display: 'block' }}><h3>Lançar o vale à mão</h3>
           <div className="grid" style={{ marginTop: 12 }}>
-            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" /></div>
+            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="vpo" aviso={situacaoDocumento('vpo', lv, regsRepom.vpo).aviso} /></div>
             <div>
             <SubirPdfManual operacaoId={p.operacaoId} campo="vpo_pdf" titulo="Vale-pedágio feito fora do sistema" ajuda="Suba o PDF do vale-pedágio." existente={existente('vpo')} aoGravar={mudou} quem={p.quem} />
             </div>
           </div>
-        </details>
+        </div>
       </section>
 
       {/* ---------------- CIOT ---------------- */}
       <section className="view" hidden={sel !== 'ciot'} style={{ marginTop: 12 }}>
-        <details key={`manual-ciot-${repomDesligada}`} open={repomDesligada && !ciot.concluida ? true : undefined} className="panel" style={{ display: 'block' }}><summary>Emitiu fora do sistema? Lançar o CIOT à mão</summary>
+        <div hidden={modoDe('ciot') !== 'manual'} className="panel" style={{ display: 'block' }}><h3>Lançar o CIOT à mão</h3>
           <div className="grid" style={{ marginTop: 12 }}>
-            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" /></div>
+            <div><CartaoFiscalManual operacaoId={p.operacaoId} quem={p.quem} onMudou={mudou} secao="ciot" aviso={situacaoDocumento('ciot', lv, regsRepom.ciot).aviso} /></div>
             <div>
             <SubirPdfManual operacaoId={p.operacaoId} campo="ciot_pdf" titulo="CIOT feito fora do sistema" ajuda="Suba o PDF do CIOT." existente={existente('ciot')} aoGravar={mudou} quem={p.quem} />
             </div>
           </div>
-        </details>
+        </div>
         <details className="panel" style={{ display: 'block', marginTop: 12 }}><summary>Prazos, piso do frete e CIOT do parceiro</summary>
           <div style={{ marginTop: 12 }}><CiotNoFiscal semNumero operacaoId={p.operacaoId} gestor={p.gestor} versao={`${lv?.ciot}-${doc('ciot')?.status}`} onMudou={mudou} /></div>
         </details>

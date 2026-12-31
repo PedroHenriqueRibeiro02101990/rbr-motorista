@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ROTULO_DOC, dataMinimaPagamento, type AcaoEtapa, type DocQuitacao, type Etapa } from '../../lib/repomPagamento'
 import { Faixa, Historico, Pagina, ConfirmaComNome, brl, type EventoRepom } from './PartesRepom'
+import { avisoSaldo } from '../../lib/repomManualApi'
 
 // Pagamento do frete pela Repom, uma carga: CIOT → adiantamento → quitar → saldo. Só apresenta; quem chama a função é o pai.
 // Toda ação que mexe com dinheiro abre a confirmação com nome; consultar não confirma (não muda nada).
@@ -108,7 +109,7 @@ export default function PagamentoRepom(p: PropsPagamento) {
 
       {pendente && (
         <ConfirmaComNome
-          titulo={TITULO[pendente.acao.id]} linhas={linhasDe(pendente.etapa, pendente.acao)} aviso={AVISO[pendente.acao.id]} botao={pendente.acao.rotulo} perigo={pendente.acao.perigo}
+          titulo={TITULO[pendente.acao.id]} saldo={pendente.acao.id === 'autorizar_adiantamento' || pendente.acao.id === 'autorizar_saldo' ? avisoSaldo('9520', pendente.etapa.valor) : null} linhas={linhasDe(pendente.etapa, pendente.acao)} aviso={AVISO[pendente.acao.id]} botao={pendente.acao.rotulo} perigo={pendente.acao.perigo}
           ocupado={p.ocupado} erro={p.erro} onFechar={() => setPendente(null)}
           onConfirmar={async (nome) => { if (await p.onAcao(pedido(pendente.etapa, pendente.acao), nome)) setPendente(null) }}
         />

@@ -44,14 +44,26 @@ export function Faixa({ tom, children }: { tom: 'w' | 'g' | 'r'; children: React
  * Confirmação de toda ação que gera documento ou mexe com dinheiro: mostra o que vai acontecer, pede o nome e não deixa clicar duas vezes.
  * O erro volta DENTRO do modal (atrás dele ninguém veria por que não andou).
  */
-export function ConfirmaComNome({ titulo, linhas, aviso, botao, perigo, ocupado, erro, onConfirmar, onFechar }: {
-  titulo: string; linhas: [string, string][]; aviso?: string; botao: string; perigo?: boolean; ocupado: boolean; erro: string | null
+/** Aviso "Precisa de R$ X na conta antes de confirmar": a pessoa marca "Já coloquei o saldo" para liberar o botão. Não é erro: o saldo da Repom fica quase zero de propósito. */
+export function AvisoDeSaldo({ aviso, marcado, onMarcar }: { aviso: { titulo: string; texto: string; confirmar: string }; marcado: boolean; onMarcar: (v: boolean) => void }) {
+  return (
+    <div className="rounded-lg px-3 py-2 text-xs flex flex-col gap-1.5" style={{ background: '#FDF1DC', color: '#8A5A00' }} role="note" data-aviso="saldo">
+      <b>{aviso.titulo}</b>
+      <span>{aviso.texto}</span>
+      <label className="flex gap-2 items-center font-bold"><input type="checkbox" checked={marcado} onChange={(e) => onMarcar(e.target.checked)} /> {aviso.confirmar}</label>
+    </div>
+  )
+}
+
+export function ConfirmaComNome({ titulo, linhas, aviso, saldo, botao, perigo, ocupado, erro, onConfirmar, onFechar }: {
+  titulo: string; linhas: [string, string][]; aviso?: string; saldo?: { titulo: string; texto: string; confirmar: string } | null; botao: string; perigo?: boolean; ocupado: boolean; erro: string | null
   onConfirmar: (nome: string) => Promise<unknown> | void; onFechar: () => void
 }) {
   const [nome, setNome] = useState('')
+  const [saldoOk, setSaldoOk] = useState(false)
   const trava = useRef(false)
   async function ir() {
-    if (trava.current || ocupado || !nomeConfirmacaoValido(nome)) return
+    if (trava.current || ocupado || !nomeConfirmacaoValido(nome) || (saldo && !saldoOk)) return
     trava.current = true
     try { await onConfirmar(nome.trim()) } finally { trava.current = false }
   }
@@ -59,11 +71,12 @@ export function ConfirmaComNome({ titulo, linhas, aviso, botao, perigo, ocupado,
     <Modal titulo={titulo} onFechar={onFechar}>
       <dl className="kv" style={{ gridTemplateColumns: '110px 1fr' }}>{linhas.map(([k, v]) => <><dt key={`k${k}`}>{k}</dt><dd key={`v${k}`}>{v}</dd></>)}</dl>
       {aviso && <div className="text-[11px]" style={{ color: '#8A5A00' }}>{aviso}</div>}
+      {saldo && <AvisoDeSaldo aviso={saldo} marcado={saldoOk} onMarcar={setSaldoOk} />}
       {erro && <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#FBE9E9', color: 'var(--rbr-danger)' }} role="alert">{erro}</div>}
       <input aria-label="Seu nome para confirmar" className="border rounded-lg px-3 py-2 text-sm" placeholder="Digite seu nome para confirmar" value={nome} onChange={(e) => setNome(e.target.value)} />
       <div className="flex gap-2 justify-end">
         <button type="button" className="btn sm" onClick={onFechar}>Voltar</button>
-        <button type="button" className={`btn sm ${perigo ? 'red' : 'p'}`} disabled={ocupado || !nomeConfirmacaoValido(nome)} onClick={() => void ir()}>{ocupado ? 'Enviando…' : botao}</button>
+        <button type="button" className={`btn sm ${perigo ? 'red' : 'p'}`} disabled={ocupado || !nomeConfirmacaoValido(nome) || (!!saldo && !saldoOk)} onClick={() => void ir()}>{ocupado ? 'Enviando…' : botao}</button>
       </div>
     </Modal>
   )

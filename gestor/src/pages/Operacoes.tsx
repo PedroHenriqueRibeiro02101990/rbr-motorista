@@ -32,7 +32,7 @@ import { STATUS_DOC_LABEL } from '../lib/statusDocumento'
 import { mostrarToast } from '../lib/toast'
 import { QuadroOperacao } from './Quadros'
 import { assumirOperacao } from '../lib/assumirOperacao'
-import { FILAS, casaBusca, contarFilas, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
+import { FILAS, casaBusca, contarFilas, filasDe, passaFila, type DadosFila, type FilaId } from '../lib/filasOperacao'
 
 type Pessoa = Database['public']['Tables']['pessoas']['Row']
 type Operacao = Database['public']['Tables']['operacoes']['Row']
@@ -765,7 +765,7 @@ export default function Operacoes({ gestor }: { gestor: Pessoa }) {
 
       <AvisoCargasAguardando
         // Mesma regra das filas: sem "Mostrar testes", cargas de teste e cargas já encerradas não entram na contagem do aviso (Muse 29/12: aviso 2 × fila 0).
-        cargas={cargasAguardando.filter((c) => { const d = dadosFila.get(c.operacao_id); return !d || ((!ocultarTestes || !d.ehTeste) && !['cancelada', 'fechada', 'finalizada', 'entregue'].includes(d.status)) })}
+        cargas={cargasAguardando.filter((c) => { const d = dadosFila.get(c.operacao_id); return !d || ((!ocultarTestes || !d.ehTeste) && filasDe(d).includes('sem_motorista')) })}
         rotulo={(c) => operacoes?.find((o) => o.id === c.operacao_id)?.clienteNome}
         onAbrir={(id) => {
           const alvo = operacoes?.find((o) => o.id === id)
