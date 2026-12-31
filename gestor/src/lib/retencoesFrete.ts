@@ -86,7 +86,7 @@ export function calcularRetencoesFrete(e: EntradaRetencao, regras: RegrasRetenca
   const normal = vigenciaDe(regras, e.competencia)
   const transicao = normal ? null : vigenciaEmTransicao(regras, e.competencia)
   const v = normal ?? transicao
-  if (!v) return { ok: false, faltas: [`Não há regra de retenção (tabela e teto) cadastrada e vigente para ${e.competencia}. Cadastre a de ${e.competencia.slice(0, 4)} em parametros_sistema (retencoes_frete_regras) e peça a confirmação do contador.`], conta: [], avisos }
+  if (!v) return { ok: false, faltas: [`Não há regra de retenção (tabela e teto) cadastrada e vigente para ${e.competencia}. Cadastre a de ${e.competencia.slice(0, 4)} nos parâmetros do sistema (regras de retenção do frete) e peça a confirmação do contador.`], conta: [], avisos }
   if (!v.confirmado_em) faltas.push(`As regras de ${v.inicio.slice(0, 4)} ainda não foram confirmadas pelo contador (campo confirmado_em).`)
   if (v.inss.teto_mensal == null || !(v.inss.teto_mensal > 0)) faltas.push('Falta o teto do salário de contribuição do mês (portaria do INSS).')
   if (v.irrf.deduz_inss == null) faltas.push('Falta decidir se o INSS retido reduz a base do IRRF do frete (confirmar com o contador).')

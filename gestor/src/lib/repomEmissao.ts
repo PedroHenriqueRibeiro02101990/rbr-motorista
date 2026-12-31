@@ -30,6 +30,8 @@ export function serieNumeroDaChave(chave: string | null | undefined): { serie: s
 }
 
 const dig = (v: unknown) => String(v ?? '').replace(/\D/g, '')
+/** NCM tem 8 dígitos; se vierem vários juntos ("1234.56.78, 8765.43.21"), fica só o primeiro em vez de colar os números. */
+export const primeiroNcm = (v: unknown): string => { const m = String(v ?? '').split(/[,;/\s]+/).map(dig).find((x) => x.length > 0) ?? ''; return m.length > 8 ? m.slice(0, 8) : m }
 const num = (v: unknown): number | null => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
 
 /** `como` diz de onde puxar ou o que fazer para sanar. */
@@ -134,11 +136,13 @@ export type OpcoesContrato = {
   /** o NCM já resolvido pelo Fiscal (operação, depois NF-e, depois cotação); sem ele só olhamos a cotação e a operação, e a OP com NCM só na NF-e acusaria falta sem ter */
   ncm?: string | null
   impostos?: ConfigImpostos | null
+  /** chave do CT-e que o Fiscal já mostra (tabela de CT-e); vale quando a linha de documentos da operação ainda não a trouxe */
+  cteChave?: string | null
 }
 export function impostosDoContrato(d: DetalheOperacao, cfg: ConfigImpostos | null | undefined, agora = new Date()): { impostos?: { tipo: 'IRRF' | 'SEST' | 'SENAT' | 'INSS'; valor: number }[]; faltas: Falta[]; avisos: string[] } {
   const tit = d.titular ?? d.motorista
   if (dig(tit?.cnpj).length === 14) return { faltas: [], avisos: [] } // pessoa jurídica: sem retenção de autônomo
-  if (!cfg) return { faltas: [F('impostos', 'Quem calcula os impostos do frete do motorista (RBR ou Repom).', 'Grave a escolha em parametros_sistema, chave repom_impostos. Enquanto não houver, o CIOT de pessoa física não é emitido.', 'config')], avisos: [] }
+  if (!cfg) return { faltas: [F('impostos', 'Quem calcula os impostos do frete do motorista (RBR ou Repom).', 'Falta definir quem calcula os impostos (a RBR ou a Repom). Peça para gravar a escolha nos parâmetros do sistema; enquanto não houver, o CIOT de pessoa física não é emitido.', 'config')], avisos: [] }
   if (cfg.modo === 'repom') return { faltas: [], avisos: ['Os impostos do frete serão calculados pela Repom.'] }
   const c = d.condicao
   const competencia = String(c?.inss_competencia ?? '').slice(0, 7) || agora.toISOString().slice(0, 7)
@@ -165,11 +169,12 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
   const adiant = num(d.condicao?.valor_adiantamento) ?? 0
   const peso = num(d.operacao.peso_bruto)
   const valorCarga = num(d.operacao.valor_declarado_nfe)
-  const ncm = dig(opc.ncm || (d.cotacao?.ncms_produtos ?? [])[0] || d.operacao.ncm)
+  const ncm = primeiroNcm(opc.ncm || (d.cotacao?.ncms_produtos ?? [])[0] || d.operacao.ncm)
   const imp = impostosDoContrato(d, opc.impostos)
   f.push(...imp.faltas)
   const cte = d.documentos.find((x) => x.tipo === 'cte')
-  const cteSN = serieNumeroDaChave(cte?.chave_acesso)
+  const cteChave = dig(cte?.chave_acesso).length === 44 ? cte?.chave_acesso : opc.cteChave
+  const cteSN = serieNumeroDaChave(cteChave)
   const nfChave = dig(d.cotacao?.nf_chave_acesso)
   const nfSN = serieNumeroDaChave(nfChave)
   const rota = achouFrete(r)
@@ -208,7 +213,7 @@ export function montarContrato(d: DetalheOperacao, r: ResolvidoRepom, agora = ne
         entrega: { esperadaEm: new Date(entrega!).toISOString(), tipoLocal: 'DigitalPayment' },
         motoristas: [{ cpf: cpfMot, principal: true }],
         documentos: [
-          { tipo: 'CTE', serie: cteSN!.serie, numero: cteSN!.numero, chave: dig(cte!.chave_acesso), branchCode: filial },
+          { tipo: 'CTE', serie: cteSN!.serie, numero: cteSN!.numero, chave: dig(cteChave), branchCode: filial },
           ...(nfSN ? [{ tipo: 'NFe', serie: nfSN.serie, numero: nfSN.numero, chave: nfChave, branchCode: filial }] : []),
         ],
         placas,
@@ -265,7 +270,7 @@ export function dadosDeDetalhe(d: DetalheOperacao, ncmResolvido?: string | null)
     motorista: { nome: d.motorista?.nome ?? null, cpf: d.motorista?.cpf ?? null, cnh: d.motorista?.cnh_numero_registro ?? null },
     veiculos: [...(d.veiculo ? [{ placa: d.veiculo.placa, eixos: d.veiculo.quantidade_eixos ?? null, cavalo: true }] : []), ...d.reboques.map((r) => ({ placa: r.placa, eixos: r.quantidade_eixos ?? null, cavalo: false }))],
     rota: { origem: c?.cidade_origem ? `${c.cidade_origem}/${c.uf_origem ?? '?'}` : null, destino: c?.cidade_destino ? `${c.cidade_destino}/${c.uf_destino ?? '?'}` : null, distanciaKm: c?.distancia_km != null ? Number(c.distancia_km) : null, ibgeOrigem: c?.ibge_origem ?? null, ibgeDestino: c?.ibge_destino ?? null },
-    carga: { ncm: ncmResolvido || d.operacao.ncm || (c?.ncms_produtos ?? [])[0] || null, pesoKg: d.operacao.peso_bruto != null ? Number(d.operacao.peso_bruto) : null },
+    carga: { ncm: primeiroNcm(ncmResolvido || d.operacao.ncm || (c?.ncms_produtos ?? [])[0]) || null, pesoKg: d.operacao.peso_bruto != null ? Number(d.operacao.peso_bruto) : null },
     frete: { total: d.condicao?.valor_total_contrato != null ? Number(d.condicao.valor_total_contrato) : null, adiantamento: d.condicao?.valor_adiantamento != null ? Number(d.condicao.valor_adiantamento) : null },
     datas: { inicio: d.operacao.coleta_prevista ?? null, fim: d.operacao.entrega_prevista ?? null },
     numeroOperacao: null,

@@ -236,7 +236,7 @@ export default function FiscalV3Painel(p: PropsFiscalV3) {
             </ul>
       </section>
       {(sel === 'vpo' || sel === 'ciot') && <EscolhaCaminho doc={sel} modo={modoDe(sel)} onModo={(x) => setCaminho((c) => ({ ...c, [sel]: x }))} sit={situacaoDocumento(sel, lv, regsRepom[sel])} apiDesligada={repomDesligada} />}
-      {repomAberta && <div hidden={(sel !== 'vpo' && sel !== 'ciot') || modoDe(sel === 'ciot' ? 'ciot' : 'vpo') !== 'api'}><RepomNoFiscal ncm={dados.ncm} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} onRegistros={setRegsRepom} /></div>}
+      {repomAberta && <div hidden={(sel !== 'vpo' && sel !== 'ciot') || modoDe(sel === 'ciot' ? 'ciot' : 'vpo') !== 'api'}><RepomNoFiscal ncm={dados.ncm} cteChave={cte?.chave_acesso ?? null} operacaoId={p.operacaoId} so={sel === 'ciot' ? 'ciot' : 'vpo'} versao={`${cte?.status}-${cte?.chave_acesso}-${lv?.vpo_idvpo}`} onMudou={mudou} onDesligada={setRepomDesligada} onRegistros={setRegsRepom} /></div>}
       <section className="view" hidden={sel !== 'vpo'} style={{ marginTop: 12 }}>
         <div hidden={modoDe('vpo') !== 'manual'} className="panel" style={{ display: 'block' }}><h3>Lançar o vale à mão</h3>
           <div className="grid" style={{ marginTop: 12 }}>
